@@ -2,9 +2,10 @@
 import {writeFileSync} from 'node:fs'
 export default function audit(pi){
   const calls=[],results=[],prompts=[]
-  let model=false
-  const save=(done=false)=>writeFileSync('flow-check.json',JSON.stringify({model,calls,results,prompts,done}),{mode:0o600})
-  pi.on('session_start',(_,ctx)=>{
+  let model=false,reloaded=false
+  const save=(done=false)=>writeFileSync('flow-check.json',JSON.stringify({model,reloaded,calls,results,prompts,done}),{mode:0o600})
+  pi.on('session_start',(event,ctx)=>{
+    reloaded=event.reason==='reload'
     model=ctx.model?.provider==='deepseek'&&ctx.model.id==='deepseek-v4-flash'&&
       new URL(ctx.model.baseUrl).origin==='https://api.deepseek.com'
     save()
@@ -23,9 +24,9 @@ export default function audit(pi){
     if(!ok)return {block:true,reason:'outside_test'}
   })
   pi.on('tool_result',e=>{
-    const {state,reason,verified,attempts,delivery}=e.details??{}
+    const {state,reason,verified,attempts,delivery,rebound,build}=e.details??{}
     const payload=/TEST-|P7-|本地模拟已发送|@e\d|sky-group|data:image/.test(JSON.stringify([e.content,e.details]))
-    results.push({state,reason,verified,attempts,delivery,payload})
+    results.push({state,reason,verified,attempts,delivery,rebound,build,payload})
     save()
   })
   pi.on('agent_end',()=>save(true))

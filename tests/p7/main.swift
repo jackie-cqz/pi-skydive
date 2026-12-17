@@ -48,6 +48,14 @@ final class Probe: NSObject {
         window.title="SkydiveForm "+marker
         label("动态表单验证",30,249,23)
         label(scenario=="flow" ? "离线模拟收件箱 · 仅本机，无网络" : "本地测试 · 预览不会提交数据",30,218,13).textColor = .secondaryLabelColor
+        if scenario=="flow" {
+            let counter=label("0",340,249,13)
+            var tick=0
+            Timer.scheduledTimer(withTimeInterval:0.15,repeats:true) { _ in
+                tick+=1
+                counter.stringValue=String(tick)
+            }
+        }
         first=field("分类","sky-group",177)
         if scenario=="source" { label("资料编号 "+challenge,30,109,16) }
         receipt=label("",30,19,15)

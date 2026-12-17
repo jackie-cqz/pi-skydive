@@ -7,7 +7,7 @@ import { formTrial } from './scope.mjs'
 import { diagnose } from '../../drivers/pi-computer-use.mjs'
 import { interpret,utterance } from './understand.mjs'
 
-export default function probe(pi) {
+export default async function probe(pi) {
   const goal=process.env.SKY_P7_GOAL
   const paid=process.env.SKY_P7_MODEL==='deepseek'
   const free=paid && process.env.SKY_P7_LANGUAGE==='natural'
@@ -18,7 +18,7 @@ export default function probe(pi) {
   }
   const trial=formTrial({pid:Number(process.env.SKY_PROBE_PID),marker:process.env.SKY_PROBE_MARKER,goal,paid,save})
   const trace=trial.trace
-  installDive(pi,false,undefined,trial)
+  await installDive(pi,false,undefined,trial)
   pi.on('session_start',(_,ctx)=>{
     registry=ctx.modelRegistry
     trace.source=diagnose(pi.getAllTools(),undefined,['find_roots','observe_ui','act_ui']).status

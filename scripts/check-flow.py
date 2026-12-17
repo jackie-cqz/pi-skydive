@@ -29,14 +29,23 @@ def run():
             os.close(slave)
             until=time.monotonic()+150
             started=False
+            reload_sent=False
             data=b''
             count=0
             while time.monotonic()<until and host.poll() is None and fixture.poll() is None:
                 if select.select([master],[],[],.1)[0]:
                     data+=os.read(master,65536)
                 if not started and b'deepseek-v4-flash' in data:
+                    if not reload_sent:
+                        time.sleep(1.7)
+                        os.write(master,b'/reload\r')
+                        reload_sent=True
+                        continue
+                    try:status=json.loads((base/'flow-check.json').read_text())
+                    except (FileNotFoundError,json.JSONDecodeError):continue
+                    if not status['reloaded']:continue
+                    assert status['model']
                     time.sleep(.7)
-                    assert json.loads((base/'flow-check.json').read_text())['model']
                     helper=root/'native/.build/system/SkydiveApps'
                     query=dict(operation='find',query='local.pi.skydive.form')
                     rows=json.loads(subprocess.check_output([helper],input=json.dumps(query)+'\n',text=True,timeout=12))
@@ -55,6 +64,7 @@ def run():
             else:raise RuntimeError('timeout or process ended')
             time.sleep(.3)
             last=json.loads(log.read_text().splitlines()[-1])
+            assert report['reloaded']
             assert not any(r['payload'] for r in report['results'])
             if pair:
                 rows=[json.loads(line) for line in (base/'source').read_text().splitlines()]
@@ -69,6 +79,8 @@ def run():
             assert last['challenge'] not in request
             assert last['first']=='蓝组' and last['second']==last['challenge'] and last['clicks']==1 and last['receipt']=='本地模拟已发送',str(report)
             assert sum(r.get('attempts',0) for r in report['results'])==3
+            assert sum(bool(r.get('rebound')) for r in report['results'])>=2,report
+            assert len({r['build'] for r in report['results']})==1
             visible=re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]','',data.decode(errors='replace'))
             assert '本地模拟已发送' in visible,'model did not report the receipt'
             report.update(model='deepseek/deepseek-v4-flash',request=request,randomValueMatched=True,receiptRead=True,clicks=last['clicks'])

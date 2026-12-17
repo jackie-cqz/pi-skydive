@@ -1,31 +1,27 @@
 import {flowSchema,flowDescription,flowPrompt} from './flow.ts'
-import {dailyStatus,verifyDaily} from '../drivers/daily.mjs'
-import {stepRoles} from '../core/task-v2.mjs'
-import {localCommand} from '../core/local-commands.mjs'
-import {installNestedPrivacy} from '../core/nested-privacy.mjs'
+import {loadRuntime,fingerprint} from '../core/bootstrap.mjs'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { createSession, testedPi } from '../core/session.mjs'
-import { doctor } from '../drivers/runtime.mjs'
-
-import { backend, version as backendVersion, diagnose, interlock, tools } from '../drivers/pi-computer-use.mjs'
-
-const step=(op:string,fields:Record<string,ReturnType<typeof Type.String>>={})=>Type.Object({
-  op:Type.Literal(op),role:Type.Union(stepRoles[op].map(role=>Type.Literal(role))),
-  label:Type.String({minLength:1}),parent:Type.Optional(Type.String({minLength:1})),...fields
-},{additionalProperties:false})
-const stepSchema=Type.Union([
-  step('set',{old:Type.String({description:'Exact prior text. Use the empty string for a blank field.'}),value:Type.String()}),
-  step('toggle',{old:Type.String({pattern:'^[01]$'}),value:Type.String({pattern:'^[01]$'})}),
-  step('wait'),step('verify',{value:Type.String()}),
-  step('press',{receipt:Type.String({description:'New static text proving the result.'})})
-])
 
 export default function (pi: ExtensionAPI) {
-  installDive(pi)
+  return installDive(pi)
 }
 
-export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any) {
+export async function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any) {
+  const {dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
+    testedPi,doctor,backend,backendVersion,diagnose,interlock,tools}=await loadRuntime()
+  const currentBuild=()=>{try{return build===fingerprint()}catch{return false}}
+  const step=(op:string,fields:Record<string,ReturnType<typeof Type.String>>={})=>Type.Object({
+    op:Type.Literal(op),role:Type.Union(stepRoles[op].map(role=>Type.Literal(role))),
+    label:Type.String({minLength:1}),parent:Type.Optional(Type.String({minLength:1})),...fields
+  },{additionalProperties:false})
+  const stepSchema=Type.Union([
+    step('set',{old:Type.String({description:'Exact prior text. Use the empty string for a blank field.'}),value:Type.String()}),
+    step('toggle',{old:Type.String({pattern:'^[01]$'}),value:Type.String({pattern:'^[01]$'})}),
+    step('wait'),step('verify',{value:Type.String()}),
+    step('press',{receipt:Type.String({description:'New static text proving the result.'})})
+  ])
+
   // Default daily sessions expose only the high-level tool. The existing
   // dedicated probe and preview modes retain their original restrictions.
   const mode=process.env.PI_SKYDIVE_V2??'daily'
@@ -57,6 +53,10 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
       session.flow.reset()
       if(ctx.mode==='tui'&&pi.getActiveTools().includes('dive_task'))
         event.systemPromptOptions.appendSystemPrompt+=flowPrompt
+    })
+    pi.on('tool_call',e=>{
+      if(e.toolName==='dive_task'&&session.flow.halted)
+        return {block:true,terminate:true,reason:'no_progress'}
     })
     pi.on('context',({messages})=>session.flow.context(messages))
     pi.on('agent_end',()=>session.flow.reset())
@@ -90,15 +90,16 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
     async handler(_, ctx) {
       if(daily&&['','v2','v3'].includes(_.trim())){
         const status=dailyStatus()
+        const current=currentBuild()
         let ready=false
         try{await verifyDaily(AbortSignal.timeout(6000));ready=true}catch{}
-        ctx.ui.notify(['Pi '+VERSION+' · 日常桌面入口',
+        ctx.ui.notify(['Pi '+VERSION+' · 日常桌面入口 · '+build.slice(0,12)+(current?'':' · 请运行 /reload'),
           '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
           'V3 · 模型依据窗口控件和 OCR 规划，按最新画面逐次操作',
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
           '本机 OCR · '+(status.vision?'已安装':'未安装'),
-          process.env.PI_SKYDIVE_IMAGES==='1'&&ctx.model?.input?.includes('image')?'当前模型可接收单窗图像':'当前模型接收界面文字，图像仅在本机处理'].join('\n'),ready?'info':'warning')
+          process.env.PI_SKYDIVE_IMAGES==='1'&&ctx.model?.input?.includes('image')?'当前模型可接收单窗图像':'当前模型接收界面文字，图像仅在本机处理'].join('\n'),ready&&current?'info':'warning')
         return
       }
       if(_.trim()==='v2') {
@@ -141,7 +142,7 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
     exposure:'model-only', executionMode:'sequential',
     reachesTools:args=>args.version!==2?[]:simulation?tools:formProbe?['find_roots','observe_ui','act_ui']:
       enabled && process.env.PI_SKYDIVE_V2==='observe' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
-    parameters:Type.Union([...(daily?[flowSchema]:[]),Type.Object({
+    parameters:Type.Union([...(daily?[flowSchema(actions)]:[]),Type.Object({
       version:Type.Literal(2),op:Type.Union(['open','apps','windows','task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
       windowTitle:Type.Optional(Type.String({minLength:1,maxLength:512,description:'Exact user-supplied full window title for observe, watch, act, apply or task. Otherwise omit.'})),
       preview:Type.Optional(Type.Boolean({description:'Set true only to preview without desktop access.'})),
@@ -164,10 +165,21 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
       },{additionalProperties:false}))
     }, {additionalProperties:false})]),
     async execute(id, args, signal, onUpdate, ctx) {
+      if(!currentBuild()){
+        session.stop()
+        const text='执行器文件已更新，本轮停止。请在 Pi 中运行 /reload。'
+        ctx.ui.notify(text,'warning')
+        return {content:[{type:'text',text}],details:{state:'paused',reason:'reload_required'},terminate:true}
+      }
       if(daily&&session.flow.readOnly&&args.version!==3)
         return {content:[{type:'text',text:'本轮桌面写入已停止，请勿重试。'}],details:{state:'paused',reason:'read_only'}}
       if('version' in args) {
-        if(args.version===3)return session.desktopTask({id,raw:args,signal,ctx,...options()})
+        if(args.version===3){
+          const result=await session.desktopTask({id,raw:args,signal,ctx,...options()})
+          if(result.details)result.details.build=build.slice(0,12)
+          if(result.terminate)ctx.ui.notify(result.content[0].text,'warning')
+          return result
+        }
         // The model can paraphrase goal. Include the original alongside the proposed operation in explicit previews.
         const entry=daily?ctx.sessionManager.getBranch().findLast(e=>e.type==='message'&&e.message.role==='user'):undefined
         const content=entry?.type==='message'&&entry.message.role==='user'?entry.message.content:undefined

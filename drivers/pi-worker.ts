@@ -4,8 +4,8 @@ import {VERSION} from '@earendil-works/pi-coding-agent'
 import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
 import {Type} from 'typebox'
 import {diagnose,interlock,releaseRevision} from './pi-computer-use.mjs'
-import {previewWindow} from './local-preview.mjs'
-import {closeOrphan,platformEntry} from './daily.mjs'
+import {previewWindow,pixelTiles} from './local-preview.mjs'
+import {closeOrphan,platformEntry,build} from './daily.mjs'
 import {assertConsole} from './console.mjs'
 import {Fault,requireThat as check} from '../core/policy.mjs'
 import {flowRoots,surface,prepare,digest,needsDrive} from '../core/surface.mjs'
@@ -111,7 +111,8 @@ export default function localWorker(pi){
             const image=visual?reply.result.content.find(c=>c.type==='image'):undefined
             if(visual)check(image?.data?.length&&image.data.length<=16*1024*1024,'no_image')
             const x=d.execution
-            process.send?.({index,value:{frame,visualHash:image?digest(image.data):undefined,
+            const tiles=image?await pixelTiles(image,frame.size,active):undefined
+            process.send?.({index,value:{frame,tiles,visualHash:image?digest(image.data):undefined,
               image:process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
               outcome:x?.outcome,delivery:x?.steps?.[0]?.delivery}})
             return
@@ -126,7 +127,7 @@ export default function localWorker(pi){
       }
       process.once('disconnect',stop)
       process.on('message',handle)
-      process.send?.({index:0,value:releaseRevision})
+      process.send?.({index:0,value:{revision:releaseRevision,build}})
       if(!active.aborted)await new Promise<void>(resolve=>active.addEventListener('abort',()=>resolve(),{once:true}))
       process.off('message',handle)
       process.off('disconnect',stop)

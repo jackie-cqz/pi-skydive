@@ -1,3 +1,4 @@
+import {fingerprint} from '../core/bootstrap.mjs'
 import {spawn,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {connect} from 'node:net'
@@ -12,6 +13,7 @@ import {Fault,requireThat as check} from '../core/policy.mjs'
 import {assertConsole} from './console.mjs'
 import {auditPackage,releaseRevision} from './pi-computer-use.mjs'
 
+export const build=fingerprint()
 const exec=promisify(execFile)
 const dist=fileURLToPath(new URL('../dist/p6',import.meta.url))
 const bundled=fileURLToPath(new URL('../vendor/pi-computer-use',import.meta.url))
@@ -155,7 +157,9 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
       else wait.resolve(row.value)
     })
     signal.addEventListener('abort',close,{once:true})
-    check(await receive(0,signal)===releaseRevision,'backend_drift')
+    const hello=await receive(0,signal)
+    check(hello?.build===build,'reload_required')
+    check(hello.revision===releaseRevision,'backend_drift')
     return {close,invoke:async(name,args,s)=>{
       check(required.includes(name),'unexpected_tool')
       assertConsole()

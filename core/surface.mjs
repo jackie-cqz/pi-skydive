@@ -53,7 +53,7 @@ export function surface(d,root,previous){
     const can=[n.canPress&&'press',n.canSetValue&&'setText',n.canScroll&&'scroll',n.isTextInput&&'typeText'].filter(Boolean)
     const ocr=(n.text??[]).filter(t=>valid(t.string)&&t.string).map(t=>({text:t.string,box:rect(t.rect)}))
     const row={ref:n.ref,role,parent,label,value:n.value,identifier:n.identifier,box:rect(n.rect),can,
-      focus:n.focused===true,picture:n.pictureOnly===true,ocr}
+      focus:n.focused===true,selected:n.selected===true||n.isSelected===true,picture:n.pictureOnly===true,ocr}
     nodes.push(row)
     for(let i=n.children.length-1;i>=0;i--)stack.push([n.children[i],n.ref])
   }
@@ -78,7 +78,7 @@ export function page(frame,{query='',offset=0,textOffset=0}={}){
       value:n.value&&n.value!==n.label?n.value.slice(start,end):undefined,
       nextText:Math.max(n.label.length,n.value.length)>end?end:undefined,
       identifier:clean(n.identifier,100)||undefined,box:n.box,can:n.can.length?n.can:undefined,
-      focus:n.focus||undefined,picture:n.picture||undefined,
+      focus:n.focus||undefined,selected:n.selected||undefined,picture:n.picture||undefined,
       ocr:n.ocr.length?n.ocr.slice(0,80).map(t=>({...t,text:clean(t.text)})):undefined}
     budget-=JSON.stringify(row).length
     if(budget<0&&controls.length)break

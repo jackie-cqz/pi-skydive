@@ -7,7 +7,7 @@ import { Type } from 'typebox'
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import { readFileSync,writeFileSync } from 'node:fs'
 
-export default function fixture(pi) {
+export default async function fixture(pi) {
   const scene=world()
   const views=[]
   const bookmark=environment('bookmark')
@@ -17,7 +17,7 @@ export default function fixture(pi) {
   const schemas=process.env.PI_V2_SCHEMA?JSON.parse(readFileSync(process.env.PI_V2_SCHEMA,'utf8')):{}
   for(const name of tools)pi.registerTool({name,label:name,description:'memory only',parameters:schemas[name]??Type.Object({},{additionalProperties:true}),
     async execute(_,args){return (await backend.invoke(name,args)).result}})
-  installDive(pi,true,kind=>kind==='bookmark'?bookmark:finder)
+  await installDive(pi,true,kind=>kind==='bookmark'?bookmark:finder)
   const cost={input:0,output:0,cacheRead:0,cacheWrite:0}
   let outer=0
   pi.registerProvider('v2-fixture',{baseUrl:'https://offline.invalid',apiKey:'fixture',api:'v2-fixture',

@@ -30,14 +30,14 @@ let i=0,view
 async function step(op,params={}){
   const id='call-'+(++i)
   const result=await flow.run({signal,id,images:true,raw:{version:3,appHint,op,...params}})
-  const {state,reason,delivery,attempts}=result.details
+  const {state,reason,delivery,attempts,localMatch}=result.details
   const action=params.action?.action
   console.log({op,action,state,reason,delivery,attempts})
   assert.ok(['observed','dispatched','verified'].includes(state))
   const m=flow.context([{role:'toolResult',toolName:'dive_task',toolCallId:id,...result}]).messages[0]
   view=JSON.parse(m.content[1].text.slice(m.content[1].text.indexOf('{')))
   assert.equal(view.windowId,(await ask()).id)
-  if(op==='act')events.push({action,delivery,attempts})
+  if(op==='act')events.push({action,delivery,attempts,localMatch})
   return m.content[2]
 }
 try{
@@ -63,15 +63,30 @@ try{
       assert.ok(ref)
       cmd={action,ref,...(action==='typeText'?{text:'52727'}:{keys:['left']})}
     }
+    if(action==='click'){
+      // A pixel-only target changes under the old coordinates. No event may land.
+      const start=await ask('marker')
+      await sleep(250)
+      const rejected=await flow.run({signal,id:'negative',raw:{version:3,appHint,op:'act',action:cmd,frame:view.frame}})
+      console.log('changed target',rejected.details)
+      assert.equal(rejected.details.reason,'pixels_changed')
+      assert.equal(rejected.details.attempts,0)
+      assert.equal((await ask('marker')).hits,start.hits)
+      await sleep(250)
+      await step('observe',{vision:true})
+      await ask('decoration')
+      await sleep(250)
+    }
     const before=await ask()
     await step('act',{action:cmd,frame:view.frame})
     const after=await ask()
     assert.ok({click:after.hits===before.hits+1,moveMouse:after.moves>before.moves||after.pointer,
       drag:after.drops===before.drops+1,scroll:after.wheel>before.wheel,typeText:after.digits,
       keypress:after.digits&&after.caret===before.caret-1}[action],action+' not received')
+    if(action==='click')assert.equal(events.at(-1).localMatch,true)
     events.at(-1).received=true
   }
   writeFileSync(new URL('../dist/acceptance/flow-canvas.json',import.meta.url),
-    JSON.stringify({model:false,ocr:true,events},null,2)+'\n')
+    JSON.stringify({model:false,ocr:true,changedTargetBlocked:true,events},null,2)+'\n')
   console.log('PASS Canvas')
 }finally{flow.reset();reader.close();sample.stdin.end();sample.kill()}

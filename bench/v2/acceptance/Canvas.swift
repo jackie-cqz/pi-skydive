@@ -9,6 +9,7 @@ final class Board: NSView {
     let field=NSTextField(frame:NSRect(x:80,y:240,width:300,height:35))
     let area=NSTextView(frame:NSRect(x:75,y:223,width:325,height:78))
     var cover:NSPanel?
+    var decoration=false, marker=false
     var hits=0, drops=0, movements=0, wheel=0
     var held=false, dragged=false
     var first: NSPoint { NSPoint(x:bounds.width*0.28,y:154) }
@@ -16,10 +17,14 @@ final class Board: NSView {
     override func draw(_ dirtyRect:NSRect){
         NSColor.white.setFill()
         bounds.fill()
+        if decoration {
+            NSColor.systemGreen.setFill()
+            NSRect(x:465,y:40,width:28,height:28).fill()
+        }
         let style:[NSAttributedString.Key:Any]=[.font:NSFont.boldSystemFont(ofSize:32),.foregroundColor:NSColor.black]
         ("ORANGE 27" as NSString).draw(at:NSPoint(x:82,y:32),withAttributes:style)
         for (p,c) in [(first,NSColor(srgbRed:0.93,green:0.45,blue:0.12,alpha:1)),(last,NSColor(srgbRed:0.12,green:0.42,blue:0.93,alpha:1))]{
-            c.setFill()
+            (marker && p == first ? NSColor.purple : c).setFill()
             NSBezierPath(ovalIn:NSRect(x:p.x-36,y:p.y-36,width:72,height:72)).fill()
         }
     }
@@ -149,6 +154,12 @@ if controlled {
                     "lowercase":editor?.string=="sky27","caret":editor?.selectedRange.location ?? -1]
                 do{
                     switch line {
+                    case "decoration":
+                        board.decoration.toggle()
+                        board.needsDisplay=true
+                    case "marker":
+                        board.marker.toggle()
+                        board.needsDisplay=true
                     case "capture":
                         state["stage"]="capture"
                         let image=try await ownFrame(window)

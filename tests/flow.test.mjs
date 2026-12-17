@@ -17,10 +17,12 @@ function data(children){
 function fixture(){
   const f={writes:[],windows:[window],value:'',hash:'pixels',opens:0,closed:0}
   const read=()=>{
-    const frame=surface(data([node(2,'TextField',{title:'内容',value:f.value,canSetValue:!f.typeOnly,focused:true,isTextInput:true}),
-      node(3,'Button',{title:'发送',canPress:true}),node(4,'Row',{title:'小号',rect:{x:0,y:2,w:40,h:16}})]),root)
+    const tree=data([node(2,'TextField',{title:'内容',value:f.value,canSetValue:!f.typeOnly,focused:true,isTextInput:true}),
+      node(3,'Button',{title:'发送',canPress:true}),node(4,'Row',{title:'小号',rect:{x:0,y:2,w:40,h:16}})])
+    f.mutate?.(tree.outline.root.children,tree)
+    const frame=surface(tree,root)
     frame.visual=true
-    return {frame,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:'image-marker'}}
+    return {frame,tiles:f.tiles,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:'image-marker'}}
   }
   const flow=createFlow({
     runningApp:async()=>({bundleId:q.bundleId}),
@@ -171,6 +173,7 @@ test('activation and reading use the same canonical app even with a duplicate he
   })
   for(const [appHint,expected] of [['微信','com.tencent.xinWeChat'],['访达','com.apple.finder'],
     ['计算器','com.apple.calculator'],['Daily Editor','Daily Editor']]){
+    flow.reset() // each app is an independent request
     for(const op of ['open','task']){
       await flow.run({id:op,raw:{version:3,op,appHint,goal:'打开应用查找并发送'},signal:new AbortController().signal})
       assert.equal(lookups.at(-1),expected)
@@ -226,8 +229,13 @@ test('uncertain or duplicated input prevents retries, alternate spelling and cle
     assert.equal(flow.readOnly,true)
     for(const a of [input,{...input,text:'xiaohao'},{action:'keypress',ref:'@e2',keys:['delete']},send]){
       const fresh=await observe()
-      assert.equal(fresh.state,'observed')
-      assert.equal((await act(fresh,a)).reason,'previous_action_unverified')
+      if(flow.halted){
+        assert.equal(fresh.reason,'no_progress')
+        assert.equal(fresh.raw.terminate,true)
+      }else{
+        assert.equal(fresh.state,'observed')
+        assert.equal((await act(fresh,a)).reason,'previous_action_unverified')
+      }
     }
     assert.equal(f.writes.length,1)
     flow.reset()
@@ -240,4 +248,104 @@ test('verify exact insertion even inside repeated text, reject replacements and 
     assert.equal(exactInsertion(before,after,text),true)
   for(const [before,after,text] of [['','xxx','x'],['ab','aba','b'],['','', 'x'],['abc','xxabc','xy']])
     assert.equal(exactInsertion(before,after,text),false)
+})
+
+test('a changing clock and recycled ref rebind to the unique fresh target, including after typing',async()=>{
+  const {f,observe,act}=fixture()
+  const view=await observe()
+  f.mutate=nodes=>{
+    nodes[0].ref=f.writes.length?'@e12':'@e7'
+    nodes.unshift(node(2,'StaticText',{value:String(performance.now())}))
+  }
+  const next=await act(view,{action:'setText',ref:'@e2',text:'sample'})
+  assert.equal(next.state,'verified')
+  assert.equal(next.rebound,true)
+  assert.equal(f.writes[0].ref,'@e7')
+  assert.equal(next.data.controls.find(n=>n.ref==='@e12').value,'sample')
+})
+
+test('changed target context, ambiguous name, partial view or moved geometry never dispatch',async()=>{
+  for(const mutate of [
+    nodes=>nodes.push(node(7,'Button',{title:'发送',canPress:true,rect:{x:10,y:10,w:50,h:40}})),
+    nodes=>nodes.push(node(7,'Dialog')),
+    nodes=>nodes.push(node(7,'Row',{title:'Other',selected:true})),
+    nodes=>nodes[0].focused=false,
+    nodes=>nodes[1].title='删除',
+    nodes=>nodes[1].rect={x:10,y:20,w:40,h:20},
+    nodes=>nodes[1].truncated=true,
+    nodes=>nodes[1].canPress=false,
+    nodes=>nodes.push(node(7,'Group',{title:'Other',children:nodes.splice(1,1)})),
+    (_,tree)=>tree.capture.width++
+  ]){
+    const {f,observe,act}=fixture()
+    const view=await observe()
+    f.mutate=mutate
+    const rejected=await act(view,send)
+    assert.equal(rejected.state,'changed')
+    assert.ok(rejected.data.frame)
+    assert.equal(f.writes.length,0)
+  }
+})
+
+test('local pixel comparison rejects a changed target or drag path and accepts a distant change',async()=>{
+  for(const [index,action,ok] of [[79,'click',true],[0,'click',false],[1,'click',false],[33,'drag',false]]){
+    const {f,observe,act}=fixture()
+    f.tiles=Array(80).fill('tile')
+    const view=await observe({vision:true})
+    f.tiles=f.tiles.with(index,'other')
+    f.hash='updated'
+    const result=await act(view,action==='click'?{action,x:50,y:50}:{action,path:[{x:50,y:50},{x:350,y:350}]})
+    assert.equal(result.state,ok?'dispatched':'changed')
+    assert.equal(result.attempts,ok?1:0)
+    assert.doesNotMatch(JSON.stringify(result),/tile/)
+  }
+})
+
+test('alternating stale, changed and invalid actions with reads terminate once and reset only for a new turn',async()=>{
+  const {flow,f,observe,act}=fixture()
+  const old=await observe()
+  await observe()
+  assert.equal((await act(old,send)).reason,'stale_frame')
+  const v=await observe()
+  f.value='external'
+  assert.equal((await act(v,send)).state,'changed')
+  const bad=await act(await observe(),{action:'typeText',ref:'@e1',text:'example'})
+  assert.equal(bad.reason,'need_focused_editor')
+  assert.equal(bad.halt,'no_progress')
+  assert.equal(bad.raw.terminate,true)
+  const opens=f.opens
+  assert.equal((await observe()).reason,'no_progress')
+  assert.equal(f.opens,opens)
+  assert.equal(f.writes.length,0)
+  flow.reset()
+  assert.equal((await observe()).state,'observed')
+})
+
+test('repeated reads and rotating no-op requests are bounded, verified work can continue',async()=>{
+  const {flow,observe,act}=fixture()
+  for(let i=1;i<=5;i++)assert.equal((await observe()).raw.terminate,i===5?true:undefined)
+  flow.reset()
+  for(let i=1;i<=12;i++)assert.equal((await observe({offset:i})).raw.terminate,i===12?true:undefined)
+  flow.reset()
+  let v=await observe()
+  for(let i=1;i<=13;i++){
+    v=await act(v,{action:'setText',ref:'@e2',text:String(i)})
+    assert.equal(v.state,'verified')
+    assert.equal(v.raw.terminate,undefined)
+  }
+})
+
+test('distinct pointer actions may alternate with visual reads while repeated no-op actions stop',async()=>{
+  const {flow,observe,act}=fixture()
+  for(let x=5;x<10;x++){
+    const v=await observe({vision:true})
+    assert.equal(v.raw.terminate,undefined)
+    assert.equal((await act(v,{action:'moveMouse',x,y:10})).state,'dispatched')
+  }
+  flow.reset()
+  for(let i=1;i<=3;i++){
+    const v=await observe({vision:true})
+    const out=await act(v,{action:'click',x:20,y:30})
+    assert.equal(out.raw.terminate,i===3?true:undefined)
+  }
 })
