@@ -37,6 +37,7 @@
     "bench",
     "probes",
     "README.md",
+    "README_cn.md",
     "docs"
   ],
   "scripts": {

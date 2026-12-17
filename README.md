@@ -1,50 +1,59 @@
 # Pi Skydive
 
-在 Pi 交互终端里用自然语言操作 macOS 应用。Pi 根据目标窗口里的控件和文字选择动作，执行后重新读取界面，核对结果。
+**English** | [简体中文](./README_cn.md)
 
-> 打开计算器。
+Control macOS apps with natural language in the Pi terminal. Pi reads the controls and text in the target window, chooses an action, then checks the window again to verify the result.
+
+> Open Calculator.
 >
-> 列出访达当前可操作的窗口，先不要切换窗口。
+> List the Finder windows I can interact with. Keep the current window in front.
 >
-> 在 Google Chrome 的「登记 - Google Chrome」窗口中，把组别填成蓝组，城市填成杭州，核对后停止。
+> In the Google Chrome window titled “Registration - Google Chrome”, set Group to “Blue Team” and City to “Hangzhou”. Verify both values and stop.
 
-最后一个例子需要替换为实际窗口标题和字段名。普通应用和网页都可尝试，具体可用的操作取决于应用提供的辅助功能信息。
+For the last example, use the exact window title and field labels from your form. Available actions depend on the accessibility information the app or web page exposes.
 
-## 先试离线预览
+## Try the offline demo
 
-在项目根目录运行以下命令。只需要 Node.js 22.15 或更高版本，无需 Pi 账号、模型密钥或桌面权限。
+Run these commands from the project root with Node.js 22.15 or later and npm. You can try both without a Pi account, a model API key, or macOS permissions.
 
 ```sh
-npm run preview:v2 -- "打开计算器"
+npm run preview:v2 -- "Open Calculator"
 npm run demo:v2
 ```
 
-第一条命令会打印查找、激活和核对应用的步骤。第二条使用模拟控件演示多步操作与异常停止。两条命令都不会打开真实应用。
+The preview prints the steps Pi would take to find Calculator, bring it to the front, and verify its status. The demo uses simulated controls to show a multi-step task and how Pi stops when something goes wrong. Both commands leave your desktop untouched. The output is in Chinese.
 
-## 在 Mac 上使用
+## Set up Pi on your Mac
 
-**真实桌面控制需要单独准备后端和原生助手。** 仓库不包含已签名的助手或系统权限。首次安装请先检查[环境与后端要求](docs/setup.md)。
+**To read windows and interact with controls, you need a desktop backend and a matching native helper.** This repository does not include the signed `pi-computer-use.app` that matches the pinned checksum. Check the [setup guide](docs/setup.md) before installing.
 
-1. 准备 macOS、Swift 编译工具、Node.js 和 Pi 1.4.0。在 Pi 中配置可用模型。
-2. 在仓库根目录执行 `sh scripts/install.sh install`，编译本地组件并将当前目录注册到 Pi。
-3. 打开 Pi，已有会话先输入 `/reload`。运行 `/dive-doctor v3` 检查扩展、后端和助手。
-4. 先用 `/dive 预览 打开 计算器` 看计划。准备好实际操作时，直接输入「打开计算器」。
+1. Install the Swift compiler, `codesign`, Node.js, and Pi 1.4.0 on your Mac. Configure a model in Pi.
+2. For window control, follow the setup guide to prepare `pi-computer-use` 0.5.1 and its matching helper. Grant the helper Accessibility and Screen & System Audio Recording permissions.
+3. Run `sh scripts/install.sh install` from the project root. This builds the local components and registers the current directory with Pi.
+4. Start Pi or enter `/reload` in an existing session. Run `/dive-doctor v3` to check the extension, backend, and helper.
+5. Preview the plan with `/dive 预览 Open Calculator`. When you're ready to run it, type “Open Calculator” in Pi.
 
-日常操作不会逐步弹窗确认。要立即停止，在 Pi 终端按 **Ctrl+Shift+X** 或输入 `/dive-stop`。已经送达的动作无法自动撤销。
+Pi runs desktop actions without asking for confirmation at each step. **Press Ctrl+Shift+X or enter `/dive-stop`** in Pi to stop the task. Stopping cannot undo actions already sent to an app.
 
-## 常用操作
+## Useful commands
 
-| 目标 | 在 Pi 中输入 |
+Some local commands use Chinese keywords. You can copy them exactly as shown.
+
+| Goal | Enter in Pi |
 | --- | --- |
-| 仅在本机查看窗口控件 | `/dive 观察 访达` |
-| 仅在本机识别窗口文字 | `/dive 识图 访达` |
-| 查看最近的核验与未确认项 | `/dive-history` |
-| 暂时关闭进程复用和多字段规划 | `/dive-fallback all` |
+| Inspect Finder controls locally | `/dive 观察 Finder` |
+| Read text in a Finder window with local OCR | `/dive OCR Finder` |
+| Review recent checks and unverified actions | `/dive-history` |
+| Temporarily disable process reuse and multi-field planning | `/dive-fallback all` |
 
-对于能唯一定位的 2–6 个独立文本框，Pi 可以合并规划、按顺序填写，逐项核对。窗口短暂消失时，符合条件的原生设值可以只读回查。出现未确认写入时，请先检查界面，避免重复输入或提交。
+When you specify two to six independent text fields with unique labels, Pi can plan them together and verify each value before moving on. If a native window briefly disappears after a write, Pi can sometimes verify the result with a read-only check. If a write remains unverified, inspect the window before retrying to avoid duplicate input or submissions.
 
-## 数据和费用
+## Privacy and costs
 
-使用云模型时，用户请求、窗口标题、已有字段值和 OCR 文字可能发送给模型提供方。默认不发送截图。多字段规划每次最多额外调用当前模型 3 次，可能产生费用。请避开包含凭据或敏感内容的窗口。
+When you use a cloud model, your request, window titles, existing field values, and text recognized by OCR may reach the model provider. Screenshots stay on your Mac by default. Multi-field planning can make up to three additional calls to the current model per run, which may incur charges. Avoid windows containing credentials or sensitive information.
 
-[日常用法与隐私](docs/daily.md) · [安装与排障](docs/setup.md) · [开发与测试](bench/v3/README.md)
+## Further reading
+
+The following guides are in Simplified Chinese.
+
+[Daily use and privacy](docs/daily.md) · [Setup and troubleshooting](docs/setup.md) · [Development and testing](bench/v3/README.md)
