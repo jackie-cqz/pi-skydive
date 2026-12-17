@@ -1,6 +1,14 @@
 # pi-skydive 开发交接
 
-更新于 2026-12-16 · 0.1.0 · P5 多应用执行器离线验收
+[扩展实机记录](docs/verification/acceptance-live.md)覆盖临时 Chrome 配置、文本编辑、Excel、三窗口对账、停止与故障，以及后端升级回退。[Pi 侧补测](docs/verification/acceptance-resumed.md)覆盖访达、实窗留存、前后台输入、单窗 OCR、应用启动和取消。[逐项状态](docs/verification/v2-checklist.md)区分测试入口与日常可用范围。
+
+更新于 2026-12-17 · 0.2.0-preview.1 · V2 默认预览，P7 自建表单实机已验证
+
+## V2 接手入口
+
+先阅读 [V2 范围与证据](docs/v2.md)及[方案](Pi-Skydive-v2.html)。`npm run demo:v2` 演示合成任务，`npm run test:v2` 复核控制器、故障注入和隔离 Pi 终端。新接口沿用唯一模型工具 `dive_task`，增加 version 2 及五种 op。当前后端真实写入关闭。[P6 实机记录](docs/verification/p6-live.json)已验证固定版、本地构建助手、授权归属和跨进程只读回读。复查用 `npm run test:p6`，不要重新签名或覆盖现有助手。[P7 实机记录](docs/verification/p7-live.md)覆盖自建窗口、真实模型流和异常停止。普通 Pi 与 P6 观察入口不开放写入。异步网页已验证。补测已核对访达唯一选择、实窗留存与后台干扰。当前保留 DSH 对照，麦克风未开启。混合文字逐键输入仍有偏差。拖拽与滚动仅在独立原生前台试验通过。
+
+V2 之前的未提交源码与签名助手备份在 `dist/v2-baseline/`。P5 及更早记录保留在下方。不要将合成结果填入 V2 的实机验收清单。
 
 ## 1. 接手后先做什么
 

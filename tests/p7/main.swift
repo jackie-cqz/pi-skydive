@@ -1,0 +1,99 @@
+import AppKit
+
+// This process knows nothing about Pi or its completion status. Record
+// transitions by reading our own AppKit fields and button handler.
+final class Probe: NSObject {
+    let window=NSWindow(contentRect:NSRect(x:0,y:0,width:480,height:315),
+                        styleMask:[.titled],backing:.buffered,defer:false)
+    let scenario=CommandLine.arguments[2]
+    let marker=CommandLine.arguments[1]
+    var first=NSTextField()
+    var second:NSTextField?
+    var preview:NSButton?
+    var receipt=NSTextField()
+    var clicks=0
+    var revealed=false
+    var previous=["",""]
+    var poll:Timer?
+    var origin=ProcessInfo.processInfo.systemUptime
+
+    func record(_ event:String) {
+        let state:[String:Any]=["event":event,"ms":Int((ProcessInfo.processInfo.systemUptime-origin)*1000),
+            "first":first.stringValue,"second":second?.stringValue ?? "", "revealed":revealed,
+            "clicks":clicks,"receipt":receipt.stringValue]
+        let data=try! JSONSerialization.data(withJSONObject:state)
+        FileHandle.standardOutput.write(data+Data([10]))
+    }
+    @discardableResult func label(_ title:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat=14)->NSTextField {
+        let field=NSTextField(labelWithString:title)
+        field.font=NSFont.systemFont(ofSize:size,weight:.medium)
+        field.frame=NSRect(x:x,y:y,width:430-x,height:28)
+        window.contentView!.addSubview(field)
+        return field
+    }
+    func field(_ name:String,_ id:String,_ y:CGFloat) -> NSTextField {
+        label(name,30,y)
+        let f=NSTextField(frame:NSRect(x:120,y:y,width:320,height:29))
+        f.font=NSFont.systemFont(ofSize:16)
+        f.setAccessibilityLabel(name)
+        f.setAccessibilityIdentifier(id)
+        f.identifier=NSUserInterfaceItemIdentifier(id)
+        window.contentView!.addSubview(f)
+        return f
+    }
+    func show() {
+        window.title="SkydiveForm "+marker
+        label("动态表单验证",30,249,23)
+        label("本地测试 · 预览不会提交数据",30,218,13).textColor = .secondaryLabelColor
+        first=field("分类","sky-group",177)
+        receipt=label("",30,19,15)
+        receipt.textColor = .systemGreen
+        window.center()
+        window.initialFirstResponder=nil
+        window.orderFrontRegardless()
+        record("ready")
+        poll=Timer.scheduledTimer(withTimeInterval:0.02,repeats:true) { [self] _ in sample() }
+    }
+    func sample() {
+        let values=[first.stringValue,second?.stringValue ?? ""]
+        if previous != values {
+            let groupChanged=values[0] != previous[0]
+            previous=values
+            record(groupChanged ? "group" : "code")
+            if groupChanged && !revealed && !values[0].isEmpty {
+                let delay=scenario=="cancel" ? 1.75 : 0.85
+                DispatchQueue.main.asyncAfter(deadline:.now()+delay) { [self] in reveal() }
+            }
+        }
+    }
+    func reveal() {
+        guard !revealed else {return}
+        revealed=true
+        second=field("代号","sky-code",127)
+        if scenario=="duplicate" { _=field("代号","sky-duplicate",83) }
+        if scenario=="changed" { first.stringValue="外部变更"; sample() }
+        let b=NSButton(title:"预览",target:self,action:#selector(showPreview))
+        b.frame=NSRect(x:337,y:44,width:111,height:36)
+        b.bezelStyle = .rounded
+        b.setAccessibilityIdentifier("sky-preview")
+        b.identifier=NSUserInterfaceItemIdentifier("sky-preview")
+        window.contentView!.addSubview(b)
+        preview=b
+        record("reveal")
+    }
+    @objc func showPreview() {
+        sample()
+        clicks+=1
+        if !first.stringValue.isEmpty && !(second?.stringValue ?? "").isEmpty {
+            receipt.stringValue="预览完成"
+        }
+        record("click")
+    }
+}
+guard CommandLine.arguments.count==3 else {exit(2)}
+let app=NSApplication.shared
+app.setActivationPolicy(.regular)
+let sample=Probe()
+sample.show()
+DispatchQueue.main.asyncAfter(deadline:.now()+65) { NSApp.terminate(nil) }
+app.run()

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>离线观察站 · Pi Skydive</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f5ef;color:#183a34;margin:0;font:16px/1.6 system-ui}
+main{width:min(720px,94%);margin:6vh auto}header{border-top:5px solid #173f35;padding:18px 0 24px}
+small{font:600 12px ui-monospace,monospace;letter-spacing:.14em;color:#527268}h1{margin:10px 0 4px;font-size:34px}
+h2{font-size:21px;margin:0 0 18px}p{margin:0;color:#527268}section{padding:24px;background:#fff;border:1px solid #d8ded6;margin-bottom:18px;border-radius:12px}
+label{display:block;margin:8px 0}input{font:inherit;padding:7px 11px;border:1px solid #98aba3;border-radius:6px}
+input[type=text]{display:block;width:100%;margin-top:5px}input[type=checkbox]{accent-color:#195441;width:18px;height:18px;vertical-align:middle;margin-right:10px}
+button{background:#195441;font:inherit;color:white;border:none;padding:9px 18px;border-radius:6px;margin-top:12px}
+button:disabled{opacity:.5}output{display:block;margin-top:12px}canvas{display:block;max-width:100%}
+</style>
+<main>
+<header><small>PI SKYDIVE / TEST FIXTURE</small><h1>离线观察站</h1><p>使用隔离样本。刷新页面后，服务端保留已确认的记录。</p></header>
+<section><h2>观察记录</h2>
+<form><label>地区<input type="text" id="first" required autocomplete="off" maxlength="24"></label>
+<div id="dynamic"></div><button type="submit" disabled>提交测试表单</button></form>
+<output id="status" aria-live="polite"></output></section>
+<section><h2>调查范围</h2><div id="list"></div></section>
+<section><h2>视觉定位</h2><canvas width="560" height="150"></canvas><output id="marker"></output></section>
+</main>
+<script src="/lab.js"></script>
+</html>

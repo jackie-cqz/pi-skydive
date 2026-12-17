@@ -15,6 +15,31 @@ const answer = (text, details = {}) => ({content:[{type:'text', text}], details}
 
 export function createSession(version, services = {doctor, openNative, openDesktop}) {
   let current, last
+  const history=[]
+  const commitReceipts=new Set()
+  function remember(report) {
+    last=JSON.stringify(report,null,2)+'\n'
+    history.unshift({state:report.state,verified:report.verified??0,unknown:report.unknown??(report.state==='unverified'?1:0),
+      ms:Math.round(report.times?.total??0),reason:report.reason??null})
+    if(history.length>20) history.pop()
+  }
+  async function v2(options) {
+    const {ctx,signal}=options
+    if(ctx.mode!=='tui'||!ctx.hasUI) return answer('仅限 Pi 交互终端，未执行。')
+    if(current) return answer('已有任务，请先停止。')
+    const local=current=new AbortController()
+    const active=AbortSignal.any([signal,ctx.signal,local.signal].filter(Boolean))
+    last=undefined
+    try {
+      const {executeV2}=await import('./session-v2.mjs')
+      const result=await executeV2({...options,commitReceipts,signal:active,enabled:options.enabled&&version===testedPi})
+      if(!active.aborted) remember(result.details)
+      return result
+    } finally {
+      if(current===local) current=undefined
+      ctx.ui.setStatus('dive',undefined)
+    }
+  }
   const stop = () => current?.abort()
   async function desktop(input,ctx,signal,update) {
     if (ctx.mode !== 'tui' || !ctx.hasUI) return answer('仅限 Pi 交互终端，未执行。')
@@ -52,7 +77,7 @@ export function createSession(version, services = {doctor, openNative, openDeskt
       report.localBatches = report.rounds
       report.modelRequests = 0
       delete report.rounds
-      if (!active.aborted) last = JSON.stringify(report,null,2)+'\n'
+      if (!active.aborted) remember(report)
       return answer([titles[report.state],task.profile.name,'界面核验 '+report.verified+'/'+task.steps.length,
         report.reason].filter(Boolean).join(' · '),report)
     } catch(e) {
@@ -111,7 +136,7 @@ export function createSession(version, services = {doctor, openNative, openDeskt
       }})
       report.times.beforeRun = ready
       report.times.wall = performance.now() - started
-      if (!active.aborted) last = JSON.stringify(report, null, 2) + '\n'
+      if (!active.aborted) remember(report)
       const cost = report.usage?.cost.total
       const usage = offline ? '本地模拟' : (report.usage?.totalTokens ?? '未知') + ' tokens，估算费用 ' +
         (cost > 0 ? '$' + cost.toFixed(6) : '未知')
@@ -138,6 +163,16 @@ export function createSession(version, services = {doctor, openNative, openDeskt
     await writeFile(join(ctx.cwd, name), trace, {flag:'wx', mode:0o600})
     ctx.ui.notify('已保存 ' + name, 'info')
   }
+  async function voice(_,ctx) {
+    if(current||ctx.mode!=='tui'||!ctx.hasUI||version!==testedPi) return
+    const local=current=new AbortController()
+    try {
+      const {voiceInput}=await import('../drivers/voice.mjs')
+      await voiceInput(ctx,AbortSignal.any([local.signal,ctx.signal].filter(Boolean)))
+    } catch {
+      ctx.ui.notify('语音草稿未填入。请检查本机构建、权限和输入框。','warning')
+    } finally {if(current===local)current=undefined}
+  }
   async function bench(args, ctx) {
     if (current || version !== testedPi) return ctx.ui.notify('任务进行中或 Pi 版本未验证','warning')
     const local = current = new AbortController()
@@ -147,5 +182,5 @@ export function createSession(version, services = {doctor, openNative, openDeskt
       ctx.ui.notify('对照测试中止，请检查授权、模型与报告目录。','warning')
     } finally { current = undefined }
   }
-  return {execute, desktop, stop, bench, exportTrace, shutdown() { stop(); last = undefined }}
+  return {execute, desktop, v2, voice, stop, bench, exportTrace, history:()=>structuredClone(history), shutdown() { stop(); last = undefined;history.length=0;commitReceipts.clear() }}
 }

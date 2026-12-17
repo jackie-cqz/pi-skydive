@@ -1,0 +1,217 @@
+{
+  "date": "2026-12-17",
+  "finder": [
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1
+      },
+      "images": 0,
+      "failure": "invalid_root"
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1,
+        "observe_ui": 2
+      },
+      "images": 0,
+      "failure": "discovery_only"
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 2,
+        "observe_ui": 3,
+        "act_ui": 2
+      },
+      "images": 0,
+      "failure": "discovery_only",
+      "closed": true
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1,
+        "observe_ui": 4,
+        "act_ui": 2
+      },
+      "images": 0,
+      "failure": "unexpected_overlay"
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 2,
+        "observe_ui": 3,
+        "act_ui": 2
+      },
+      "images": 0,
+      "failure": "discovery_only",
+      "closed": true
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 3,
+        "observe_ui": 21,
+        "act_ui": 10
+      },
+      "images": 0,
+      "failure": "target_changed",
+      "duplicate": {
+        "selections": 0,
+        "initial": 0,
+        "results": 2,
+        "indexed": 2,
+        "state": "ambiguous",
+        "closed": true
+      },
+      "unique": {
+        "selections": 1,
+        "initial": 0,
+        "results": 1,
+        "indexed": 1
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 19
+      },
+      "images": 0,
+      "failure": "no_matching_window",
+      "unique": {
+        "selections": 0,
+        "state": "count"
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 18
+      },
+      "images": 0,
+      "failure": "no_matching_window",
+      "duplicate": {
+        "selections": 0
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 18
+      },
+      "images": 0,
+      "failure": "no_matching_window",
+      "duplicate": {
+        "selections": 0,
+        "closed": true
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1
+      },
+      "images": 0,
+      "failure": "unavailable_window",
+      "duplicate": {
+        "selections": 0,
+        "closed": true
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1
+      },
+      "images": 0,
+      "failure": "unavailable_window",
+      "duplicate": {
+        "selections": 0,
+        "closed": true
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1
+      },
+      "images": 0,
+      "failure": "unavailable_window",
+      "duplicate": {
+        "selections": 0,
+        "finderIdVerified": true,
+        "closed": true
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1,
+        "observe_ui": 1
+      },
+      "images": 0,
+      "failure": "wrong_scope",
+      "duplicate": {
+        "selections": 0,
+        "finderIdVerified": true,
+        "pairing": "low",
+        "idChecks": 1,
+        "closed": true
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1,
+        "observe_ui": 1
+      },
+      "images": 0,
+      "failure": "wrong_scope",
+      "duplicate": {
+        "selections": 0,
+        "finderIdVerified": true,
+        "pairing": "low",
+        "idChecks": 1,
+        "closed": true
+      }
+    },
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 1,
+        "observe_ui": 1
+      },
+      "images": 0,
+      "failure": "wrong_scope",
+      "duplicate": {
+        "selections": 0,
+        "finderIdVerified": true,
+        "pairing": "low",
+        "idChecks": 1,
+        "closed": true
+      }
+    }
+  ],
+  "retention": [
+    {
+      "passed": false,
+      "tools": {
+        "find_roots": 18
+      },
+      "images": 0,
+      "failure": "no_matching_window",
+      "directBlocked": true,
+      "audit": {
+        "stdout": false,
+        "stderr": false,
+        "files": 69,
+        "matches": 0,
+        "images": 0
+      }
+    }
+  ],
+  "lockConfirmed": true
+}

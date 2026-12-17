@@ -1,9 +1,22 @@
+import {installNestedPrivacy} from '../core/nested-privacy.mjs'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { createSession, testedPi } from '../core/session.mjs'
 import { doctor } from '../drivers/runtime.mjs'
 
+import { backend, version as backendVersion, diagnose, interlock, tools } from '../drivers/pi-computer-use.mjs'
+
 export default function (pi: ExtensionAPI) {
+  installDive(pi)
+}
+
+export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any) {
+  // Opt-in on a dedicated session only. Production starts in preview mode.
+  const enabled=simulation||['observe','applications'].includes(process.env.PI_SKYDIVE_V2??'')
+  installNestedPrivacy(pi)
+  let gate=interlock()
+  if(enabled) pi.on('tool_call',async e=>gate.check(e))
+  pi.on('session_start',async()=>{gate.shutdown();gate=interlock()})
   const session = createSession(VERSION)
   pi.registerCommand('dive-desktop', {
     description:'P5 本机窗口 · apps 查看配置，默认预览。示例 finder 选择 "项目草稿"',
@@ -19,9 +32,30 @@ export default function (pi: ExtensionAPI) {
       ctx.ui.notify(result.content[0].text, 'info')
     }
   })
+  pi.registerCommand('dive-voice',{description:'本机语音草稿，独立许可，不自动提交',handler:session.voice})
+  pi.registerCommand('dive-history',{
+    description:'最近 20 条本会话脱敏结果',
+    async handler(_,ctx) {
+      const rows=session.history().map((r,i)=>[i+1,r.state,'核验 '+r.verified,'未确认 '+r.unknown,r.ms+' ms',r.reason].filter(Boolean).join(' · '))
+      ctx.ui.notify(rows.join('\n')||'暂无记录','info')
+    }
+  })
   pi.registerCommand('dive-doctor', {
     description: '只读检查 Pi、模型配置及本机助手',
     async handler(_, ctx) {
+      if(_.trim()==='v2') {
+        const registry=pi.getAllTools()
+        const v2=diagnose(registry,undefined,['find_roots','observe_ui'])
+        const registered=tools.filter(name=>registry.some(t=>t.name===name))
+        ctx.ui.notify(['Pi '+VERSION+(VERSION===testedPi?'':' · 未验证'),
+          '目标后端 · '+backend+'@'+backendVersion,'选窗与观察 · '+v2.status,
+          '已注册 · '+(registered.join(', ')||'无'),
+          '完整接口来源 · '+diagnose(registry,undefined,tools).status,
+          '入口 · '+(enabled?process.env.PI_SKYDIVE_V2??'模拟':'仅预览'),
+          '模型输入 · '+(ctx.model?.input?.join(', ')||'未知'),'真实工具可调用性、权限、后台与停止 · 未验证',
+          '图像外发关闭 · 实窗控件写入关闭'].join('\n'),'info')
+        return
+      }
       const result = await doctor()
       const available = ctx.model && ctx.modelRegistry.hasConfiguredAuth(ctx.model)
       ctx.ui.notify([
@@ -38,12 +72,24 @@ export default function (pi: ExtensionAPI) {
   })
   pi.registerCommand('dive-bench', {description:'真实模型三组对照 · 需单独授权及计费', handler:session.bench})
   pi.registerShortcut('ctrl+shift+x', {description:'停止 Pi Dive', handler:session.stop})
-  pi.on('session_shutdown', session.shutdown)
+  pi.on('session_shutdown',async()=>{session.shutdown();gate.shutdown()})
   pi.registerTool({
     name:'dive_task', label:'Pi Dive',
-    description:'Locally confirmed form sample (goal form), Calculator (goal 7+2), or goal desktop with desktop.app and desktop.steps. Desktop uses exact control labels and private local readback. Preview never executes. No shell, credentials, destructive actions, or sending.',
+    description:'For a natural language desktop goal use version 2 with op task, appHint and the original goal. Only specify steps if exact labels and old values are known. Never invent evidence. Locally confirmed form sample (goal form), Calculator (goal 7+2), or goal desktop with desktop.app and desktop.steps. Desktop uses exact control labels and private local readback. Preview never executes. No shell, credentials, destructive actions, or sending.',
     exposure:'model-only', executionMode:'sequential',
-    parameters:Type.Object({
+    reachesTools:args=>args.version!==2?[]:simulation?tools:formProbe?['find_roots','observe_ui','act_ui']:
+      enabled && process.env.PI_SKYDIVE_V2==='observe' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
+    parameters:Type.Union([Type.Object({
+      version:Type.Literal(2),op:Type.Union(['task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
+      goal:Type.String({maxLength:1024}),appHint:Type.String({maxLength:80}),
+      constraints:Type.Optional(Type.Array(Type.String({maxLength:160}),{maxItems:8})),
+      until:Type.Optional(Type.String({maxLength:160})),
+      steps:Type.Optional(Type.Array(Type.Object({
+        op:Type.String({description:'set, toggle, press, verify or wait'}),
+        role:Type.String(),label:Type.String(),parent:Type.Optional(Type.String()),value:Type.Optional(Type.String()),
+        old:Type.Optional(Type.String()),receipt:Type.Optional(Type.String())
+      },{additionalProperties:false}),{minItems:1,maxItems:32}))
+    },{additionalProperties:false}),Type.Object({
       goal:Type.String({maxLength:120}),
       appHint:Type.Optional(Type.Union([Type.Literal('calculator'),Type.Literal('form')])),
       desktop:Type.Optional(Type.Object({
@@ -56,8 +102,9 @@ export default function (pi: ExtensionAPI) {
           receipt:Type.Optional(Type.String({maxLength:160}))
         },{additionalProperties:false}),{minItems:1,maxItems:12})
       },{additionalProperties:false}))
-    }, {additionalProperties:false}),
-    async execute(_, args, signal, onUpdate, ctx) {
+    }, {additionalProperties:false})]),
+    async execute(id, args, signal, onUpdate, ctx) {
+      if('version' in args) return session.v2({id,raw:args,signal,update:onUpdate,ctx,registered:()=>pi.getAllTools(),gate,enabled,simulation,resolveRecipe,formProbe})
       if (args.goal==='desktop' || args.desktop) {
         if (args.goal!=='desktop' || args.appHint || !args.desktop) throw new Error('invalid_desktop_plan')
         return session.desktop(args.desktop,ctx,signal,onUpdate)

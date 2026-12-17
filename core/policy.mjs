@@ -6,7 +6,7 @@ export function requireThat(condition, reason = 'protocol') {
 
 export function taskFor(goal) {
   requireThat(typeof goal === 'string' && goal.length <= 120, 'unsupported_goal')
-  const text = goal.trim()
+  const text = goal.trim().replace(/^(?:请)?只在计算器中计算\s*([1-9]\d{0,5}\s*[+×xX*]\s*[1-9]\d{0,5})[，,]\s*读回结果后停下[。.]?$/u,'$1')
   if (/^(?:form|(?:填写)?(?:双字段|样本|测试)?表单)(?:\s+APRIL\s+3)?$/i.test(text)) {
     return {kind: 'form', label: '自建表单 · 代号 APRIL，数量 3', steps: [
       {op: 'set', ref: 'code', valueRef: 'sampleCode'},

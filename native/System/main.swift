@@ -1,0 +1,130 @@
+import AppKit
+import CryptoKit
+import Security
+
+// One-shot system integration. Never accepts a URL, path, shell command or
+// window title. No AX, screen capture or event synthesis.
+struct Request: Decodable {
+    let query: String
+    let operation: String
+    let token: String?
+}
+
+struct Candidate: Encodable {
+    let name, bundle, path, token: String
+    let pid: Int32?
+    let hidden, front: Bool
+}
+
+func hash(_ bytes: Data) -> String {
+    SHA256.hash(data:bytes).map { String(format:"%02x",$0) }.joined()
+}
+func signedID(_ url: URL, _ identifier: String) -> String? {
+    var code: SecStaticCode?
+    var metadata: CFDictionary?
+    let flags = SecCSFlags(rawValue:0)
+    guard SecStaticCodeCreateWithPath(url as CFURL,flags,&code)==errSecSuccess, let code,
+          SecStaticCodeCheckValidity(code,flags,nil)==errSecSuccess,
+          SecCodeCopySigningInformation(code,SecCSFlags(rawValue:kSecCSSigningInformation),&metadata)==errSecSuccess,
+          let values = metadata as? [String:Any],
+          values[kSecCodeInfoIdentifier as String] as? String == identifier,
+          let cdhash = values[kSecCodeInfoUnique as String] as? Data else { return nil }
+    return hash(cdhash)
+}
+func normalize(_ name: String) -> String {
+    name.precomposedStringWithCompatibilityMapping.lowercased()
+}
+func discover(_ query: String) -> [Candidate] {
+    let workspace = NSWorkspace.shared
+    let manager = FileManager.default
+    let running = workspace.runningApplications.filter { $0.activationPolicy == .regular }
+    var urls = Set(running.compactMap(\.bundleURL))
+    for path in ["/Applications","/System/Applications","/System/Applications/Utilities",
+                 "/System/Library/CoreServices",manager.homeDirectoryForCurrentUser.path+"/Applications"] {
+        let entries = try? manager.contentsOfDirectory(at:URL(fileURLWithPath:path),
+            includingPropertiesForKeys:nil,options:[.skipsHiddenFiles])
+        urls.formUnion(entries ?? [])
+    }
+    if query.contains(".") { urls.formUnion(workspace.urlsForApplications(withBundleIdentifier:query)) }
+    var seen = Set<String>()
+    var result = [Candidate]()
+    for input in urls where input.pathExtension == "app" && input.isFileURL {
+        let url = input.resolvingSymlinksInPath().standardizedFileURL
+        guard seen.insert(url.path).inserted, let bundle = Bundle(url:url),
+              let id = bundle.bundleIdentifier else { continue }
+        let filename = url.deletingPathExtension().lastPathComponent
+        let name = (bundle.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String) ??
+            (bundle.object(forInfoDictionaryKey:"CFBundleName") as? String) ?? filename
+        let aliases = [name,id,filename,manager.displayName(atPath:url.path).replacingOccurrences(of:".app",with:"")]
+        guard aliases.map(normalize).contains(normalize(query)), let signature = signedID(url,id) else { continue }
+        let instances = running.filter {
+            $0.bundleIdentifier==id && $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path==url.path
+        }
+        func record(_ process: NSRunningApplication?) {
+            let pid = process?.processIdentifier
+            let stamp = process?.launchDate?.timeIntervalSince1970 ?? 0
+            let key = [id,url.path,signature,String(pid ?? 0),String(stamp)].joined(separator:"\u{0}")
+            result.append(Candidate(name:name,bundle:id,path:url.path,token:hash(Data(key.utf8)),pid:pid,
+                hidden:process?.isHidden ?? false,front:process?.isActive ?? false))
+        }
+        if instances.isEmpty { record(nil) }
+        else { for process in instances { record(process) } }
+    }
+    return result.sorted { $0.token < $1.token }
+}
+func emit<T: Encodable>(_ x: T) {
+    guard let bytes = try? JSONEncoder().encode(x) else { exit(2) }
+    FileHandle.standardOutput.write(bytes)
+}
+func run(_ req: Request) {
+    guard req.query.range(of:#"^[\p{L}\p{N} ._-]{1,80}$"#,options:.regularExpression) != nil,
+          ![".",".."].contains(req.query) else { exit(2) }
+    let candidates = discover(req.query)
+    if req.operation == "find" { emit(candidates);return }
+    guard candidates.count == 1, let chosen=candidates.first, chosen.token==req.token else { exit(3) }
+    switch req.operation {
+    case "launch":
+        guard chosen.pid == nil, NSRunningApplication.runningApplications(withBundleIdentifier:chosen.bundle).isEmpty
+        else { exit(3) }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        config.addsToRecentItems = false
+        config.promptsUserIfNeeded = false
+        var finished=false
+        NSWorkspace.shared.openApplication(at:URL(fileURLWithPath:chosen.path),configuration:config) { app,error in
+            guard error==nil,app?.bundleIdentifier==chosen.bundle else { exit(4) }
+            finished=true
+        }
+        let limit=ProcessInfo.processInfo.systemUptime+8
+        while !finished && ProcessInfo.processInfo.systemUptime<limit {
+            RunLoop.main.run(until:Date(timeIntervalSinceNow:0.025))
+        }
+        guard finished else { exit(4) }
+    case "show","activate":
+        guard let pid=chosen.pid, let process=NSRunningApplication(processIdentifier:pid),
+              !process.isTerminated, process.bundleIdentifier==chosen.bundle else { exit(3) }
+        if req.operation=="show" {
+            guard chosen.hidden else { exit(4) }
+            _ = process.unhide()
+        } else {
+            guard !chosen.hidden, !chosen.front else { exit(4) }
+            _ = process.activate(options:[])
+        }
+        // macOS can change visibility asynchronously, even when the method
+        // returns false. Observe the same process without sending another event.
+        let deadline = ProcessInfo.processInfo.systemUptime+2
+        while !process.isTerminated && ProcessInfo.processInfo.systemUptime<deadline {
+            if !process.isHidden && (req.operation=="show" || process.isActive) { break }
+            RunLoop.main.run(until:Date(timeIntervalSinceNow:0.04))
+        }
+        guard !process.isTerminated, !process.isHidden, req.operation=="show" || process.isActive else {
+            exit(4)
+        }
+    default: exit(2)
+    }
+    emit(["accepted":true])
+}
+
+guard let line=readLine(), line.utf8.count<=768,
+      let request=try? JSONDecoder().decode(Request.self,from:Data(line.utf8)) else { exit(2) }
+run(request)

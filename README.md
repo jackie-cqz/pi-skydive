@@ -1,6 +1,20 @@
 # Pi Skydive
 
+[扩展实机记录](docs/verification/acceptance-live.md)覆盖临时 Chrome 配置、文本编辑、Excel、三窗口对账、停止与故障，以及后端升级回退。[Pi 侧补测](docs/verification/acceptance-resumed.md)覆盖访达、实窗留存、前后台输入、单窗 OCR、应用启动和取消。[逐项状态](docs/verification/v2-checklist.md)区分测试入口与日常可用范围。
+
 Pi 的 macOS 桌面操作扩展。模型可以在生成后续指令时派发首条完整动作。每次写入都由本机助手重新核对目标，并读取界面结果。支持逐步、整段、流式三种方式，默认本地预览。
+
+## V2 预览版
+
+[新版方案](Pi-Skydive-v2.html)在现有 Pi 扩展中增加了窗口观察、动态规划与结果核验。当前默认仅预览，V2 真实控件写入关闭。[P6 已在隔离 Pi 中通过真实后端只读验证](docs/v2.md#p6-实机验证)。[P7 已通过自建表单实机验证](docs/verification/p7-live.md)，包含中文口语理解、动态控件识别、真实填写与预览点击。原有表单和计算器路径保持独立。
+
+```sh
+npm run preview:v2 -- "打开我底下栏的微信"
+npm run demo:v2
+npm run test:v2
+```
+
+这三条命令依次预览中文目标、演示七类合成任务和异常停止、使用隔离的本地 Pi 终端测试工具调度。均不访问真实桌面或付费模型。详见 [V2 使用、验证和剩余条件](docs/v2.md)。
 
 ## 快速体验
 

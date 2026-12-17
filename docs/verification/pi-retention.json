@@ -1,0 +1,378 @@
+{
+  "pi": "1.4.0",
+  "provider": "local",
+  "desktop": false,
+  "trials": [
+    {
+      "runs": 1,
+      "aliasRuns": 0,
+      "modelCalls": 2,
+      "hooks": [
+        [
+          "audit_probe",
+          false,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ],
+        [
+          "act_ui",
+          true,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ]
+      ],
+      "context": {
+        "argument": true,
+        "result": false
+      },
+      "active": [
+        "act_ui",
+        "audit_probe"
+      ],
+      "registeredAlias": false,
+      "direct": "gate",
+      "alias": "unavailable",
+      "received": true,
+      "replay": "gate",
+      "branch": {
+        "argument": true,
+        "result": false
+      },
+      "redact": false,
+      "persistence": false,
+      "mode": "text",
+      "stdout": {
+        "argument": false,
+        "result": false
+      },
+      "stderr": {
+        "argument": false,
+        "result": false
+      },
+      "sessionFiles": 0,
+      "disk": {
+        "argument": 0,
+        "result": 0
+      }
+    },
+    {
+      "runs": 1,
+      "aliasRuns": 0,
+      "modelCalls": 2,
+      "hooks": [
+        [
+          "audit_probe",
+          false,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ],
+        [
+          "act_ui",
+          true,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ]
+      ],
+      "context": {
+        "argument": true,
+        "result": false
+      },
+      "active": [
+        "act_ui",
+        "audit_probe"
+      ],
+      "registeredAlias": false,
+      "direct": "gate",
+      "alias": "unavailable",
+      "received": true,
+      "replay": "gate",
+      "branch": {
+        "argument": true,
+        "result": false
+      },
+      "redact": false,
+      "persistence": true,
+      "mode": "text",
+      "stdout": {
+        "argument": false,
+        "result": false
+      },
+      "stderr": {
+        "argument": false,
+        "result": false
+      },
+      "sessionFiles": 1,
+      "disk": {
+        "argument": 1,
+        "result": 0
+      }
+    },
+    {
+      "runs": 1,
+      "aliasRuns": 0,
+      "modelCalls": 2,
+      "hooks": [
+        [
+          "audit_probe",
+          false,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ],
+        [
+          "act_ui",
+          true,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ]
+      ],
+      "context": {
+        "argument": true,
+        "result": false
+      },
+      "active": [
+        "act_ui",
+        "audit_probe"
+      ],
+      "registeredAlias": false,
+      "direct": "gate",
+      "alias": "unavailable",
+      "received": true,
+      "replay": "gate",
+      "branch": {
+        "argument": true,
+        "result": false
+      },
+      "redact": false,
+      "persistence": false,
+      "mode": "json",
+      "stdout": {
+        "argument": true,
+        "result": true
+      },
+      "stderr": {
+        "argument": false,
+        "result": false
+      },
+      "sessionFiles": 0,
+      "disk": {
+        "argument": 0,
+        "result": 0
+      }
+    },
+    {
+      "runs": 1,
+      "aliasRuns": 0,
+      "modelCalls": 2,
+      "hooks": [
+        [
+          "audit_probe",
+          false,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ],
+        [
+          "act_ui",
+          true,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ]
+      ],
+      "context": {
+        "argument": false,
+        "result": false
+      },
+      "active": [
+        "act_ui",
+        "audit_probe"
+      ],
+      "registeredAlias": false,
+      "direct": "gate",
+      "alias": "unavailable",
+      "received": true,
+      "replay": "gate",
+      "branch": {
+        "argument": false,
+        "result": false
+      },
+      "redact": true,
+      "persistence": false,
+      "mode": "text",
+      "stdout": {
+        "argument": false,
+        "result": false
+      },
+      "stderr": {
+        "argument": false,
+        "result": false
+      },
+      "sessionFiles": 0,
+      "disk": {
+        "argument": 0,
+        "result": 0
+      }
+    },
+    {
+      "runs": 1,
+      "aliasRuns": 0,
+      "modelCalls": 2,
+      "hooks": [
+        [
+          "audit_probe",
+          false,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ],
+        [
+          "act_ui",
+          true,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ]
+      ],
+      "context": {
+        "argument": false,
+        "result": false
+      },
+      "active": [
+        "act_ui",
+        "audit_probe"
+      ],
+      "registeredAlias": false,
+      "direct": "gate",
+      "alias": "unavailable",
+      "received": true,
+      "replay": "gate",
+      "branch": {
+        "argument": false,
+        "result": false
+      },
+      "redact": true,
+      "persistence": true,
+      "mode": "text",
+      "stdout": {
+        "argument": false,
+        "result": false
+      },
+      "stderr": {
+        "argument": false,
+        "result": false
+      },
+      "sessionFiles": 1,
+      "disk": {
+        "argument": 0,
+        "result": 0
+      }
+    },
+    {
+      "runs": 1,
+      "aliasRuns": 0,
+      "modelCalls": 2,
+      "hooks": [
+        [
+          "audit_probe",
+          false,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ],
+        [
+          "act_ui",
+          true,
+          false
+        ],
+        [
+          "act_ui",
+          true,
+          true
+        ]
+      ],
+      "context": {
+        "argument": false,
+        "result": false
+      },
+      "active": [
+        "act_ui",
+        "audit_probe"
+      ],
+      "registeredAlias": false,
+      "direct": "gate",
+      "alias": "unavailable",
+      "received": true,
+      "replay": "gate",
+      "branch": {
+        "argument": false,
+        "result": false
+      },
+      "redact": true,
+      "persistence": false,
+      "mode": "json",
+      "stdout": {
+        "argument": true,
+        "result": true
+      },
+      "stderr": {
+        "argument": false,
+        "result": false
+      },
+      "sessionFiles": 0,
+      "disk": {
+        "argument": 0,
+        "result": 0
+      }
+    }
+  ],
+  "cache": {
+    "revision": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+    "smallCached": 0,
+    "permissions": [
+      "700",
+      "600"
+    ],
+    "stored": true,
+    "preview": false,
+    "cleared": true
+  }
+}

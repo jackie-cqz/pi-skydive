@@ -1,0 +1,31 @@
+{
+  "upstream": {
+    "backend": "@injaneity/pi-computer-use",
+    "version": "0.5.1",
+    "revision": "67e9e2f77643f84605b738a3198048a88e92190e",
+    "files": 5
+  },
+  "provenance": "pinned Git source, pure outline parser and 8 parameter definitions only",
+  "provider": "offline fixture",
+  "nativeBackendInstalled": false,
+  "nativeBackendRun": false,
+  "pi": "1.4.0",
+  "stops": 100,
+  "newDispatchAfterStop": 0,
+  "faults": 80,
+  "recipes": [
+    "finder",
+    "bookmark",
+    "form",
+    "checklist",
+    "document",
+    "sheet",
+    "reconcile"
+  ],
+  "plan": {
+    "count": 280,
+    "withVision": 320,
+    "digest": "cce3fc5aad3bad81270094b955e6caa576db9e1485ca84a7dd0fbdd4739cd4da",
+    "liveRuns": 0
+  }
+}

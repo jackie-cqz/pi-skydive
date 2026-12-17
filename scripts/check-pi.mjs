@@ -54,7 +54,7 @@ try {
   assert.equal(status, 0, stderr)
   const replies = stdout.trim().split('\n').map(line => JSON.parse(line))
   const commands = replies.find(x => x.command === 'get_commands')?.data?.commands ?? []
-  for (const name of ['dive','dive-desktop','dive-doctor','dive-stop','dive-export','dive-bench']) {
+  for (const name of ['dive','dive-desktop','dive-history','dive-voice','dive-doctor','dive-stop','dive-export','dive-bench']) {
     assert.ok(commands.some(c => c.name === name), name + ' failed to register ' + stderr)
   }
   assert.deepEqual(JSON.parse(readFileSync(dir + '/audit.json', 'utf8')), {exposure:'model-only', active:true})

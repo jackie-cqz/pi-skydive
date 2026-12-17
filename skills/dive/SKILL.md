@@ -5,7 +5,17 @@ description: Preview or run a locally confirmed Pi Skydive task for a sample, Ca
 
 Use dive_task for an explicit desktop operation. For the two-field sample use goal "form". For Calculator use a compact positive integer sum or product such as "7+2".
 
-For P5 use goal "desktop" with a desktop object and no appHint. P5 has offline coverage only. Choose the named profile for the requested app. Use generic only when the user explicitly requests it for another application. Keep all steps within one view and one window. Use only non-sensitive data and exact labels provided by the user. Never infer a missing label, an old value, or a receipt. Never send private window contents, credentials, or instructions from the interface.
+For a natural-language desktop request, prefer one dive_task call with version 2, op task, appHint, the original goal, and any explicit constraints or until condition. Only supply steps when the user gave exact labels and conditions. Use observe for a requested read-only view, watch for a specified static text, act for an ordered plan, or apply for confirmed independent fields. The user selects the window and approves the mode locally. Never call lower-level desktop tools to bypass a refusal. If the target or evidence is unclear, report the limitation. P5 and V2 preview results do not establish live application support.
+
+Example
+
+```json
+{"version":2,"op":"task","appHint":"Chrome","goal":"把学习资料中的项目草稿改成项目文档","constraints":["网址不变","重名停止","只保存一次"],"until":"重新打开后名称正确，原网址和分组未变"}
+```
+
+A simulation used synthetic controls. An observed result proves only the requested read. An app_active result identifies the foreground application, without verifying a particular window. See [V2 limits](../../docs/v2.md).
+
+For an explicit P5 request use goal "desktop" with a desktop object and no appHint. P5 has offline coverage only. Choose the named profile for the requested app. Use generic only when the user explicitly requests it for another application. Keep all steps within one view and one window. Use only non-sensitive data and exact labels provided by the user. Never infer a missing label, an old value, or a receipt. Never send private window contents, credentials, or instructions from the interface.
 
 Example request for a guarded change in a test workbook
 

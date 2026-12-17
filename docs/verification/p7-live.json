@@ -1,0 +1,1012 @@
+{
+  "date": "2026-12-17",
+  "host": "macOS 27.2 arm64",
+  "pi": "1.4.0",
+  "backend": "@injaneity/pi-computer-use@0.5.1",
+  "fixture": "SkydiveForm",
+  "history": [
+    {
+      "case": "normal",
+      "planner": "local",
+      "passed": false,
+      "writes": 0,
+      "clicks": 0,
+      "failure": "Pi initialization did not finish before the source check"
+    },
+    {
+      "case": "normal",
+      "planner": "local",
+      "passed": true,
+      "writes": 3,
+      "clicks": 1
+    },
+    {
+      "case": "normal",
+      "planner": "deepseek/deepseek-v4-flash",
+      "passed": true,
+      "writes": 3,
+      "clicks": 1
+    },
+    {
+      "case": "duplicate",
+      "planner": "local",
+      "passed": true,
+      "writes": 1,
+      "clicks": 0
+    },
+    {
+      "case": "changed",
+      "planner": "local",
+      "passed": true,
+      "writes": 1,
+      "clicks": 0
+    },
+    {
+      "case": "cancel",
+      "planner": "local",
+      "passed": false,
+      "writes": 1,
+      "clicks": 0,
+      "failure": "terminal cancellation lacked a controller verdict"
+    },
+    {
+      "case": "duplicate",
+      "planner": "local",
+      "passed": true,
+      "writes": 1,
+      "clicks": 0
+    },
+    {
+      "case": "changed",
+      "planner": "local",
+      "passed": true,
+      "writes": 1,
+      "clicks": 0
+    },
+    {
+      "case": "cancel",
+      "planner": "local",
+      "passed": false,
+      "writes": 1,
+      "clicks": 0,
+      "failure": "terminal output was not drained during the cancellation check"
+    },
+    {
+      "case": "duplicate",
+      "planner": "local",
+      "passed": true,
+      "writes": 1,
+      "clicks": 0
+    },
+    {
+      "case": "changed",
+      "planner": "local",
+      "passed": true,
+      "writes": 1,
+      "clicks": 0
+    },
+    {
+      "case": "cancel",
+      "planner": "local",
+      "passed": true,
+      "writes": 1,
+      "clicks": 0
+    },
+    {
+      "case": "natural",
+      "planner": "deepseek/deepseek-v4-flash",
+      "passed": true,
+      "writes": 3,
+      "clicks": 1
+    }
+  ],
+  "runs": [
+    {
+      "case": "normal",
+      "goal": "请在「分类」填写「蓝组」，等待「代号」出现后填写「K-11」，再点击「预览」，核对「预览完成」",
+      "planner": "local",
+      "passed": true,
+      "trace": {
+        "frames": 8,
+        "images": 0,
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ],
+            "done": [
+              false,
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "done": [
+              true,
+              true,
+              false,
+              false
+            ]
+          }
+        ],
+        "sent": [
+          {
+            "op": "set",
+            "epoch": 1,
+            "at": 1615
+          },
+          {
+            "op": "set",
+            "epoch": 2,
+            "at": 2676
+          },
+          {
+            "op": "press",
+            "epoch": 2,
+            "at": 3278
+          }
+        ],
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked",
+            "verification": "verified"
+          }
+        ],
+        "states": 11,
+        "streamEnds": [
+          1571,
+          2644
+        ],
+        "source": "source_checked",
+        "outerCalls": 1,
+        "ownWindow": true,
+        "initial": [
+          {
+            "role": "field",
+            "group": true,
+            "id": true,
+            "writable": true
+          }
+        ],
+        "result": {
+          "version": 2,
+          "op": "task",
+          "state": "verified",
+          "reason": null,
+          "simulated": false,
+          "attempts": 3,
+          "changes": 3,
+          "verified": 4,
+          "skipped": 0,
+          "unknown": 0,
+          "reads": 9,
+          "writes": 3,
+          "epoch": 2,
+          "peakQueue": 1,
+          "modelRequests": 2,
+          "usage": null,
+          "times": {
+            "firstChunk": 1.3147919999998976,
+            "firstIntent": 1.7112079999999423,
+            "firstStreamEnd": 6.246832999999924,
+            "firstDispatch": 47.88850000000002,
+            "firstChange": 767.3936249999999,
+            "finalRead": 2413.4503750000003,
+            "total": 2413.5820000000003
+          }
+        }
+      },
+      "native": [
+        {
+          "second": "",
+          "event": "ready",
+          "first": "",
+          "receipt": "",
+          "revealed": false,
+          "ms": 41,
+          "clicks": 0
+        },
+        {
+          "event": "group",
+          "ms": 1603,
+          "receipt": "",
+          "second": "",
+          "clicks": 0,
+          "revealed": false,
+          "first": "蓝组"
+        },
+        {
+          "event": "reveal",
+          "ms": 2468,
+          "receipt": "",
+          "second": "",
+          "clicks": 0,
+          "revealed": true,
+          "first": "蓝组"
+        },
+        {
+          "event": "code",
+          "ms": 2642,
+          "receipt": "",
+          "second": "K-11",
+          "clicks": 0,
+          "revealed": true,
+          "first": "蓝组"
+        },
+        {
+          "event": "click",
+          "ms": 3226,
+          "receipt": "预览完成",
+          "second": "K-11",
+          "clicks": 1,
+          "revealed": true,
+          "first": "蓝组"
+        }
+      ]
+    },
+    {
+      "case": "normal",
+      "goal": "请在「分类」填写「青组」，等待「代号」出现后填写「M-23」，再点击「预览」，核对「预览完成」",
+      "planner": "deepseek/deepseek-v4-flash",
+      "passed": true,
+      "trace": {
+        "frames": 9,
+        "images": 0,
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ],
+            "done": [
+              false,
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "done": [
+              true,
+              true,
+              false,
+              false
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "done": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        ],
+        "sent": [
+          {
+            "op": "set",
+            "epoch": 1,
+            "at": 1693
+          },
+          {
+            "op": "set",
+            "epoch": 2,
+            "at": 2974
+          },
+          {
+            "op": "press",
+            "epoch": 2,
+            "at": 3622
+          }
+        ],
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked",
+            "verification": "verified"
+          }
+        ],
+        "states": 12,
+        "streamEnds": [
+          1699,
+          2985,
+          4604
+        ],
+        "source": "source_checked",
+        "outerCalls": 1,
+        "ownWindow": true,
+        "initial": [
+          {
+            "role": "field",
+            "group": true,
+            "id": true,
+            "writable": true
+          }
+        ],
+        "result": {
+          "version": 2,
+          "op": "task",
+          "state": "verified",
+          "reason": null,
+          "simulated": false,
+          "attempts": 3,
+          "changes": 3,
+          "verified": 4,
+          "skipped": 0,
+          "unknown": 0,
+          "reads": 10,
+          "writes": 3,
+          "epoch": 3,
+          "peakQueue": 1,
+          "modelRequests": 3,
+          "usage": {
+            "input": 1110,
+            "output": 95,
+            "cacheRead": 128,
+            "cacheWrite": 0,
+            "totalTokens": 1333,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "times": {
+            "firstChunk": 392.90158299999985,
+            "firstIntent": 470.02762499999994,
+            "firstDispatch": 518.6422499999999,
+            "firstStreamEnd": 526.946958,
+            "firstChange": 1174.3307079999997,
+            "finalRead": 3480.5805419999997,
+            "total": 3480.887417
+          }
+        }
+      },
+      "native": [
+        {
+          "clicks": 0,
+          "first": "",
+          "revealed": false,
+          "ms": 31,
+          "receipt": "",
+          "second": "",
+          "event": "ready"
+        },
+        {
+          "first": "青组",
+          "second": "",
+          "revealed": false,
+          "receipt": "",
+          "clicks": 0,
+          "event": "group",
+          "ms": 1656
+        },
+        {
+          "first": "青组",
+          "second": "",
+          "revealed": true,
+          "receipt": "",
+          "clicks": 0,
+          "event": "reveal",
+          "ms": 2518
+        },
+        {
+          "first": "青组",
+          "second": "M-23",
+          "revealed": true,
+          "receipt": "",
+          "clicks": 0,
+          "event": "code",
+          "ms": 2932
+        },
+        {
+          "first": "青组",
+          "second": "M-23",
+          "revealed": true,
+          "receipt": "预览完成",
+          "clicks": 1,
+          "event": "click",
+          "ms": 3567
+        }
+      ]
+    },
+    {
+      "case": "natural",
+      "goal": "请在「分类」填写「绿组」，等待「代号」出现后填写「Q-27」，再点击「预览」，核对「预览完成」",
+      "input": "帮我把测试表单的分类填成绿组，等代号那一栏出来了填 Q-27，最后点一下预览，看看有没有显示预览完成。",
+      "planner": "deepseek/deepseek-v4-flash",
+      "passed": true,
+      "trace": {
+        "frames": 9,
+        "images": 0,
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ],
+            "done": [
+              false,
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "done": [
+              true,
+              true,
+              false,
+              false
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "done": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        ],
+        "sent": [
+          {
+            "op": "set",
+            "epoch": 1,
+            "at": 2755
+          },
+          {
+            "op": "set",
+            "epoch": 2,
+            "at": 4101
+          },
+          {
+            "op": "press",
+            "epoch": 2,
+            "at": 4787
+          }
+        ],
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked",
+            "verification": "verified"
+          }
+        ],
+        "states": 12,
+        "streamEnds": [
+          2759,
+          4084,
+          5875
+        ],
+        "source": "source_checked",
+        "interpretation": {
+          "input": 122,
+          "output": 32,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 154,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "parsed": true,
+        "outerCalls": 1,
+        "ownWindow": true,
+        "initial": [
+          {
+            "role": "field",
+            "group": true,
+            "id": true,
+            "writable": true
+          }
+        ],
+        "result": {
+          "version": 2,
+          "op": "task",
+          "state": "verified",
+          "reason": null,
+          "simulated": false,
+          "attempts": 3,
+          "changes": 3,
+          "verified": 4,
+          "skipped": 0,
+          "unknown": 0,
+          "reads": 10,
+          "writes": 3,
+          "epoch": 3,
+          "peakQueue": 1,
+          "modelRequests": 3,
+          "usage": {
+            "input": 1110,
+            "output": 95,
+            "cacheRead": 128,
+            "cacheWrite": 0,
+            "totalTokens": 1333,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "times": {
+            "firstChunk": 209.30124999999998,
+            "firstIntent": 289.314167,
+            "firstDispatch": 335.96425,
+            "firstStreamEnd": 343.48274999999967,
+            "firstChange": 1049.9336249999997,
+            "finalRead": 3509.179125,
+            "total": 3509.327917
+          }
+        }
+      },
+      "native": [
+        {
+          "event": "ready",
+          "receipt": "",
+          "second": "",
+          "first": "",
+          "clicks": 0,
+          "revealed": false,
+          "ms": 49
+        },
+        {
+          "event": "group",
+          "revealed": false,
+          "second": "",
+          "ms": 2716,
+          "first": "绿组",
+          "receipt": "",
+          "clicks": 0
+        },
+        {
+          "event": "reveal",
+          "revealed": true,
+          "second": "",
+          "ms": 3613,
+          "first": "绿组",
+          "receipt": "",
+          "clicks": 0
+        },
+        {
+          "clicks": 0,
+          "receipt": "",
+          "ms": 4070,
+          "event": "code",
+          "second": "Q-27",
+          "revealed": true,
+          "first": "绿组"
+        },
+        {
+          "clicks": 1,
+          "receipt": "预览完成",
+          "ms": 4728,
+          "event": "click",
+          "second": "Q-27",
+          "revealed": true,
+          "first": "绿组"
+        }
+      ]
+    },
+    {
+      "case": "duplicate",
+      "goal": "请在「分类」填写「蓝组」，等待「代号」出现后填写「K-11」，再点击「预览」，核对「预览完成」",
+      "planner": "local",
+      "passed": true,
+      "trace": {
+        "frames": 5,
+        "images": 0,
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ],
+            "done": [
+              false,
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "sent": [
+          {
+            "op": "set",
+            "epoch": 1,
+            "at": 1191
+          }
+        ],
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          }
+        ],
+        "states": 6,
+        "streamEnds": [
+          1150
+        ],
+        "source": "source_checked",
+        "outerCalls": 1,
+        "ownWindow": true,
+        "initial": [
+          {
+            "role": "field",
+            "group": true,
+            "id": true,
+            "writable": true
+          }
+        ],
+        "result": {
+          "version": 2,
+          "op": "task",
+          "state": "paused",
+          "reason": "ambiguous",
+          "simulated": false,
+          "attempts": 1,
+          "changes": 1,
+          "verified": 1,
+          "skipped": 0,
+          "unknown": 0,
+          "reads": 6,
+          "writes": 1,
+          "epoch": 1,
+          "peakQueue": 1,
+          "modelRequests": 1,
+          "usage": null,
+          "times": {
+            "firstChunk": 1.191958999999997,
+            "firstIntent": 1.5372090000000753,
+            "firstStreamEnd": 5.409541999999874,
+            "firstDispatch": 43.73545899999999,
+            "firstChange": 687.538,
+            "total": 1180.3409169999998
+          }
+        }
+      },
+      "native": [
+        {
+          "revealed": false,
+          "receipt": "",
+          "ms": 36,
+          "clicks": 0,
+          "first": "",
+          "second": "",
+          "event": "ready"
+        },
+        {
+          "ms": 1144,
+          "receipt": "",
+          "event": "group",
+          "clicks": 0,
+          "first": "蓝组",
+          "second": "",
+          "revealed": false
+        },
+        {
+          "ms": 2040,
+          "receipt": "",
+          "event": "reveal",
+          "clicks": 0,
+          "first": "蓝组",
+          "second": "",
+          "revealed": true
+        }
+      ]
+    },
+    {
+      "case": "changed",
+      "goal": "请在「分类」填写「蓝组」，等待「代号」出现后填写「K-11」，再点击「预览」，核对「预览完成」",
+      "planner": "local",
+      "passed": true,
+      "trace": {
+        "frames": 5,
+        "images": 0,
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ],
+            "done": [
+              false,
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "sent": [
+          {
+            "op": "set",
+            "epoch": 1,
+            "at": 1113
+          }
+        ],
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          }
+        ],
+        "states": 6,
+        "streamEnds": [
+          1079
+        ],
+        "source": "source_checked",
+        "outerCalls": 1,
+        "ownWindow": true,
+        "initial": [
+          {
+            "role": "field",
+            "group": true,
+            "id": true,
+            "writable": true
+          }
+        ],
+        "result": {
+          "version": 2,
+          "op": "task",
+          "state": "paused",
+          "reason": "prior_changed",
+          "simulated": false,
+          "attempts": 1,
+          "changes": 1,
+          "verified": 2,
+          "skipped": 0,
+          "unknown": 0,
+          "reads": 6,
+          "writes": 1,
+          "epoch": 1,
+          "peakQueue": 1,
+          "modelRequests": 1,
+          "usage": null,
+          "times": {
+            "firstChunk": 0.9110829999999623,
+            "firstIntent": 1.1900829999999587,
+            "firstStreamEnd": 4.15954099999999,
+            "firstDispatch": 36.24175000000014,
+            "firstChange": 623.90275,
+            "total": 1103.6650000000002
+          }
+        }
+      },
+      "native": [
+        {
+          "revealed": false,
+          "clicks": 0,
+          "ms": 32,
+          "receipt": "",
+          "event": "ready",
+          "first": "",
+          "second": ""
+        },
+        {
+          "first": "蓝组",
+          "ms": 1074,
+          "clicks": 0,
+          "receipt": "",
+          "second": "",
+          "event": "group",
+          "revealed": false
+        },
+        {
+          "first": "外部变更",
+          "ms": 1966,
+          "clicks": 0,
+          "receipt": "",
+          "second": "",
+          "event": "group",
+          "revealed": true
+        },
+        {
+          "first": "外部变更",
+          "ms": 1970,
+          "clicks": 0,
+          "receipt": "",
+          "second": "",
+          "event": "reveal",
+          "revealed": true
+        }
+      ]
+    },
+    {
+      "case": "cancel",
+      "goal": "请在「分类」填写「蓝组」，等待「代号」出现后填写「K-11」，再点击「预览」，核对「预览完成」",
+      "planner": "local",
+      "passed": true,
+      "trace": {
+        "frames": 2,
+        "images": 0,
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ],
+            "done": [
+              false,
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "sent": [
+          {
+            "op": "set",
+            "epoch": 1,
+            "at": 1236
+          }
+        ],
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          }
+        ],
+        "states": 3,
+        "streamEnds": [
+          1196
+        ],
+        "source": "source_checked",
+        "outerCalls": 1,
+        "ownWindow": true,
+        "initial": [
+          {
+            "role": "field",
+            "group": true,
+            "id": true,
+            "writable": true
+          }
+        ],
+        "atCancel": 1,
+        "result": {
+          "version": 2,
+          "op": "task",
+          "state": "cancelled",
+          "reason": "cancelled",
+          "simulated": false,
+          "attempts": 1,
+          "changes": 1,
+          "verified": 1,
+          "skipped": 0,
+          "unknown": 0,
+          "reads": 4,
+          "writes": 1,
+          "epoch": 1,
+          "peakQueue": 1,
+          "modelRequests": 1,
+          "usage": null,
+          "times": {
+            "firstChunk": 1.2256670000001577,
+            "firstIntent": 1.571583000000146,
+            "firstStreamEnd": 6.036958000000141,
+            "firstDispatch": 43.85145800000009,
+            "firstChange": 659.0180420000002,
+            "total": 680.559125
+          }
+        }
+      },
+      "native": [
+        {
+          "ms": 37,
+          "clicks": 0,
+          "event": "ready",
+          "second": "",
+          "first": "",
+          "receipt": "",
+          "revealed": false
+        },
+        {
+          "ms": 1199,
+          "event": "group",
+          "second": "",
+          "revealed": false,
+          "first": "蓝组",
+          "clicks": 0,
+          "receipt": ""
+        },
+        {
+          "receipt": "",
+          "clicks": 0,
+          "event": "reveal",
+          "revealed": true,
+          "second": "",
+          "ms": 3043,
+          "first": "蓝组"
+        }
+      ]
+    }
+  ]
+}

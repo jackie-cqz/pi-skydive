@@ -1,7 +1,7 @@
 import { Decoder } from './stream.mjs'
 import { Fault, requireThat } from './policy.mjs'
 
-function interruptible(work, signal) {
+export function interruptible(work, signal) {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason)
     signal.addEventListener('abort', abort, {once: true})
@@ -11,7 +11,7 @@ function interruptible(work, signal) {
   })
 }
 
-function totals(usages) {
+export function totals(usages) {
   if (!usages.length || usages.some(u => !Number.isSafeInteger(u?.totalTokens) || u.totalTokens <= 0)) return null
   const keys = ['input','output','cacheRead','cacheWrite']
   const invalid = n => n != null && (!Number.isFinite(n) || n < 0)
@@ -183,7 +183,9 @@ export async function run({task, driver, plan, mode = 'stream', signal, onProgre
     off?.()
     await driver.close().catch(() => { failure = 'disconnect'; finished = false })
   }
-  const state = sent > verified ? 'unverified' : failure === 'cancelled' ? 'cancelled' :
+  const possibleWrite = sent > verified && !(task.kind==='desktop' &&
+    ['inspect','expect','watch','verify'].includes(task.spec.steps[sent-1].op))
+  const state = possibleWrite ? 'unverified' : failure === 'cancelled' ? 'cancelled' :
     failure ? 'paused' : finished && !driver.preview ? 'verified' : 'preview'
   return {state, reason: failure ?? null, mode, ...report(), native: auditCounts(driver.audit), peakQueue, usage: totals(usages),
     times: {...times, total: times.finalRead ?? elapsed(), withCleanup: elapsed()}, simulated: !!driver.preview}

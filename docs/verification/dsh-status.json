@@ -1,0 +1,16 @@
+{
+  "versions": {
+    "dsh-skydive": "1788bc95076e26d1310ba52003e9cdcbcddc8fcd",
+    "deepseek-harness": "d87fa15ef2c744cab21b4684eb7bd3d882c36a39"
+  },
+  "build": "5e407c0d0a449f1d278401ad7f2239897d91f1489e6b398ff489f950fd4452ef",
+  "op": "status",
+  "modelCalls": 0,
+  "booleans": {
+    "sessionLocked": true,
+    "systemInput": false,
+    "appLevelAccessibility": true,
+    "browser": false
+  },
+  "transport": "cua"
+}

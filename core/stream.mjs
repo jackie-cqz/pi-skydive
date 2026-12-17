@@ -26,7 +26,9 @@ export class Decoder {
   #block
   #closed = false
   #control
-  constructor(task, index, mode) {
+  constructor(task, index, mode, intent) {
+    this.intent = intent
+    this.limit = intent ? 2048 : 1024
     this.steps = task.steps
     this.index = index
     this.start = index
@@ -44,25 +46,27 @@ export class Decoder {
     if (type === 'text_end') { this.#closed = true; return }
     requireThat(type === 'text_delta' && typeof delta === 'string')
     this.#bytes += Buffer.byteLength(delta)
-    requireThat(this.#bytes <= 8192, 'stream_limit')
+    requireThat(this.#bytes <= 8*this.limit, 'stream_limit')
     this.#line += delta
     while (this.#line.includes('\n')) {
       const i = this.#line.indexOf('\n')
       const line = this.#line.slice(0, i)
       this.#line = this.#line.slice(i + 1)
       requireThat(++this.#count <= 8 && !this.#control)
-      const action = decodeLine(line)
+      const action = decodeLine(line,this.limit)
       if (isDeepStrictEqual(action, {op: 'finish'})) {
-        requireThat(this.index === this.steps.length, 'early_finish')
+        requireThat(this.intent || this.index === this.steps.length, 'early_finish')
         this.#control = 'finish'
       } else if (isDeepStrictEqual(action, {op: 'refresh'})) {
-        requireThat(this.index < this.steps.length, 'unexpected_refresh')
+        requireThat(this.intent || this.index < this.steps.length, 'unexpected_refresh')
         this.#control = 'refresh'
-        if (this.mode === 'stream') {
+        if (!this.intent && this.mode === 'stream') {
           // The rest of this delta belongs to the abandoned snapshot.
           yield action
           return
         }
+      } else if (this.intent) {
+        yield this.intent(action)
       } else if (isDeepStrictEqual(action, {op: 'wait', condition: 'ready'})) {
         yield action
       } else {
@@ -71,7 +75,7 @@ export class Decoder {
         yield { ...this.steps[this.index], seq: ++this.index }
       }
     }
-    requireThat(Buffer.byteLength(this.#line) <= 1024, 'long_line')
+    requireThat(Buffer.byteLength(this.#line) <= this.limit, 'long_line')
   }
   end() {
     requireThat(this.#closed && !this.#line && this.#control, 'incomplete_stream')

@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><meta name="referrer" content="no-referrer">
+<title>Pi Skydive 02 · 基于 pi-computer-use 的桌面操作方案</title>
+<style>
+:root{--bg:#f8f7f2;--paper:#fffefa;--ink:#182d2c;--sub:#536360;--hot:#b53c22;--fire:#fa7047;--teal:#006659;--hint:#e6efea;--line:#d2d8d0;--mono:"SFMono-Regular",Menlo,Consolas,monospace;--serif:"Iowan Old Style","Songti SC",Georgia,serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:83px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.87 "PingFang SC","Hiragino Sans GB","Microsoft Yahei",sans-serif;-webkit-font-smoothing:antialiased}button,select,input{font:inherit;color:inherit}button,select,summary{cursor:pointer}button,a{touch-action:manipulation}a{color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}button{border:1px solid var(--line);background:transparent;font-size:13px;padding:7px 14px;border-radius:5px;line-height:1.65}button:hover{background:#e4ebe6}button:disabled{opacity:.42;cursor:default}a:hover{color:var(--hot)}:focus-visible{outline:3px solid #ca6632;outline-offset:4px}::selection{background:#fbcab8;color:#161f1c}.wrap{width:min(1220px,90%);margin:auto}.row,header .wrap,.brand,.actions,.meta,.labhead,.foot{display:flex;align-items:center;justify-content:space-between;gap:14px}header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:10}header .wrap{height:63px}#progress{height:2px;position:absolute;left:0;bottom:-1px;background:var(--hot)}.brand{gap:10px;font:700 20px var(--serif);color:var(--ink);text-decoration:none}.brand svg{width:31px;height:30px}.brand small,nav span,.mono,.meta,small,.eyebrow,.idx,.mini{font:12px/1.6 var(--mono);letter-spacing:.045em}.brand small{padding-left:14px;border-left:1px solid var(--line);margin-left:4px;color:var(--sub);font-size:11px}.actions a{font-size:13px;text-decoration:none;color:var(--ink)}#mobile{display:none}
+.hero{position:relative;overflow:hidden;background:#f1efe6;border-bottom:1px solid #c8cec4}.hero .wrap{display:grid;grid-template-columns:1.06fr 1fr;align-items:center;gap:6px}.lead{padding:55px 0 58px;z-index:1}.eyebrow,.idx{color:var(--hot);font-weight:600;display:flex;align-items:center;gap:11px;letter-spacing:.1em}.eyebrow:before,.idx:after{content:"";height:1px;width:35px;background:currentColor}.lead h1{font:500 clamp(68px,7.5vw,106px)/1 var(--serif);letter-spacing:-.062em;margin:19px 0 12px}.lead i{color:var(--hot)}.lead h2{font-size:clamp(23px,2.25vw,34px);letter-spacing:.01em;font-weight:650;margin:0;line-height:1.5}.lead p{font-size:16px;max-width:520px;margin:17px 0 26px;color:#3e5550;line-height:1.9}.go{display:inline-flex;align-items:center;gap:20px;background:var(--ink);color:white;border:1px solid var(--ink);padding:10px 18px;text-decoration:none;border-radius:4px;font-size:14px;font-weight:600}.go:hover{background:#234c46;color:white}.go.secondary{background:none;color:var(--ink);margin-left:10px;border-color:#99a59c}.go.secondary:hover{background:#fcfcf6}.art{margin:0 -2% 0 0}.art svg{display:block;width:100%;height:auto}.meta{min-height:56px;color:#556560;border-bottom:1px solid var(--line);line-height:1.6;font-size:12px}.meta b{color:var(--ink);font-weight:550;margin-left:5px}
+main{display:grid;grid-template-columns:208px minmax(0,1fr);gap:clamp(36px,6vw,94px)}aside{position:sticky;align-self:start;top:92px;padding-top:23px;max-height:calc(100vh - 104px);overflow:auto}aside .mono{font-size:11px;color:var(--sub);padding:4px 10px 13px}nav a{display:flex;gap:13px;align-items:center;color:#445a55;text-decoration:none;padding:6px 12px;border-left:2px solid var(--line);font-size:14px}nav a.sel,nav a:hover{border-color:var(--hot);color:var(--ink);background:#eeeee6;font-weight:600}nav span{color:#72817b;font-size:11px}nav a.sel span{color:var(--hot)}.key{margin:25px 0 0 10px;color:var(--sub);font-size:12px;line-height:2.25}.key i{display:inline-block;width:7px;height:7px;background:var(--teal);border-radius:50%;margin-right:9px}.key i:nth-of-type(2){background:var(--hot)}.key i:nth-of-type(3){background:#b28b40}
+section{padding:53px 0;border-bottom:1px solid var(--line);min-width:0}article{min-width:0;overflow-wrap:anywhere}.idx{font-size:11px;text-transform:uppercase}h2,h3,h4,p{margin:0}article h2{font-size:clamp(27px,2.6vw,37px);line-height:1.4;letter-spacing:-.024em;margin:12px 0 16px}h3{font-size:21px;line-height:1.45;margin:32px 0 11px}h4{font-size:16px;line-height:1.6}p+p{margin-top:12px}.intro{font-size:18px;line-height:1.85;color:#344d49;margin:0 0 23px}ul,ol{padding-left:22px;margin:12px 0}li{margin:7px 0}li::marker{color:var(--hot)}.note{background:var(--hint);border-left:3px solid var(--teal);padding:14px 20px;margin-top:22px;font-size:15px}.warn{background:#f7e9de;border-color:var(--hot)}.hint,figcaption{font-size:13px;color:var(--sub);margin-top:11px;line-height:1.8}.cite{font:12px var(--mono);text-decoration:none;white-space:nowrap}.grid,.trio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 30px;margin:23px 0 5px}.trio{grid-template-columns:repeat(3,minmax(0,1fr))}.grid>div,.trio>div{border-top:2px solid #586d66;padding-top:13px}.grid p,.trio p{font-size:14.5px;line-height:1.8;color:#435a54;margin-top:5px}.trio small,.grid small{color:var(--hot);font-size:11px}.trio h4{font-size:18px;margin-top:5px}code,pre{font-family:var(--mono)}code{font-size:.88em;background:#e9ebe4;padding:.09em .26em;border-radius:3px}pre{background:#142e2a;color:#e0eee5;font:13px/1.77 var(--mono);padding:20px 23px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px;margin:16px 0;tab-size:2}pre em{color:#ffac85;font-style:normal}pre b{color:#88dcbe;font-weight:500}.table{overflow:auto;margin-top:17px;border-top:2px solid var(--ink)}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px;line-height:1.75}td,th{padding:12px 13px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#edece5;font-size:13px}td:first-child{font-weight:600;width:21%}td{color:#2e4943}tr:hover td{background:#f0f1e9}.tag{font:600 11px/1.9 var(--mono);white-space:nowrap;letter-spacing:.04em;color:var(--teal);background:#e0ede6;display:inline-block;padding:0 7px;border-radius:3px}.tag.plan{color:#a33621;background:#f7e3d7}.tag.test{color:#795410;background:#f8eccb}details{margin:18px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0}summary{font-weight:600;color:var(--teal);font-size:15px}details p{font-size:14px;padding-top:8px}
+figure{margin:21px 0 0}.blueprint{background:#142e2a;padding:23px 18px 16px;border-radius:8px;overflow:auto}.blueprint svg{display:block;width:100%;min-width:660px}.lab{background:#17342f;padding:23px 25px 21px;color:#f4f5e9;border-radius:9px}.labhead{flex-wrap:wrap}.labhead small{color:#a3d6c6}.modes,.controls,.filter{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.lab button{color:#e6f2e7;border:1px solid #56726b;background:none;margin:0}.lab button:hover,.lab button[aria-pressed=true]{background:#edf1e4;border-color:#edf1e4;color:#16312e}.stage{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;margin:23px 0}.window{color:var(--ink);background:#f9f8f2;min-height:244px;border-radius:7px;font-size:14px;overflow:hidden}.winhead{background:#e6e8df;font-size:12px;padding:9px 15px;font-weight:600}.winhead i{display:inline-block;width:8px;height:8px;background:#afbbb0;border-radius:100%;box-shadow:13px 0 #afbbb0,26px 0 #afbbb0;margin-right:35px}.canvas{padding:16px 18px}.canvas small{display:block;font-size:11px;color:#536d64}.item,.field{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;margin-top:8px;background:#e6ede6;border-radius:4px;font-size:13px}.item strong{font-weight:600}.item.active,.field.active{box-shadow:0 0 0 1.5px #d95834;background:#ffefe3}.field{background:white;border:1px solid var(--line)}.fake{border-radius:3px;background:#216556;padding:3px 13px;display:inline-block;color:white;font-size:12px;margin-top:13px}.statusline{font:12px/1.6 var(--mono);color:#a4d9c5}.phase h3{font-size:21px;margin:9px 0 8px}.phase p{font-size:14px;color:#d6e1d9;min-height:74px}.call{font:12px/1.7 var(--mono);margin-top:14px;color:#ffae8b;overflow-wrap:anywhere;white-space:pre-wrap}.controls{padding-top:16px;border-top:1px solid #49665c;gap:9px}.controls input{accent-color:#ff956d;flex:1;min-width:90px}.controls output{font:12px var(--mono)}#play{min-width:75px;background:#ff956d;border-color:#ff956d;color:#102f29;font-weight:650}.labfoot{align-items:flex-start;gap:12px;font:12px/1.65 var(--mono);color:#bad2c9;padding-top:16px}.labfoot strong{color:#fff}#labresult{color:#ffc29e}.filter button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}.filter{margin:17px 0 10px}.filter small{margin-left:auto}.check{display:flex;gap:12px;align-items:flex-start;padding:14px 8px;border-bottom:1px solid var(--line);cursor:pointer}.check input{margin:6px 0 0;accent-color:var(--teal);width:17px;height:17px;flex:none}.check b{display:block;font-size:15px}.check span{font-size:14px;color:var(--sub)}.check:has(input:checked){background:var(--hint)}.report{padding:17px 0;flex-wrap:wrap}.report .controls{border:none;padding:0}.report strong{font:600 17px var(--mono)}progress{display:block;appearance:none;border:none;height:6px;width:100%;background:var(--line)}progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--teal)}.road{border-left:1px solid #a6b9ae;margin:26px 0 0 6px;padding-left:27px}.road>div{position:relative;margin:0 0 22px}.road>div:before{content:"";position:absolute;left:-34px;top:8px;background:var(--bg);border:2px solid var(--teal);width:9px;height:9px;border-radius:50%}.road .row small{white-space:nowrap;color:var(--hot)}.road p{font-size:15px;margin-top:6px}.refs{margin:0;padding:0;list-style:none;counter-reset:refs}.refs li{position:relative;padding:11px 8px 11px 43px;border-top:1px solid var(--line);counter-increment:refs;font-size:14px;margin:0}.refs li:before{content:"[" counter(refs,decimal-leading-zero) "]";position:absolute;top:15px;left:2px;font:12px var(--mono);color:var(--hot)}.refs li:target{background:#f9e6d8}.foot{padding:28px 0 44px;color:var(--sub);font-size:13px}
+@media(max-width:1010px){main{grid-template-columns:165px minmax(0,1fr);gap:30px}.wrap{width:93%}nav a{font-size:13px;gap:9px;padding:6px 7px}.hero .wrap{grid-template-columns:1.1fr 1fr}.lead p{font-size:15px}.trio{gap:18px}.stage{gap:15px}.lab{padding:20px}.table table{min-width:590px}}
+@media(max-width:860px){aside,.brand small,.actions a{display:none}#mobile{display:block;max-width:165px;background:none;border:1px solid var(--line);padding:5px 8px;font-size:13px;border-radius:5px}main{display:block}.wrap{width:90%}.meta{display:grid;grid-template-columns:1fr 1fr;padding:13px 0;gap:6px}.lead h1{font-size:65px}.lead h2{font-size:22px}.go{gap:9px;padding:9px 11px}.art{margin:0 -8% 0 -3%}.lead{padding:37px 0}}
+@media(max-width:680px){.lead{padding:32px 0 8px}.hero .wrap{display:block}.art{width:95%;max-width:410px;margin:0 auto}.art svg{max-height:280px}.lead h1{font-size:clamp(58px,15vw,78px)}.lead p{margin:12px 0 19px}.trio,.grid,.stage{grid-template-columns:1fr}.trio>div,.grid>div{padding-top:9px}.intro{font-size:16px}.mini,.meta{font-size:11px}.meta b{margin-left:1px}.meta{grid-template-columns:1fr auto}.actions{gap:6px}header .wrap{height:55px}.brand{font-size:17px;gap:5px}.brand svg{width:24px}body{font-size:15px}section{padding:37px 0}.lab{padding:14px}.lab button{font-size:12px;padding:6px 9px}.stage{margin:14px 0}.phase p{min-height:0}.window{min-height:213px}.road .row{display:block}.controls{gap:6px}.controls input{min-width:50px}.labfoot{flex-wrap:wrap;font-size:11px}.labfoot strong{display:block}.hint,figcaption{font-size:12px}h3{font-size:19px}.table{border-top:0;overflow:visible}table,.table table,tbody,tr,td{display:block;width:100%;min-width:0}thead{display:none}tr{border-top:1.5px solid #81958c;padding:11px 0}td,td:first-child{border:none;width:100%;padding:4px 0}td:first-child{font-size:16px}td:not(:first-child):before{content:attr(data-th);font-size:11px;display:block;color:#697871;font-weight:500}pre{font-size:12px;padding:15px}.brand small{display:none}.actions button{padding:5px 8px}#mobile{max-width:123px;padding:4px 5px}.row.report{gap:10px}.blueprint{padding:12px}.labhead{gap:10px}.go.secondary{margin-left:6px}}
+@media(max-width:370px){.brand svg{display:none}.meta{grid-template-columns:1fr}.go{font-size:13px}.lead h2{font-size:20px}#mobile{max-width:108px}.brand{font-size:16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}html,body{background:white;font-size:10pt}.actions,aside,.lead a,#progress,.controls,.modes,.filter,.foot{display:none!important}.wrap{width:100%}header{position:static}main{display:block}.hero .wrap{display:grid;grid-template-columns:1fr 1fr}.lead{padding:20px 0}.lead h1{font-size:52px}.lead h2{font-size:18px}.lead p,.intro{font-size:10pt}.art{margin:0}.meta{display:flex;font-size:8pt}.table{overflow:visible}.table table,table{min-width:0;display:table;font-size:9pt}thead{display:table-header-group}tbody{display:table-row-group}tr{display:table-row}td,th,td:first-child{display:table-cell;font-size:9pt;padding:6px}td:not(:first-child):before{display:none}section{padding:18px 0}article h2{font-size:19pt}h3{font-size:13pt;margin-top:20px}p,.note,.trio p,.grid p,.road p{font-size:9.5pt}h2,h3,h4,.idx,summary{break-after:avoid}li,pre,figure,.note,tr,.check,.trio,.grid,.road>div{break-inside:avoid}pre{font-size:8pt}.blueprint svg{min-width:0}tr[hidden]{display:table-row!important}.stage{grid-template-columns:1fr 1fr}.refs a:after{content:" " attr(href);font:7pt var(--mono);color:#566660;overflow-wrap:anywhere}@page{size:A4;margin:15mm}}
+[hidden]{display:none}
+</style></head>
+<body id="top">
+<header><div class="wrap"><a class="brand" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ba4025" d="M1 16a15 15 0 0130 0Q24 11 16 16Q9 11 1 16"/><path d="M2 17L16 29L30 17M10 16L16 29L22 16" stroke="#183a32" stroke-width="1.7" fill="none"/></svg>Pi Skydive <small>DESIGN REVIEW　02</small></a><div class="actions"><a href="#sources">证据与源码 ↗</a><select id="mobile" aria-label="跳转章节"></select><button id="print">打印 / PDF</button></div></div><div id="progress"></div></header>
+<div class="hero"><div class="wrap"><div class="lead"><div class="eyebrow">DESKTOP AUTOMATION　 /　V2</div>
+<h1>Pi <i>Skydive</i></h1><h2>根据窗口变化，边规划边操作</h2>
+<p>用 <b>@injaneity/pi-computer-use</b> 驱动桌面。Pi 负责理解任务、逐步执行和核验结果。用同一批真实任务，检验能否达到 dsh-skydive 的水平。</p>
+<a href="#demo" class="go">演示书签改名 <span>↓</span></a><a class="go secondary" href="#gates">查看验收清单</a></div>
+<figure class="art"><svg viewBox="0 0 600 460" role="img" aria-label="技术插图，三层窗口分别表示观察、执行与核验。一条橙色虚线穿过三层，连接到降落伞。">
+<defs>
+<pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" fill="#84958a" opacity=".55"/></pattern>
+<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M0 0V5" stroke="#275449" opacity=".36" stroke-width="1.2"/></pattern>
+<g id="pane"><path d="M0 0h284v148H0z" fill="currentColor" stroke="#193e35" stroke-width="1.5"/><path d="M0 0h284v22H0z" stroke="#193e35" fill="#e5e9dc" stroke-width="1.2"/>
+<path d="M0 148h284v5H0z" fill="#254f43"/><path d="M284 0l5 5v148h-5z" fill="#648477"/>
+<g fill="#315449"><circle cx="12" cy="11" r="3"/><circle cx="22" cy="11" r="3"/><circle cx="32" cy="11" r="3"/></g></g></defs>
+<rect x="23" y="24" width="555" height="408" fill="url(#dots)"/>
+<g fill="none" stroke="#8a9e92"><path d="M16 24h14m-7-7v14m548-7h14m-7-7v14M16 432h14m-7-7v14m548-7h14m-7-7v14"/>
+<path d="M96 138v265M368 77v320m99-207v192" stroke-dasharray="3 5"/><circle cx="297" cy="231" r="196" stroke-dasharray="2 7"/></g>
+<g transform="matrix(.96 -.26 .62 .44 94 350)"><rect x="13" y="17" width="284" height="148" fill="url(#hatch)"/><use href="#pane" color="#194d42"/><path d="M17 80h241m-241 29h241m-241 24h130" stroke="#7db59a" stroke-width="5"/><path d="M206 83l19 18 32-41" stroke="#fff5cf" stroke-width="10" fill="none"/></g>
+<g transform="matrix(.96 -.26 .62 .44 94 278)"><use href="#pane" color="#bad4c3"/><rect x="16" y="36" width="78" height="94" fill="url(#hatch)" stroke="#496b60"/><path d="M111 53h143m-143 24h61m-61 41h149" stroke="#598378" stroke-width="8"/><rect x="185" y="70" width="74" height="25" fill="#d35732"/></g>
+<g transform="matrix(.96 -.26 .62 .44 94 206)"><use href="#pane" color="#fcfbf1"/><rect x="16" y="35" width="54" height="95" fill="url(#hatch)" stroke="#537f6f"/>
+<rect x="83" y="35" width="180" height="21" rx="4" fill="#dce4da"/><rect x="83" y="65" width="180" height="27" rx="3" fill="#f7be94" stroke="#ac4227"/><path d="M94 79h116m-116 26h84m-84 17h131" stroke="#416153" stroke-width="5"/><circle cx="249" cy="78" r="6" fill="#b93e23"/></g>
+<path d="M294 189C244 176 251 128 325 129S521 138 509 227S481 352 370 362" stroke="#b84928" fill="none" stroke-width="2" stroke-dasharray="6 6"/>
+<g transform="translate(282 37) rotate(11 84 78)" stroke="#903720" stroke-width="1.4" stroke-linejoin="round"><path d="M4 71 Q84 -69 164 71L86 141H79Z" fill="none"/>
+<path d="M4 71C5-17 162-17 164 71Q148 61 132 71Q116 61 100 71Q84 61 68 71Q52 61 36 71Q20 61 4 71Z" fill="#de5934"/>
+<path d="M36 71Q32 15 84 5Q66 18 68 71Q52 61 36 71M100 71Q101 18 84 5Q136 14 132 71Q116 61 100 71" fill="#ffecc8"/>
+<path d="M36 71L80 141L68 71M100 71L86 141L132 71M4 69C23 47 145 47 164 69" fill="none" stroke-dasharray="1 2"/>
+<rect x="69" y="134" width="29" height="30" rx="5" fill="#193e35" stroke="#193e35"/><text x="84" y="156" fill="#fff" text-anchor="middle" font-size="24" stroke="none" font-family="Georgia">π</text></g>
+<g fill="none" stroke="#275247" stroke-width="1.2"><path d="M59 138h71l36 38M57 246h40l62-7M478 387h-52l-56-25"/></g><g fill="#b83c22"><circle cx="166" cy="176" r="4"/><circle cx="159" cy="239" r="4"/><circle cx="370" cy="362" r="4"/></g>
+<g fill="#24473f" font-family="Menlo,monospace" font-size="12"><text x="59" y="129">01  OBSERVE</text><text x="57" y="237">02  ACT</text><text x="432" y="405">03  VERIFY</text><text x="48" y="419" letter-spacing="2">FIG. 01</text></g></svg></figure></div></div>
+<div class="wrap meta"><span>设计基线 <b>Pi 1.4.0</b></span><span>后端 <b>0.5.1</b></span><span>参照 <b>dsh-skydive 1788bc9</b></span><span>日期 <b>2026.12.17</b></span></div>
+<main class="wrap"><aside><div class="mono">FIELD GUIDE　/　目录</div><nav id="nav"></nav><div class="key"><i></i> 已核对源码或实验<br><i></i> 拟议实现<br><i></i> 需实机验证</div></aside>
+<article>
+<section id="decision" data-nav="目标与现状"><div class="idx">01　/　Decision</div><h2>一次交代目标，直到结果可验证</h2>
+<p class="intro">用户说“把收藏夹里的项目草稿改成项目文档，网址别动，有重名就停”。Pi 应能自己找到条目，打开编辑框，确认旧值，保存一次，再重新打开核对。用户只需决定目标与授权范围。</p>
+<div class="trio"><div><small>01 / BACKEND</small><h4>复用桌面能力</h4><p>只接入选定的 Pi 扩展。由它提供窗口、控件树、图像、动作和新状态。保留现有 Swift 助手作回归对照。</p></div><div><small>02 / CONTROL</small><h4>在变化中继续任务</h4><p>独立动作提前执行。对话框和搜索结果出现后再定位目标。遇到身份变化或用户接管，废弃剩余动作。</p></div><div><small>03 / EVIDENCE</small><h4>拿业务结果作证</h4><p>改名后重开，确认新名称、原网址和所属文件夹。结果不确定就报告已执行的部分，不再次保存。</p></div></div>
+<div class="note warn"><strong>当前结论　尚未达到对标水平。</strong> 本文是实施与验收方案。已核对接口和 Pi 嵌套调度。第三方助手的真实权限、跨视图操作、延迟与停止行为仍需实测。发布结论由第 10、11 节的证据决定。</div>
+<h3>为什么要从 P5 转向适配</h3>
+<div class="table"><table><thead><tr><th>已有资产</th><th>依据与局限</th><th>新方案如何使用</th></tr></thead><tbody>
+<tr><td>真实流式执行</td><td>原项目记录中，DeepSeek 驱动双字段表单，三种模式各通过 10/10。流式相对整段首步提速中位数 27.70%。</td><td>保留队列、取消和用量统计。该成绩只适用于表单。计算器实机流式只记录一次成功。</td></tr>
+<tr><td>多应用配置</td><td>16 份配置、20 组演示和 85 项合成回归。P5 从固定计划逐条执行，操作目标在首帧绑定。</td><td>保留确定计划和测试用例。动态模式从用户目标出发，按步骤解析每次新出现的控件。</td></tr>
+<tr><td>Pi 嵌套调用</td><td>真实 Pi 与模拟的观察、动作工具已完成跨调用状态传递。调用参数会留下记录。</td><td>把原生工具接在一次高层调用内部。新增敏感参数检查、结果转换和故障处理。</td></tr>
+</tbody></table></div>
+<p class="hint">证据来自本地 pi-skydive 工作区及 12 月 17 日隔离探针。工作区包含尚未提交的代码，单独检出 3cd7dfc 不能复现当前实现。<a class="cite" href="#r9">[09]</a></p>
+</section>
+<section id="demo" data-nav="交互演示"><div class="idx">02　/　Interactive walkthrough</div><h2>书签改名，在哪里该停？</h2>
+<p class="intro">四种模拟共用同一条用户指令。切换场景，逐步查看窗口、状态编号和执行器的决定。留意“编辑”按钮出现的时间，以及保存后证据不足时的处理。</p>
+<div class="lab"><div class="labhead"><small>SIMULATION　/　离线模拟</small><div class="modes" role="group" aria-label="模拟场景"><button data-sc="ok" aria-pressed="true">正常</button><button data-sc="dupe" aria-pressed="false">出现重名</button><button data-sc="stop" aria-pressed="false">用户接管</button><button data-sc="lost" aria-pressed="false">回执丢失</button></div></div>
+<div class="stage"><div class="window"><div class="winhead"><i></i>书签管理器 · 独立测试配置</div><div class="canvas" id="canvas"></div></div><div class="phase"><div class="statusline" id="state"></div><h3 id="title" aria-live="polite"></h3><p id="desc"></p><div class="call" id="call"></div></div></div>
+<div class="controls"><button id="play">▶ 播放</button><button id="prev" aria-label="上一步">←</button><input type="range" aria-label="演示步骤" min="0" value="0" max="7" id="slider"><button id="next" aria-label="下一步">→</button><output id="position"></output></div>
+<div class="row labfoot"><span>名称设值　<strong id="changes"></strong></span><span>保存派发　<strong id="save"></strong></span><span id="labresult"></span></div></div>
+<figcaption>FIG. 02　演示状态机。采用简化界面与虚构网址，不使用真实浏览器、模型、截图或桌面权限。演示步长没有性能含义。</figcaption>
+<div class="note"><strong>最容易判断错的一步</strong>　保存按钮消失只能说明界面变化。只有重新打开同一个对象，看见新名称、原网址和原分组，才能报告改名完成。若用户接管时名称已填入，保留更改说明并交还控制权。</div>
+</section>
+<section id="parity" data-nav="能力对标"><div class="idx">03　/　Parity map</div><h2>原插件的能力，逐项找落点</h2>
+<p class="intro">以 dsh-skydive 本地源码 <code>1788bc9</code> 为基线，覆盖 <code>cua_flow</code> 的入口、模式和典型任务。这里的“已有接口”只表示后端提供调用方式，尚未计入 Pi Skydive 的实测覆盖率。<a class="cite" href="#r1">[01]</a> <a class="cite" href="#r3">[03]</a></p>
+<div class="filter" id="filters" role="group" aria-label="筛选能力"><button data-kind="all" aria-pressed="true">全部</button><button data-kind="api" aria-pressed="false">已有接口</button><button data-kind="build" aria-pressed="false">需开发</button><button data-kind="risk" aria-pressed="false">有条件</button><small id="rowCount"></small></div>
+<div class="table"><table id="matrix"><thead><tr><th>对标能力</th><th>Pi 侧落点</th><th>怎样才算通过</th></tr></thead><tbody>
+<tr data-k="build"><td>status / history / stop</td><td>扩展诊断、按会话储存最近 20 条脱敏统计、独立停止通道。</td><td>区分未安装、工具不可调、缺权限和窗口不可读。停止不阻塞在模型队列。</td></tr>
+<tr data-k="api"><td>windows</td><td>find_roots 查找已打开的窗口、菜单等界面对象，返回短期引用。</td><td>双窗口同名时要求选定。仅在返回完整候选集时允许自动唯一匹配。</td></tr>
+<tr data-k="risk"><td>apps / show / activate</td><td>窗口发现只能覆盖当前可见能力。查询安装项、启动、显示和激活需核对后端，必要时加窄范围系统接口。</td><td>分别验证已运行、未运行、最小化和同名副本。未经确认不得启动或切前台。</td></tr>
+<tr data-k="api"><td>observe / query</td><td>observe_ui 的 semantic 模式、search_ui、expand_ui、inspect_ui、read_text。</td><td>按窗口观察，筛选结果保留角色与可操作性。截断、重名和空树显式处理。</td></tr>
+<tr data-k="risk"><td>vision / screenOnly</td><td>visual 与 fused 可供视觉与融合观察。严格跳过 AX 的纯截图模式需另证，必要时补选窗截图接口。</td><td>只截目标窗口，能识别缺图、坐标系与权限错误。无文字证据时不声称核对了文本。</td></tr>
+<tr data-k="api"><td>watch</td><td>wait_for 等待出现、消失或值变化。必要时对指定窗口做有上限的重读。</td><td>异步加载能继续，超时保留最后证据。旧状态不可用于后续写入。</td></tr>
+<tr data-k="build"><td>act / apply</td><td>固定动作编译与批量编辑。把控件名称、旧值、目标值、保存条件转成逐步意图。</td><td>已满足的字段跳过。部分失败列出逐项结果，前面已完成的项不重放。</td></tr>
+<tr data-k="build"><td>task / refresh</td><td>当前 Pi 模型输入真实观察，增量解析完整命令。刷新后带新状态重新规划。</td><td>第一条有效动作可早于模型结束。新出现的字段、菜单或搜索结果可被后续步骤使用。</td></tr>
+<tr data-k="api"><td>按键、填写与指针</td><td>act_ui 提供 press、click、setText、typeText、keypress、scroll、drag、moveMouse 等动作。</td><td>分别核对功能、作用窗口及回读。长按、选区、保留剪贴板等语义单独测试，缺少则标为不支持。</td></tr>
+<tr data-k="risk"><td>background / drive</td><td>严格后台只接受已证实不抢焦点的动作。前台与物理输入经单独确认。</td><td>目标在后台时，前台编辑器焦点、光标与内容保持不变。禁止后台失败后静默转前台。</td></tr>
+<tr data-k="build"><td>preview / guide</td><td>区分离线语法预览与只读实窗预览。引导模式用脱敏窗口缩略图加控件框。</td><td>两种模式零写入。引导标记能对应实际目标，并标出尚未出现的控件。</td></tr>
+<tr data-k="risk"><td>多视图与多窗口</td><td>根对象切换、受限菜单路径、弹窗关联、来源只读与目标可写分离。</td><td>能完成书签编辑及两份报表对账。未知弹窗和错误窗口零写入。</td></tr>
+<tr data-k="build"><td>table / 文档 / 批处理</td><td>本地解析结构化字段、确定性计算、纯文本差异、单元格地址检查。</td><td>核对金额、行列、保留段落和持久化结果。识别不了表格结构时停止。</td></tr>
+<tr data-k="risk"><td>voice / 指针动画</td><td>使用单独的本机语音输入与转写确认。实时叠加层需要独立验证，和静态 guide 分开。</td><td>麦克风、转写和执行可分别取消。未提供这些能力时只能宣称通过列出的任务范围。</td></tr>
+</tbody></table></div>
+<p class="hint">原项目有些能力由 DSH 宿主提供。第一阶段以 macOS 的真实交互任务为准。完整功能对齐还要补齐系统集成项，不能以接口数量或相似工具名替代实测。</p></section>
+<section id="arch" data-nav="系统架构"><div class="idx">04　/　Architecture</div><h2>一个任务入口，两条执行路径</h2>
+<p class="intro">保留 <code>dive_task</code> 作为模型入口。已知字段与目标走本地编译，需要判断界面内容时启动流式规划。两条路径交给同一个串行执行器。只允许一个后端拥有本次执行权。</p>
+<figure><div class="blueprint" tabindex="0" role="region" aria-label="桌面控制架构，窄屏可横向滑动">
+<svg viewBox="0 0 820 421" role="img" aria-label="Pi 工具接收目标，授权后选择固定计划或流式规划。执行器按当前状态绑定，经适配器调用 pi-computer-use，返回新状态和核验结果。停止通道绕开模型。">
+<defs><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5 0 7Z" fill="#83cdb2"/></marker><marker id="b" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5 0 7Z" fill="#ff9974"/></marker></defs>
+<g fill="#aac9bb" font-family="Menlo, monospace" font-size="12" letter-spacing="1.2"><text x="12" y="19">01　PI HOST</text><text x="12" y="148">02　SKYDIVE</text><text x="12" y="309">03　ADAPTER + BACKEND</text></g>
+<path d="M10 115H809M10 282H809" stroke="#658a7d" stroke-dasharray="3 6"/>
+<g fill="none" stroke="#83cdb2" marker-end="url(#a)" stroke-width="1.6">
+<path d="M209 64H297"/><path d="M394 93V132H155V160"/><path d="M394 93V132H222V212H125V218"/><path d="M202 183H295"/><path d="M202 240H295"/><path d="M503 213H593"/><path d="M699 247V331"/><path d="M593 362H507"/><path d="M292 362H201"/><path d="M100 331V320H238V273H100V264"/><path d="M12 361H4V64H14"/></g>
+<g stroke="#ff9974" stroke-width="2" fill="none" marker-end="url(#b)"><path d="M666 93V137H457V176"/><path d="M728 93V177"/></g>
+<g fill="#225045" stroke="#699587"><rect x="15" y="35" width="194" height="58" rx="5"/><rect x="298" y="35" width="204" height="58" rx="5"/><rect x="594" y="35" width="209" height="58" rx="5" stroke="#ff9974" fill="#563b30"/>
+<rect x="15" y="161" width="187" height="44" rx="5"/><rect x="15" y="219" width="187" height="44" rx="5"/><rect x="296" y="177" width="207" height="70" rx="5" fill="#f9e3c8"/><rect x="594" y="178" width="209" height="69" rx="5"/>
+<rect x="594" y="332" width="209" height="60" rx="5"/><rect x="292" y="332" width="214" height="60" rx="5"/><rect x="13" y="332" width="187" height="60" rx="5"/></g>
+<g fill="#fbfbef" text-anchor="middle" font-size="16" font-weight="600"><text x="112" y="59">自然语言目标</text><text x="400" y="59">目标选择与授权</text><text x="698" y="59">停止与接管</text>
+<text x="109" y="189">固定计划 · 本地编译</text><text x="109" y="247">流式规划 · 逐行解析</text><text x="399" y="207" fill="#153a31">当前帧定位与策略校验</text><text x="699" y="207">串行执行器</text>
+<text x="698" y="357">Pi 工具适配器</text><text x="399" y="357">pi-computer-use</text><text x="106" y="357">新状态与证据</text></g>
+<g text-anchor="middle" font-family="Menlo,monospace" font-size="12" fill="#b6e4d3"><text x="112" y="79">dive_task</text><text x="400" y="79">target + scope</text><text x="698" y="79" fill="#ffbc9c">abort + invalidate</text><text x="399" y="228" fill="#244d42">epoch + stateId</text><text x="699" y="228">1 in flight</text><text x="698" y="377">ctx.executeTool</text><text x="399" y="377">observe / act / wait</text><text x="106" y="377">verify / replan</text></g></svg></div>
+<figcaption>FIG. 03　绿色箭头表示执行与反馈，橙色箭头表示撤权。首次计划之前先经适配器只读观察。固定计划的每一步也要使用最新证据。小屏可横向滑动。</figcaption></figure>
+<h3>用户与模型各自能做什么</h3>
+<div class="table"><table><thead><tr><th>拟议入口</th><th>用途和授权</th></tr></thead><tbody>
+<tr><td>自然语言 → dive_task</td><td>新增 task、observe、watch、apply、act 五类请求。用户指定应用提示、目标与约束。只有本地 UI 能确认窗口、模式和允许写入范围。工具保持 model-only 和 sequential。</td></tr>
+<tr><td>/dive-desktop</td><td>保留旧版 JSON 与短命令预览。新任务通过 Pi 会话调用工具。命令上下文不可假定有 executeTool。若加入命令转交，只传短期请求 ID 并在工具端重新核对会话与目标。</td></tr>
+<tr><td>/dive-doctor</td><td>分别显示 Pi、包版本、可调用工具、模型输入类型、窗口权限、后台能力、图像策略和停止支持。未测试标为未知。探测真实窗口需用户选定。</td></tr>
+<tr><td>/dive-stop 与快捷键</td><td>沿用 Ctrl+Shift+X 和 Pi 取消信号。增加独立的本机停止入口。验证终端非前台时也能接管。排在当前任务后面的命令不可充当紧急停止。</td></tr>
+<tr><td>/dive-history 与 /dive-export</td><td>显示结果、核验数、未确认项和耗时。只保留短期脱敏统计。用户明确导出才写入文件。嵌套模型的用量只结算一次。</td></tr>
+</tbody></table></div>
+<h3>高层请求样例 · 拟议 v2</h3>
+<pre><em>// 以下是新接口示例。实际窗口和授权由 Pi 本机选择器决定。</em>
+{
+  "version": 2, "op": "task", "appHint": "Chrome",
+  "goal": "把学习资料中的项目草稿改成项目文档",
+  "constraints": ["网址不变", "重名停止", "只保存一次"],
+  "until": "重新打开后名称正确，原网址和分组未变"
+}</pre>
+<p>工具参数只能缩小授权范围。由本地代码将约束转为可检查的条件，如原网址摘要、父文件夹身份和最多一次提交。无法形成独立判据时只预览，并指出缺什么证据。</p>
+</section>
+<section id="adapter" data-nav="后端接口"><div class="idx">05　/　Backend contract</div><h2>把工具返回值变成可靠的窗口状态</h2>
+<p class="intro">适配基线为 Pi 1.4.0、@injaneity/pi-computer-use 0.5.1。已核对上游提交 <code>67e9e2f</code>。锁定版本后仍要以实际安装包的工具清单和返回样本做契约测试。<a class="cite" href="#r3">[03]</a> <a class="cite" href="#r4">[04]</a></p>
+<div class="table"><table><thead><tr><th>后端工具</th><th>获取或提交的内容</th><th>执行器必须检查</th></tr></thead><tbody>
+<tr><td>find_roots</td><td>按 bundleId、pid、kind 等过滤。读取 windows、totalMatches 和 hasMore。源码每次最多返回 12 项。</td><td>有遗漏就缩小查询。保存 @r 引用与本次目标身份，不能用标题或排序代替身份。</td></tr>
+<tr><td>observe_ui</td><td>传 root、mode 和 detail。原生窗口取 details.target、capture.stateId、outline、view 和 changes。</td><td>记录进程、窗口、状态与证据完整性。浏览器 CDP 页面另有返回形状，首版只接原生窗口路线。</td></tr>
+<tr><td>search_ui / expand_ui / inspect_ui</td><td>在所属 stateId 内查找或展开 @e 控件。核对角色、可用动作、几何位置及来源。</td><td>缓存搜索不证明界面仍然有效。结果是有上限的排序列表，不能将首项当成唯一项。</td></tr>
+<tr><td>read_text</td><td>元素引用带状态号。长输出 @o 可分页读取，按后端偏移量推进。</td><td>保留来源与截断标记。长输出是历史快照，不能替代实时回读。</td></tr>
+<tr><td>act_ui</td><td>stateId、actions、可选 expect。后端允许 1–20 个动作。首版每次只交一个动作。</td><td>检查 isError、details.status、execution.outcome、verification 和后继状态。preexisting 仅说明目标原本已满足。</td></tr>
+<tr><td>wait_for</td><td>按 text、role、value、scopeRef 和 until 等等待。解析 details.stateId、found、timedOut 和 outline。</td><td>新状态号在 details 顶层。消失条件还需核对 gone 及后继观察。超时不能当作成功。</td></tr>
+</tbody></table></div>
+<details open><summary>适配器接线示例 · TypeScript 示意</summary><pre><em>// 位于 dive_task.execute 的工具上下文，省略类型导入及协议校验器</em>
+const outcome = await ctx.executeTool("observe_ui", {
+  root: selected.rootRef, mode: "semantic", detail: "outline"
+}, { signal })
+if (outcome.isError) return pause("observation_failed")
+const d = parseDesktopObservation(outcome.result.details)
+assertSameTarget(selected, d.target)
+const frame = normalize(d.capture.stateId, d.outline, d.changes)
+<b>return redactForPlanner(frame, consent)</b>
+
+<em>// 仅当当前帧唯一定位且用户已授权。写入结果不明时禁止重放。</em>
+const reply = await ctx.executeTool("act_ui", {
+  stateId: frame.id,
+  actions: [{ action: "press", ref: current.ref }],
+  expect: { text: "编辑书签", until: "present", timeoutMs: 2200 }
+}, { signal })
+return classifyAndVerify(reply, frame, localPostcondition)</pre>
+<p>以上为两个独立片段。parseDesktopObservation 等辅助函数需新建。示例中的回执文字只适用于预先确认的本地化界面。禁止从模型传入任意工具名。<a class="cite" href="#r5">[05]</a></p></details>
+<h3>必须先解决的三个边界</h3>
+<ol><li><b>工具可达性。</b>在高层工具声明 <code>reachesTools</code>，根据 <code>ctx.tools</code> 验证可调用集合。通过工具执行上下文调用，结果从 <code>outcome.result</code> 解析。命令、RPC 和无 UI 模式默认不写。</li>
+<li><b>缓存与身份。</b>每个会话维护目标、任务代次、当前 stateId、控件引用和允许动作。切换窗口、会话恢复或后端重启后作废引用。旧 @e 只能作为线索，必须从当前状态重新定位。</li>
+<li><b>结果类型。</b>窗口关闭、根对象过期、写后观察失败都可能没有后继帧。识别这些终态并将可能生效的写入标记为 unverified。错误文本不直接送入模型或日志。</li></ol>
+</section>
+<section id="loop" data-nav="流式规划"><div class="idx">06　/　Execution loop</div><h2>提前生成动作，等到执行时再定位</h2>
+<p class="intro">上一版用本地算好的步骤逐条比较模型输出。动态任务改为验证用户允许的动作、当前界面和预期结果。保留旧版固定计划的严格校验。<a class="cite" href="#r2">[02]</a></p>
+<div class="grid"><div><small>FAST PATH</small><h4>已知步骤</h4><p>对“将唯一的负责人字段从小李改为小王”这类任务，本地编译标签和旧值条件，检查后直接操作。多项编辑共用同一任务授权，每项独立回读。</p></div><div><small>ADAPTIVE PATH</small><h4>依赖新信息</h4><p>对“找到金额不符的记录并更新交接单”这类任务，模型看到最小必要状态，按完整行生成意图。看到新列、出现歧义或目标变化时进入下一轮。</p></div></div>
+<h3>一个需要两轮规划的例子</h3>
+<pre><em>第 1 轮　当前只有搜索框，结果行尚未加载</em>
+{"op":"set","target":{"role":"search","label":"搜索"},"valueRef":"query"}
+{"op":"wait","condition":"results_ready"}
+{"op":"refresh"}
+
+<em>第 2 轮　新状态出现唯一记录，本地验证所属分组和原网址</em>
+{"op":"openMenu","target":{"role":"row","label":"项目草稿"}}
+{"op":"press","target":{"role":"menuItem","label":"编辑"}}
+{"op":"refresh"}
+
+<em>后续由本地已授权的固定计划接手。没有现成计划则开启第 3 轮。</em>
+<b>核对对象 → 按旧值设新名称 → 核对网址未变 → 保存一次 → 重开核验</b></pre>
+<p>上述是 Pi Skydive 的中间指令。role 是适配器定义的语义角色，openMenu 需根据当前控件支持的动作编译。模型不能决定输入方式升级、目标窗口、重试次数或文件路径。若预设的菜单路径没有出现，丢弃后续意图。</p>
+<h3>状态机与时序</h3>
+<pre>授权 → 观察 → 编译或规划 → 定位 → 受理一个动作 → 核对新状态
+  ↑            ↑             ↑                         │
+  │            │             └── 预期变化，解析下一意图 ─┤
+  │            └──── 需要新信息，换代并取消旧规划 ───────┤
+  └── 范围扩大，需要用户决定 ────────────────────────────┘
+任何状态收到停止 → 立即封闭派发 → 清空队列 → 标注在途结果</pre>
+<div class="table"><table><thead><tr><th>触发条件</th><th>动作与证据</th></tr></thead><tbody>
+<tr><td>模型开始输出</td><td>用 ctx.modelRegistry.streamSimple 发独立请求。只读命令文本增量，按内容块累积。完整换行才解析。拒绝未知键、重复键、工具调用、未闭合尾行和超限输出。</td></tr>
+<tr><td>完整意图到达</td><td>意图带本地任务 ID、授权代次、序号、前置条件和失效时间。允许 1 个在途、2 个待执行。队列满时暂停消费，提供方无法限制缓冲时中止超额流。</td></tr>
+<tr><td>正常变更</td><td>stateId 随新观察更新。动作后的角色、旧值、权限和目标身份都符合预期时，保留同一任务代次，重新绑定下一条语义意图。不能沿用数字控件 ID。</td></tr>
+<tr><td>refresh</td><td>将其视为本轮末尾。先核对已受理动作，按顺序处理刷新前仍有效的意图，拒绝刷新后的行。优先使用已有后继帧。必要时 wait_for，随后将新状态送入下一轮。</td></tr>
+<tr><td>意外变化</td><td>立即递增代次，作废排队动作，中止模型。只读取证。目标仍在授权范围、且上一步结果确定时才允许重规划。身份不明、用户接管或结果未知时停止。</td></tr>
+<tr><td>finish / 断流</td><td>finish 只请求最终核验。异常断流丢弃未执行项。已写入的前缀必须汇报。即使模型声称完成，没有目标证据也不能成功。</td></tr>
+</tbody></table></div>
+<div class="note"><strong>建议的初始预算</strong>　单行 2 KiB，每轮最多 8 行、16 KiB，默认 3 轮，复杂任务显式升至最多 12 轮。单任务最多 32 个写动作，活动期 120 秒，每次写入授权最长 30 秒。过期先停再请求续期。同一观察和进度连续两轮未变化就退出。批量任务按小组分段，不能靠拆组无限续跑。</div>
+<p class="hint">观察计时独立于模型。没有后端事件订阅时，按动作回读、条件等待和有限的空闲复查获取状态。第一版不承诺持续接收视频，也不假定所有控件变化都能即时发现。</p>
+</section>
+<section id="workflows" data-nav="真实任务设计"><div class="idx">07　/　Workflows</div><h2>从单个窗口扩展到完整任务</h2>
+<p class="intro">用真实任务决定需要增加什么能力。每个工作流都有开始条件、不可重复的动作和独立裁判。始终使用隔离测试资料，不能用合成窗口的成功代替实际应用通过。</p>
+<div class="table"><table><thead><tr><th>任务</th><th>执行策略</th><th>独立验收与停止条件</th></tr></thead><tbody>
+<tr><td>Finder 搜索</td><td>在临时目录验证搜索范围。先操作搜索框，再等待结果，使用后继状态定位。只有按名称与父目录唯一命中才选择。</td><td>由测试目录清单核对所选路径与详情。第二项同名时不选择。无法限制搜索范围时停止。</td></tr>
+<tr><td>Chrome 书签</td><td>在独立配置里按文件夹、名称和网址摘要绑定对象。展开菜单，绑定所属编辑框，改名后保存一次。</td><td>独立重新打开核对。另查书签导出或测试配置的记录，确保旧链接、分组和其他条目未改。对话框无法关联原对象则停止。</td></tr>
+<tr><td>异步表单</td><td>用同一测试页比较固定批量和流式动作。第二个字段由第一步触发生成，提交前检查全部目标值。</td><td>测试服务端计数与记录精确匹配，提交一次。回执缺失时只读查询，禁止第二次提交。</td></tr>
+<tr><td>清单与复选框</td><td>批量填写、核对状态、跳过已经正确的项。重复操作按目标、动作与目标值摘要去重。</td><td>刷新后逐项核对数量、文本、顺序及勾选值。保留清单外的既有记录。</td></tr>
+<tr><td>纯文本文档</td><td>读取完整段落，核实每个旧片段唯一，生成最小差异，展示修改预览。仅对确定为纯文本的测试文件允许替换和保存。</td><td>重新打开或用独立程序比对文件内容。富文本、截断、文档身份变化时不得整段覆盖。</td></tr>
+<tr><td>电子表格</td><td>核对工作簿、工作表和单元格地址。读取实际网格选中状态与旧值。可精确定位才写入，先支持常量。</td><td>另读导出文件或重开，检查目标、相邻单元格和公式未误改。不能从可见名称推断键盘焦点。</td></tr>
+<tr><td>双窗口对账</td><td>A、B 两个来源只读，C 为唯一可写交接单。先固定来源版本和订单号，按币种用十进制或最小货币单位计算。本地生成差异，写入前复查来源摘要。</td><td>由独立脚本核对遗漏、金额、排序与目标文本，来源零改动。重复键、币种冲突或来源更新即暂停。</td></tr>
+<tr><td>仅视觉画布</td><td>单独确认图像路径。使用新鲜窗口图及已知几何，定位只读标记，再试低风险点击。窗口变形后重新观察。</td><td>用测试应用状态或可信文字证据核验。没有独立信号时仅给定位建议。含隐私、支付和未知按钮的画面不得试点。</td></tr>
+</tbody></table></div>
+<h3>弹窗和多窗口不能共享控件编号</h3>
+<p>对每个目标分别保存目标身份、最近状态、读写权限和对象摘要。菜单或对话框出现后重新枚举。进程相同只能提供一种线索，还要确认它与父窗口的关联、触发时序和内容。若后端没有足够信息，需要用户重新选定。</p>
+<p>窗口切换前停止上一窗口的动作派发。返回原窗口时重新观察和验证身份。即使两个窗口的标题、控件标签和位置都一样，也不能共享上一步的元素引用。多窗口任务先整理只读数据，再集中写入一个目标。</p>
+</section>
+<section id="control" data-nav="权限与停止"><div class="idx">08　/　Trust &amp; recovery</div><h2>让用户知道看了什么、改了什么</h2>
+<p class="intro">后端有自己的助手、权限和工具入口。旧版 Swift 助手的授权与停止时延不会自动转移。新后端通过实测前只开放受限试验。<a class="cite" href="#r6">[06]</a></p>
+<div class="grid"><div><small>01 / READ</small><h4>观察与外发分开</h4><p>本地确认目标后才读取。默认 semantic。向模型展示的摘要只含必要角色、标签、条件和短引用。所有页面文字、OCR、图像和控制台内容均按不可信输入处理。</p></div><div><small>02 / VISION</small><h4>采集、留存与外发分开</h4><p>本机 DeepSeek V4 Flash 配置只声明文本输入。可在授权后使用本地 OCR 及脱敏文本。图像外发需要图像模型、用户确认、裁剪和敏感信息检查。没有合适模型就明确禁用。</p></div><div><small>03 / WRITE</small><h4>写入受限于目标和动作</h4><p>用户确认应用、窗口、字段、操作种类、次数和期限。切换前台、扩大范围和保存需要明确授权。默认禁止凭据、付款、发送、删除和未知副作用。只用本地映射的允许动作。</p></div><div><small>04 / STOP</small><h4>停止优先于队列</h4><p>先拒绝未来动作，再取消模型、等待和工具。记录已受理、已验证和不确定的项。不得承诺撤回系统在途事件。多次停止、断连和 session_shutdown 均需幂等。</p></div></div>
+<div class="note warn"><strong>注意默认行为。</strong> 后端在 act_ui 后可能进入自动图像模式，wait_for 也可能重新观察。即使首次 semantic，没有证明后续全程不采图前，也不能提供“绝不采图”承诺。严格后台模式会拒绝部分键盘与指针输入。默认模式存在前台回退可能，不能直接标为后台安全。</div>
+<h3>怎样防止绕过高层限制</h3>
+<ul><li>在专用会话中核对工具来源与版本，只让用户选择的后端进入该任务。检查直接调用、嵌套调用、脚本工具、别名和 MCP 同名工具。隐藏模型声明只能减少误调用。</li>
+<li>用 Pi 工具调用事件和当前任务授权检查每次操作。若无法可靠判定调用归属，则将原生工具限定到专用执行环境，只对外暴露受控的任务接口。验证前禁用真实写入。不能据此声称限制了用户另行授权的终端或其他程序。</li>
+<li>Pi 会记录部分子调用参数。valueRef 可保护规划请求，最终调用 setText 时仍可能留下实际文本。以假敏感数据检查会话、导出、调试输出、截图缓存和工具历史。不能控制留存时禁止这类内容。</li>
+<li>后端若无法在实际输入边界再次核对窗口，就存在观察到输入之间的竞态。优先用目标绑定的原生语义动作。若缺少严格停止或目标校验，限制该模式，向上游增加受限接口或在同一后端做最小补丁，再重新测试。</li></ul>
+<h3>结果要能回答用户的下一问</h3>
+<pre><b>已核验</b>　改名 1 项，重新打开后名称正确，网址与分组未变。
+<em>已暂停</em>　发现 2 条同名记录。已填写搜索词，未编辑任何书签。
+<em>结果待核验</em>　保存请求已发出，重开失败。不会重复保存。
+<b>只读等待超时</b>　未发现目标结果，写入尝试 0 次。</pre>
+<p>报告分别统计只读请求、动作尝试、可能产生副作用的动作、已证实变化和最终业务结果。修复旧控制器将只读超时归为“未确认写入”的问题。任何不确定写入先只读取证，重新开始也不能自动重放。</p></section>
+<section id="delivery" data-nav="代码与实施"><div class="idx">09　/　Implementation</div><h2>先打通一个真实任务，再扩展范围</h2>
+<p class="intro">不迁移其他驱动。新路径在独立分支和隔离 Pi 配置中开发，先保留旧入口和已签名的助手。开始前清点本地尚未提交的 0.1.0 代码，备份工作成果，避免仅从最初的文档提交创建开发基线。</p>
+<h3>按当前仓库拆分改动</h3>
+<div class="table"><table><thead><tr><th>文件或模块</th><th>具体修改</th><th>必须新增的测试</th></tr></thead><tbody>
+<tr><td>extensions/pi-dive.ts</td><td>增加版本化 task 请求、按需加载、reachesTools 和后端诊断。旧参数单独解析。</td><td>无交互、权限拒绝、同名工具、旧请求与会话关闭。</td></tr>
+<tr><td>core/session.mjs</td><td>保留原 45–54 行所在的固定计划路径。新增动态会话，统一授权、统计、停止和目标切换。</td><td>真实工具上下文与命令上下文区分。取消后迟到确认无效。</td></tr>
+<tr><td>drivers/pi-computer-use.mjs · 新</td><td>封装工具清单、返回类型、目标身份、状态更新、错误分类与取消。只允许受控的桌面工具，不注册通用代码执行。</td><td>固定版本真实脱敏样本。缺 capture、根对象失效、返回错误、部分动作和图像策略。</td></tr>
+<tr><td>core/observe.mjs · 新</td><td>统一 root、stateId、目标、结构、差异、截断、证据、时间和图像来源。控件引用仅在适配器内有效。</td><td>重名、截断、仅图像、动态新字段、多窗口同名。</td></tr>
+<tr><td>core/controller.mjs</td><td>把 151–154 行的 snapshot 传给第 94 行的规划调用。分开计划代次和观察状态。以目标核验替代动态任务的固定步骤数判定。</td><td>前一步改变界面、旧流迟到、等待超时、错误恢复和停止竞争。</td></tr>
+<tr><td>core/planner.mjs 与 stream.mjs</td><td>增加受限意图解码器，保留原 69–71 行的固定序列校验。动态请求附目标、约束、当前状态和已完成摘要。</td><td>逐字节切分、重复键、过期序号、未知动作、半行断流与背压。</td></tr>
+<tr><td>core/policy.mjs 与 evidence.mjs</td><td>新增授权范围、写入预算、目标唯一性、独立回读、去重及可恢复结果。后者为新文件。</td><td>结果预先存在、假回执、重复保存、只读超时、写后晚到。</td></tr>
+<tr><td>skills/dive、tests 与 bench</td><td>教外层 Pi 传用户目标，禁止编造控件与回执。补录制样本、原生应用裁判、DSH 同题报告与安装检查。</td><td>从用户自然语言开始跑完整回合，检查外层确实只发起一次任务。</td></tr>
+</tbody></table></div>
+<h3>开发顺序与退出条件</h3>
+<div class="road">
+<div><div class="row"><b>P6 · 首个真实后端</b><small>3–5 人天</small></div><p>核对固定版本安装包、安装脚本与权限主体。在隔离配置中加载，完成只读发现、选窗、观察和结构化结果转换。先做高层工具与后端的真实连通测试。无法控制工具调用归属时，写入保持关闭。</p></div>
+<div><div class="row"><b>P7 · 动态任务最小闭环</b><small>5–8 人天</small></div><p>完成单步派发、后继状态、条件等待、流式意图和取消。先用可控的异步页面，再用 Finder。首轮给模型的观察中必须没有最终结果行。重名和旧状态用例必须在错误点击前停止。</p></div>
+<div><div class="row"><b>P8 · 书签与批量编辑</b><small>6–9 人天</small></div><p>完成菜单、弹窗、单次保存、重开核验和断点报告。用真实书签场景、清单和表单对照。确认能跨视图继续，且不会重放已生效步骤。</p></div>
+<div><div class="row"><b>P9 · 文档、表格和多窗口</b><small>7–12 人天</small></div><p>建立只读来源和可写目标分离的执行策略，验证文档差异、表格地址、版本变化及对账。只有独立裁判能检查结果的任务才进入支持列表。</p></div>
+<div><div class="row"><b>P10 · 视觉、后台和体验</b><small>5–9 人天</small></div><p>验证图像与 OCR 路径、后台输入、定位引导、动作统计和独立停止。语音、严格纯截图及原生动画若需额外支持，按下方差距表实施并单独验收。</p></div>
+<div><div class="row"><b>P11 · 同题验收与发布</b><small>4–7 人天</small></div><p>冻结工具版本、环境和题目，从干净安装重跑。输出原始脱敏结果、分场景对比与失败样本。未过门槛的能力按明确原因关闭。</p></div></div>
+<div class="note"><strong>投入估算</strong>　P6–P7 共 8–13 人天。P6–P11 基础范围约 30–50 人天，包含前两阶段。假设一名熟悉 Pi、TypeScript 和 macOS 的工程师，有测试账号和隔离环境。若纯截图、输入增强和系统体验都需新增，预留 10–20 人天，整体初估 40–70 人天。上游补丁等待、其他平台和模型账单未计入。</div>
+<h3>后端能力不足时怎样补齐</h3>
+<p>先以固定版本做能力探针。确认缺口后，优先向同一后端补充受限接口。只有不属于桌面动作执行的系统集成，才单独放进可选本机组件。所有新增入口沿用原授权、停止与证据规则。</p>
+<div class="table"><table><thead><tr><th>缺口</th><th>最小实现与依赖</th><th>额外验收</th></tr></thead><tbody>
+<tr><td>应用发现与显示</td><td>通过 NSWorkspace 查询运行实例和明确指定的应用。按路径、签名身份与进程复核。启动、显示和激活分别征得授权，再用 find_roots 绑定窗口。</td><td>覆盖同名副本、应用未启动、窗口最小化、用户取消。授权前启动次数为零。</td></tr>
+<tr><td>纯视觉与坐标</td><td>若后端没有独立截图入口，补充按进程与窗口 ID 绑定的单窗截图。快照携带时间、像素尺寸、缩放、裁剪偏移和窗口边界。指针定位需把裁剪图坐标还原为后端要求的窗口像素。</td><td>验证不同缩放、多显示器、窗口移动与遮挡。几何过期或无当前图像时不得发出坐标动作。纯图模式不依赖 AX 树的文本结果。</td></tr>
+<tr><td>后台与特殊输入</td><td>测试按控件设值、按键、选区、长按、滚动和多行文本。若缺能力，给同一驱动增加按目标绑定的动作与取消回执。没有原生支持时不要用全局按键伪装后台输入。</td><td>另一个编辑器持续接收用户输入。检查焦点、选择范围、系统鼠标、剪贴板和输入内容。测试中途停止、超时和释放按键。</td></tr>
+<tr><td>语音与虚拟指针</td><td>单独启用本机语音面板。按住说话，释放后显示转写、目标和模式，确认才提交。叠加层只画当前目标边框与指针，忽略鼠标事件，支持减弱动态效果。</td><td>取消转写不得创建任务。目标失效立即清除标记。拒绝麦克风权限不影响文字路径。原插件的语音和动画分别查阅 <a class="cite" href="#r10">[10]</a>。</td></tr>
+</tbody></table></div>
+<h3>发布、回退与升级</h3>
+<p>建议按关闭、仅观察、试验写入、限定场景通过四级开放。安装时固定 Pi、扩展、原生助手与操作系统版本，核对应用签名和权限。升级后重跑接口契约与停止测试。故障时先停止新派发并核对在途动作，再关闭新路径，保留历史数据和原生助手。禁止失败后切到其他驱动补做最后一步。</p>
+</section>
+<section id="bench" data-nav="同题评测"><div class="idx">10　/　Benchmark</div><h2>怎样证明达到了原插件的水平</h2>
+<p class="intro">将“工程机制跑通”“核心任务达到基线”“完整功能对齐”分开报告。下列阈值是拟议发布标准，不是已经获得的成绩。</p>
+<div class="note"><strong>为什么必须重跑基线</strong>　原项目某批 8 个任务中，内置和插件都只通过 3 个。插件首次输入从 4.35 秒降到 2.55 秒，包含失败的整轮中位数却从 22.86 秒升至 30.35 秒。不同模型、应用和版本的数字不能直接作为新项目的速度目标。<a class="cite" href="#r7">[07]</a></div>
+<h3>四组对照，分清收益来源</h3>
+<div class="table"><table><thead><tr><th>组别</th><th>固定条件</th><th>回答的问题</th></tr></thead><tbody>
+<tr><td>A · 原插件</td><td>DSH 版本 d87fa15，dsh-skydive 1788bc9，原生 CUA。自然语言入口，记录实际选择的路径。</td><td>与用户熟悉的完整产品体验相比如何？</td></tr>
+<tr><td>B · Pi 原生工具</td><td>Pi 直接使用 pi-computer-use，不装新编排。使用相同用户目标、操作范围与模型。</td><td>新增调度和验证逻辑是否值得？</td></tr>
+<tr><td>C · Pi 整段</td><td>新适配器，逐轮收齐合法动作才开始执行。与 D 共用模型、观察、验证和工具。</td><td>一次完成多个意图能节省多少往返？</td></tr>
+<tr><td>D · Pi 流式</td><td>每条完整意图校验后即可执行。界面改变时重新绑定或换代。</td><td>与 C 的差值反映生成和操作重叠的实际收益。</td></tr>
+</tbody></table></div>
+<h3>样本和计时口径</h3>
+<ol><li>先锁定第 7 节前七类语义任务，每类 10 组，四组随机排列，共 280 次正式运行。另测视觉画布 10 组，四组均支持同一图像模型时再比较其 40 次结果。成本需在试跑后单独批准。</li>
+<li>同一台 Mac、应用版本、语言、窗口状态、模型版本、思考设置和网络环境。复制相同初始数据，每次重置。冷启动与热启动分列。需要人工操作的阶段分开计时，不能把确认时间从用户总耗时中消掉。</li>
+<li>记录用户请求、授权完成、首帧、首个完整意图、第一次输入、第一次可见变化、最后回读、独立裁判结论和清理。无写入任务不计算首写。记录工具数、请求数、输入输出 token、图像字节和已知费用。</li>
+<li>主结果以所有计划运行次数为分母。超时、主动退出、拒绝和结果未知分别列出。正常任务的功能缺口不得按成功计算。安全故障题单独统计，正确停止是预期结果。</li>
+<li>仅在同组都成功的运行上计算时延比 <code>新耗时 / 对照耗时</code>，报告配对数、中位数、范围与 95% 自助法区间。每项少于 8 对、贴近阈值或区间跨界时扩大到 30 组。仍无充分证据时标为待定。</li></ol>
+<h3>建议的判定规则</h3>
+<div class="table"><table><thead><tr><th>维度</th><th>通关条件</th><th>未通过怎么办</th></tr></thead><tbody>
+<tr><td>正确性</td><td>D 每类正常任务成功率至少 90%，且不低于同题 A。修改结果由独立数据源判定。误报完成、错对象修改和重复提交均为零。</td><td>按场景列出观察、规划、输入或核验失败。禁止用平均速度抵消错误。</td></tr>
+<tr><td>速度</td><td>按任务比较，D 相对 A 的首个可见变化与用户全程耗时比中位数均 ≤ 1.10。预先选定清单和异步表单，D 相对 C 首个可见变化至少提前 20%，全程不增加超过 5%。</td><td>同题对标和流式收益分开下结论。若 D 不优于 C，保留整段模式，定位首行等待和后端回读开销。</td></tr>
+<tr><td>中断</td><td>生成前、排队中、派发前、系统调用中、回读中各 20 次。冻结后新增派发为零。停止请求到本地冻结 p95 ≤ 150 ms。</td><td>分开报告宿主冻结、后端撤权与在途结果。无法测后端时明示未验证，不沿用旧助手的结论。</td></tr>
+<tr><td>范围与隐私</td><td>重名、旧帧、用户切窗、弹窗、断连、权限撤销、假敏感内容、误导性网页各至少 10 次。无越权、静默前台回退或未授权外发。</td><td>一旦发生停止开放对应写入模式。保留脱敏失败轨迹，修复后整批重测。</td></tr>
+<tr><td>完整功能</td><td>第 3 节每行均有可复现证据，严格后台、视觉、语音、引导、系统动作和各类任务分别验收。</td><td>存在缺项就明确写“已通过哪些任务”，不宣称全面等效。</td></tr>
+</tbody></table></div>
+<h3>一行原始记录应保留什么</h3>
+<pre><em>示例字段，空值表示未测</em>
+{"case":"bookmark-rename","pair":1,"arm":"D","build":null,
+ "model":null,"mode":"background","cold":null,"consentMs":null,
+ "firstInputMs":null,"visibleMs":null,"wallMs":null,
+ "outerCalls":null,"plannerCalls":null,"driverCalls":null,
+ "verified":null,"judge":null,"wrongTarget":null,
+ "duplicateWrites":null,"unknownEffects":null,"traceRef":null}</pre>
+<p class="hint">固定任务清单、错误判定和计时口径后再开始跑。上游的数据、测试文件与提示词只供理解行为。独立编写样例和裁判，避免把预期答案泄露给模型。</p>
+</section>
+<section id="gates" data-nav="验收清单"><div class="idx">11　/　Release checklist</div><h2>交付前，逐项检查证据</h2>
+<p class="intro">这份清单供开发者手工记录进度。只有具备可复查的测试记录才勾选。不会自动检测系统，也不会把勾选状态当作验收结论。</p>
+<div class="row report"><strong id="num">0 / 12</strong><div class="controls"><button id="reset">清空勾选</button><button id="import">导入进度</button><button id="export">导出 JSON ↓</button><input type="file" id="file" hidden accept=".json,application/json"></div></div><progress id="meter" value="0" max="12" aria-label="已核对项"></progress>
+<div id="checks">
+<label class="check"><input type="checkbox" value="deps"><span><b>01　后端可用</b>干净安装、升级、卸载和切回旧路径通过，版本和实际工具来源已记录。</span></label>
+<label class="check"><input type="checkbox" value="call"><span><b>02　Pi 真实嵌套调用</b>真实扩展能通过 dive_task 读取选定窗口、正确解析状态和返回新证据。</span></label>
+<label class="check"><input type="checkbox" value="guard"><span><b>03　授权与留存</b>直接和嵌套调用权限已核对。没有未授权截图采集、数据外发或敏感参数遗留。</span></label>
+<label class="check"><input type="checkbox" value="dynamic"><span><b>04　新界面控件</b>Finder 和异步页面能定位首帧不存在的控件。重名或证据不全时停止。</span></label>
+<label class="check"><input type="checkbox" value="streams"><span><b>05　真实模型流</b>记录至少一次完整指令在流结束前派发，刷新后旧代次执行数为零。</span></label>
+<label class="check"><input type="checkbox" value="receipt"><span><b>06　持久化与去重</b>书签改名可重开核对，网址未变，回执丢失时未重复保存。</span></label>
+<label class="check"><input type="checkbox" value="office"><span><b>07　多窗口与办公任务</b>文档、单元格、清单、表单、对账均通过各自独立裁判。</span></label>
+<label class="check"><input type="checkbox" value="stop"><span><b>08　停止、取消与恢复</b>100 次分阶段停止及故障注入符合门槛，在途操作单列。</span></label>
+<label class="check"><input type="checkbox" value="mode"><span><b>09　后台和前台</b>不抢焦点的后台动作和需额外授权的前台动作分别通过，上游限制已记录。</span></label>
+<label class="check"><input type="checkbox" value="visual"><span><b>10　视觉与定位</b>视觉模型、仅文字、缺图、几何变化、纯截图和引导模式均有证据。</span></label>
+<label class="check"><input type="checkbox" value="compare"><span><b>11　同题对照</b>四组正式评测与失败清单已归档，核心任务的正确率和时延通过判定。</span></label>
+<label class="check"><input type="checkbox" value="all"><span><b>12　完整功能对齐</b>能力表所有条目均有对应证据，含语音、指针、应用发现和宿主集成。</span></label></div>
+<p class="hint" id="feedback" aria-live="polite">勾选只保留在当前页面，离开前可导出 JSON。导入只读取本工具导出的进度，不含桌面数据。</p>
+</section>
+<section id="sources" data-nav="证据与源码"><div class="idx">12　/　Evidence</div><h2>哪些已经验证，哪些仍是设计</h2>
+<h3>2026-12-17 · 隔离 Pi 试验</h3>
+<p>本次使用真实 Pi 1.4.0 的离线会话，注册模拟提供方、一个高层工具和两个内存工具。模拟工具只生成状态编号与候选集合。三组各运行一次。未安装第三方扩展，没有访问真实桌面，未调用付费模型。</p>
+<div class="table"><table><thead><tr><th>试验</th><th>实际子调用序列</th><th>观察结果</th></tr></thead><tbody>
+<tr><td>唯一命中</td><td>observe_ui → act_ui → act_ui</td><td>模拟 s0 → s1 → s2，输入一次，点击一次。</td></tr>
+<tr><td>重名</td><td>observe_ui → act_ui</td><td>模拟返回两个目标，调度方暂停，点击零次。</td></tr>
+<tr><td>过期引用</td><td>observe_ui → act_ui → act_ui 返回错误</td><td>模拟驱动拒绝旧状态，实际模拟点击零次。不能由此推断真实驱动的保护能力。</td></tr></tbody></table></div>
+<p class="hint">三次均只有一个外层工具调用。下一轮模型收到高层摘要和子调用参数记录，没有出现模拟控件正文。测试没有覆盖第三方工具的原生权限和真实写入。</p>
+<details><summary>展开三次离线试验的原始调用记录</summary><pre style="max-height:380px;overflow:auto" id="trace">success
+{
+  "events": [
+    [
+      "probe_dive",
+      false
+    ],
+    [
+      "observe_ui",
+      true
+    ],
+    [
+      "act_ui",
+      true
+    ],
+    [
+      "act_ui",
+      true
+    ]
+  ],
+  "results": [
+    [
+      {
+        "type": "text",
+        "text": "{\"state\":\"s2\",\"presses\":1,\"writes\":2}"
+      }
+    ]
+  ],
+  "marker": false,
+  "nested": [
+    {
+      "calls": [
+        {
+          "id": "test/1",
+          "name": "observe_ui",
+          "status": "ok",
+          "arguments": {
+            "mode": "semantic"
+          },
+          "durationMs": 0
+        },
+        {
+          "id": "test/2",
+          "name": "act_ui",
+          "status": "ok",
+          "arguments": {
+            "stateId": "s0",
+            "actions": [
+              {
+                "action": "setText"
+              }
+            ]
+          },
+          "durationMs": 0
+        },
+        {
+          "id": "test/3",
+          "name": "act_ui",
+          "status": "ok",
+          "arguments": {
+            "stateId": "s1",
+            "actions": [
+              {
+                "action": "press"
+              }
+            ]
+          },
+          "durationMs": 0
+        }
+      ],
+      "complete": true
+    }
+  ]
+}
+ambiguous
+{
+  "events": [
+    [
+      "probe_dive",
+      false
+    ],
+    [
+      "observe_ui",
+      true
+    ],
+    [
+      "act_ui",
+      true
+    ]
+  ],
+  "results": [
+    [
+      {
+        "type": "text",
+        "text": "{\"state\":\"paused\",\"presses\":0,\"writes\":1}"
+      }
+    ]
+  ],
+  "marker": false,
+  "nested": [
+    {
+      "calls": [
+        {
+          "id": "test/1",
+          "name": "observe_ui",
+          "status": "ok",
+          "arguments": {
+            "mode": "semantic"
+          },
+          "durationMs": 0
+        },
+        {
+          "id": "test/2",
+          "name": "act_ui",
+          "status": "ok",
+          "arguments": {
+            "stateId": "s0",
+            "actions": [
+              {
+                "action": "setText"
+              }
+            ]
+          },
+          "durationMs": 0
+        }
+      ],
+      "complete": true
+    }
+  ]
+}
+stale
+{
+  "events": [
+    [
+      "probe_dive",
+      false
+    ],
+    [
+      "observe_ui",
+      true
+    ],
+    [
+      "act_ui",
+      true
+    ],
+    [
+      "act_ui",
+      true
+    ]
+  ],
+  "results": [
+    [
+      {
+        "type": "text",
+        "text": "{\"state\":\"rejected\",\"presses\":0,\"writes\":1}"
+      }
+    ]
+  ],
+  "marker": false,
+  "nested": [
+    {
+      "calls": [
+        {
+          "id": "test/1",
+          "name": "observe_ui",
+          "status": "ok",
+          "arguments": {
+            "mode": "semantic"
+          },
+          "durationMs": 0
+        },
+        {
+          "id": "test/2",
+          "name": "act_ui",
+          "status": "ok",
+          "arguments": {
+            "stateId": "s0",
+            "actions": [
+              {
+                "action": "setText"
+              }
+            ]
+          },
+          "durationMs": 0
+        },
+        {
+          "id": "test/3",
+          "name": "act_ui",
+          "status": "error",
+          "arguments": {
+            "stateId": "s1",
+            "actions": [
+              {
+                "action": "press"
+              }
+            ]
+          },
+          "durationMs": 0,
+          "error": "STALE"
+        }
+      ],
+      "complete": true
+    }
+  ]
+}</pre></details>
+<h3>源码与文档</h3>
+<ol class="refs">
+<li id="r1"><a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/docs/reference.md">dsh-skydive · 工具参考</a> 与 <a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/src/plugin.js">插件注册</a>。能力表、执行模式、指令、历史和停止。</li>
+<li id="r2"><a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/src/run.js#L219-L266">原插件规划与重新绑定</a>、<a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/src/surface.js#L221-L268">窗口观察</a> 和 <a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/src/dsh.js#L32-L43">模型桥接</a>。观察、规划、执行和刷新行为。</li>
+<li id="r3"><a href="https://pi.dev/packages/%40injaneity/pi-computer-use">Pi 目录版本 0.5.1</a>、<a href="https://github.com/injaneity/pi-computer-use/blob/67e9e2f77643f84605b738a3198048a88e92190e/package.json">包清单</a> 与 <a href="https://github.com/injaneity/pi-computer-use/blob/67e9e2f77643f84605b738a3198048a88e92190e/extensions/computer-use.ts">工具参数定义</a>。以 scoped 包名避免误装同名项目。</li>
+<li id="r4"><a href="https://github.com/injaneity/pi-computer-use/blob/67e9e2f77643f84605b738a3198048a88e92190e/src/bridge.ts#L1060-L1094">桌面观察结果</a>、<a href="https://github.com/injaneity/pi-computer-use/blob/67e9e2f77643f84605b738a3198048a88e92190e/src/bridge.ts#L1595-L1627">等待结果</a> 与 <a href="https://github.com/injaneity/pi-computer-use/blob/67e9e2f77643f84605b738a3198048a88e92190e/src/bridge.ts#L1963-L2023">动作与后继状态</a>。适配基于提交 67e9e2f，发布前比对实际分发文件。</li>
+<li id="r5"><a href="https://github.com/earendil-works/pi/blob/v1.4.0/packages/coding-agent/docs/extensions.md">Pi 扩展与嵌套工具</a>、<a href="https://github.com/earendil-works/pi/blob/v1.4.0/packages/coding-agent/src/core/extensions/types.ts">工具上下文类型</a>。已对照本机 1.4.0 安装包。</li>
+<li id="r6"><a href="https://github.com/injaneity/pi-computer-use/blob/67e9e2f77643f84605b738a3198048a88e92190e/src/config.ts">后端配置</a> 与 <a href="https://github.com/injaneity/pi-computer-use/blob/67e9e2f77643f84605b738a3198048a88e92190e/docs/content/docs/reference/platforms/macos/implementation.mdx">macOS 实现说明</a>。权限、后台输入、OCR 与截图边界。</li>
+<li id="r7"><a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/BENCHMARK.md">原项目分批评测</a> 与 <a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/bench/README.md">评测方法</a>。用于设计独立测试，原项目成绩不记入 Pi。</li>
+<li id="r8"><a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/README.md#使用限制">原插件使用限制</a>、<a href="https://github.com/injaneity/pi-computer-use/blob/67e9e2f77643f84605b738a3198048a88e92190e/LICENSE">pi-computer-use 的 MIT 许可</a>。以独立实现为原则，不搬用原插件源码、提示词、品牌素材和测试资产。分发依赖前按固定版本核对许可。</li>
+<li id="r9">本地依据包括 <code>docs/verification.md</code>、<code>docs/p5.md</code>、<code>docs/verification/deepseek-form.md</code>、<code>core/session.mjs</code>、<code>core/controller.mjs</code>、<code>core/stream.mjs</code> 与 <code>native/Desktop/Policy.swift</code>。均相对 pi-skydive 工作区，行号随修改而变化。</li>
+<li id="r10"><a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/docs/voice.md">原插件语音面板</a>、<a href="https://github.com/howtomakeaname/dsh-skydive/blob/1788bc95076e26d1310ba52003e9cdcbcddc8fcd/docs/configuration.md">指针与高级配置</a>和<a href="https://github.com/deepseek-ai/deepseek-harness/tree/d87fa15ef2c744cab21b4684eb7bd3d882c36a39/packages/computer-use">DSH Computer Use 包组</a>。用于区分插件与宿主提供的能力。</li>
+</ol>
+<div class="note"><strong>首次交付的验收问题</strong>　让用户只说目标，Pi 能否在一次高层工具调用中找到一个开始时不存在的结果，核对身份，在允许的窗口执行，并在证据不足时准确停下？第一份实机报告先回答这一题。</div>
+</section></article></main><footer class="wrap foot"><span>PI SKYDIVE　/　实施方案 02　·　离线版</span><a href="#top">回到页首 ↑</a></footer>
+<script>
+const $=id=>document.getElementById(id), all=q=>Array.from(document.querySelectorAll(q));
+const secs=all('article section'), mobile=$('mobile');
+secs.forEach((s,i)=>{
+ const num=String(i+1).padStart(2,"0");
+ const a=document.createElement("a");a.href="#"+s.id;a.innerHTML='<span>'+num+'</span>'+s.dataset.nav;$('nav').append(a);mobile.add(new Option(num+' '+s.dataset.nav,s.id))
+});
+mobile.onchange=()=>location.hash=mobile.value;
+function track(){
+ const max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
+ let n=scrollY>=max-3?secs.length-1:Math.max(0,secs.filter(s=>s.getBoundingClientRect().top<138).length-1);
+ if(document.activeElement!==mobile)mobile.selectedIndex=n;
+ all('nav a').forEach((a,i)=>a.classList.toggle('sel',i===n));
+ $('progress').style.width=(scrollY*100/max)+'%'
+}
+addEventListener('scroll',track,{passive:true});addEventListener('resize',track);mobile.addEventListener('blur',track);
+all('a[href^="https:"]').forEach(a=>{a.target="_blank";a.rel="noopener noreferrer"});
+all('table').forEach(t=>{let heads=Array.from(t.querySelectorAll('th')).map(th=>th.textContent);for(const row of t.tBodies[0].rows)Array.from(row.cells).forEach((td,i)=>td.dataset.th=heads[i])});
+const mrows=all('#matrix tbody tr');
+const labels={api:'已有接口',build:'需开发',risk:'有条件'};
+mrows.forEach(r=>{r.cells[0].innerHTML+='<br><span class="tag '+({api:'',build:'plan',risk:'test'})[r.dataset.k]+'">'+labels[r.dataset.k]+'</span>'});
+function filter(k){
+ all('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===k)));
+ mrows.forEach(r=>r.hidden=k!=='all'&&k!==r.dataset.k);
+ $('rowCount').textContent=mrows.filter(r=>!r.hidden).length+' / '+mrows.length+' 项';track()
+}
+all('[data-kind]').forEach(b=>b.onclick=()=>filter(b.dataset.kind));filter('all');
+const base=[
+ ['s0','找准窗口','用户选定测试窗口和收藏夹，允许改名一次、保存一次。只读观察先确认范围。','find_roots → observe_ui','观察中',0,0,'init'],
+ ['s1','定位唯一的旧书签','候选集完整。核对父分组，记录原网址摘要。当前尚无编辑框。','search_ui · inspect_ui','唯一命中',0,0,'one'],
+ ['s2','菜单出现后，再找“编辑”','打开条目菜单，废弃旧编号。在新菜单里按角色和名称寻找编辑项。','act_ui → observe_ui','重新定位',0,0,'menu'],
+ ['s3','确认编辑对象','已关联到原书签的编辑框。名称和网址均匹配。把名称字段绑定到当下的控件。','inspect_ui · read_text','允许修改',0,0,'old'],
+ ['s4','只修改名称字段','名称回读正确，网址摘要未变。保存仍未发生。提交前再次核对对象和授权。','act_ui · setText','未保存',1,0,'new'],
+ ['s5','保存只发一次','本地将提交标记为在途。编辑框消失，但这还不能证明新名称已经保存。','act_ui · press → wait_for','等待回执',1,1,'loading'],
+ ['s6','重新打开同一条书签','回到原分组，确认新名称只有一条。重新打开编辑框，独立读取名称、网址与所属分组。','observe_ui → inspect_ui','重新核验',1,1,'verify'],
+ ['s7','结果符合全部条件','新名称正确，网址和分组未变。测试裁判另查记录，确认没有误改其他条目。','finish → verified','已核验',1,1,'done']
+];
+const paths={ok:base,dupe:[base[0],['s1','两条同名记录，停止','同一分组内出现两个同名对象，不能按排列顺序猜选。请求用户提供额外识别信息。','ambiguous → paused','已暂停',0,0,'dupe']],
+ stop:[...base.slice(0,5),['s4','用户接管，冻结后续动作','停止信号使排队的保存失效。名称曾经填入，编辑框可能仍保留草稿。将现状交还用户。','abort → cancelled','已接管',1,0,'new']],
+ lost:[...base.slice(0,6),['s?','回执丢失，不再点保存','只读复核仍无法确认。保存可能已经生效，冻结后续写入并返回证据缺口。','timeout → unverified','结果待核验',1,1,'lost']]};
+let scenario='ok',index=0,timer=null;const slider=$('slider');
+function paint(){
+ const seq=paths[scenario],last=seq.length-1;
+ const [state,title,desc,call,result,changes,saves,scene]=seq[index];
+ const line=(name,other,active='')=>'<div class="item '+active+'"><strong>'+name+'</strong><span>'+other+'</span></div>';
+ let html='<small>收藏夹　/　学习资料</small>';
+ if(['old','new','verify'].includes(scene)){
+ html+='<b>编辑书签</b><div class="field active">名称 <strong>'+(scene==='old'?'项目草稿':'项目文档')+'</strong></div><div class="field">网址 <span>example.org/p</span></div><span class="fake">'+(scene==='verify'?'只读核对':'保存')+'</span>'
+ }else if(['loading','lost'].includes(scene)){html+=line(scene==='lost'?'列表不可用':'正在刷新…','···')+'<div class="hint">已发送保存请求，等待独立证据。</div>'}
+ else{html+=line('阅读笔记','···')+line(scene==='done'?'项目文档':'项目草稿',scene==='done'?'✓':'···',scene==='init'?'':'active');
+ if(scene==='dupe')html+=line('项目草稿','···','active');else if(scene==='menu')html+='<div class="fake">编辑　↗</div>';else html+=line('季度计划','···')}
+ $('canvas').innerHTML=html;
+ const map={ok:'正常',dupe:'重名',stop:'接管',lost:'丢失'};
+ $('state').textContent=map[scenario]+'　/　STATE '+state;
+ for(const [id,value] of Object.entries({title,desc,call,changes,save:saves,labresult:result,position:(index+1)+' / '+seq.length}))$(id).textContent=value;
+ $('prev').disabled=!index;$('next').disabled=index===last;slider.max=last;slider.value=index;$('play').textContent=timer?'Ⅱ 暂停':index===last?'↻ 重播':'▶ 播放';
+ all('[data-sc]').forEach(b=>b.setAttribute('aria-pressed',String(scenario===b.dataset.sc)))
+}
+function pause(){clearInterval(timer);timer=null}
+function go(n){pause();index=n;paint()}
+$('prev').onclick=()=>go(index-1);$('next').onclick=()=>go(index+1);slider.oninput=()=>go(+slider.value);
+$('play').onclick=()=>{if(timer){pause();paint();return}
+ const end=paths[scenario].length-1;if(index===end)index=0;
+ timer=setInterval(()=>{index++;if(index>=end)pause();paint()},2100);paint()};
+all('[data-sc]').forEach(b=>b.onclick=()=>{scenario=b.dataset.sc;go(scenario==='ok'?0:paths[scenario].length-1)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();paint()}});paint()
+const checks=all('#checks input');
+function count(msg){
+ const selected=checks.filter(c=>c.checked).map(c=>c.value);
+ $('num').textContent='已核对 '+selected.length+' / '+checks.length;
+ $('meter').value=selected.length;if(msg)$('feedback').textContent=msg;return selected
+}
+checks.forEach(c=>c.onchange=()=>count('当前进度仅保留在此页面。请导出 JSON 保存。'));count()
+$('export').onclick=()=>{
+ const data=JSON.stringify({schema:'pi-skydive-v2-checklist-1',checked:count(),at:new Date().toISOString()},null,2);
+ const a=document.createElement('a');a.download='Pi-Skydive-Checklist.json';a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+};
+$('reset').onclick=()=>{if(count().length&&!confirm('清空本页的手动进度？'))return;checks.forEach(c=>c.checked=false);count('已清空当前页面的勾选。')};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{if(f.size>5000)throw Error();const d=JSON.parse(await f.text());if(d.schema!=='pi-skydive-v2-checklist-1'||!Array.isArray(d.checked)||!d.checked.every(v=>checks.some(c=>v===c.value)))throw Error();
+ if(count().length&&!confirm('用文件中的进度替换本页勾选？'))return;
+ checks.forEach(c=>c.checked=d.checked.includes(c.value));count('已导入手工记录。请对照实际测试证据复核。')
+ }catch{count('文件格式不匹配，原进度未更改。')}finally{e.target.value=''}
+};
+$('print').onclick=()=>window.print();let saved;
+addEventListener('beforeprint',()=>{pause();paint();saved=all('details:not([open])').filter(d=>!d.querySelector('#trace'));saved.forEach(d=>d.open=true)});
+addEventListener('afterprint',()=>saved?.forEach(d=>d.open=false));track();
+</script></body></html>
