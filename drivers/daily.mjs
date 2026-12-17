@@ -1,3 +1,4 @@
+import {capabilities,protocol} from './lease.mjs'
 import {fingerprint} from '../core/bootstrap.mjs'
 import {spawn,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
@@ -19,7 +20,7 @@ const dist=fileURLToPath(new URL('../dist/p6',import.meta.url))
 const bundled=fileURLToPath(new URL('../vendor/pi-computer-use',import.meta.url))
 const backend=existsSync(bundled)?bundled:join(dist,'node_modules/@injaneity/pi-computer-use')
 export const platformEntry=join(backend,'src/platform/index.ts')
-const pinned='1a7f933ff872903e95fca9ce53151f3e68a073d58bfffe8bff25d5c2adf100c1'
+export const pinned='1a7f933ff872903e95fca9ce53151f3e68a073d58bfffe8bff25d5c2adf100c1'
 const helper=join(homedir(),'Applications/Pi Skydive/pi-computer-use.app')
 const binary=join(helper,'Contents/MacOS/bridge')
 const extension=fileURLToPath(new URL('./pi-worker.ts',import.meta.url))
@@ -72,24 +73,37 @@ export async function closeOrphan(){
   })
 }
 
-export async function verifyDaily(signal){
+export async function verifyDaily(signal,trace){
   check(process.platform==='darwin'&&dailyStatus().ready,'daily_not_installed')
   check(auditPackage(backend).revision===releaseRevision,'backend_drift')
+  trace?.mark('packageChecked')
   const hash=createHash('sha256').update(await readFile(binary)).digest('hex')
   check(hash===pinned,'helper_changed')
   await exec('/usr/bin/codesign',['--verify','--strict',helper],{signal,timeout:5000})
+  trace?.mark('signatureChecked')
 }
 
 // Start the approved helper only for the lifetime of a scoped window task.
 // A fresh Pi process owns the nested calls. The host selects model-visible data.
-export async function openDaily({signal,writes=false,browser=false,vision=false,flow=false,drive=false,images=false}){
+export async function openDaily({signal,writes=false,browser=false,vision=false,flow=false,drive=false,images=false,trace,leaseId=randomUUID()}){
   check(!drive||flow&&writes,'bad_scope')
   check(!vision||(!writes&&dailyStatus().vision),'vision_unavailable')
-  await verifyDaily(signal)
+  await verifyDaily(signal,trace)
   assertConsole()
   const tmp=await mkdtemp('/private/tmp/sky-daily-')
   const path=join(tmp,'bridge.sock')
-  let worker,closed=false,seq=0,pending,ending
+  trace?.mark('directoryReady')
+  let worker,closed=false,seq=0,pending,ending,helperPid,clockOffset=0,generation=0,started=false
+  const gone=pid=>{try{process.kill(pid,0);return false}catch(e){return e.code==='ESRCH'}}
+  const health=async(s=signal)=>{
+    s.throwIfAborted()
+    check(!closed&&worker?.connected,'worker_unavailable')
+    check(fingerprint()===build,'reload_required')
+    assertConsole()
+    const d=await command(path,'diagnostics',s)
+    check(d.pid===helperPid&&d.executablePath===binary&&d.protocolVersion===6&&d.parentPid===1,'helper_changed')
+    check(d.accessibility&&d.screenRecording,'permission_missing')
+  }
   function fail(reason){
     const wait=pending
     pending=null
@@ -98,21 +112,32 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
   function close(){
     if(ending)return ending
     closed=true
+    const revoke=!!pending||signal.aborted
     fail('stopped')
     signal.removeEventListener('abort',close)
     ending=(async()=>{
-      if(worker?.connected)worker.send({close:true},()=>{})
+      if(worker?.connected)worker.send({op:revoke?'REVOKE':'CLOSE',leaseId},()=>{})
       if(worker&&worker.exitCode===null&&!worker.signalCode){
         const exited=new Promise(resolve=>worker.once('exit',resolve))
-        await Promise.race([exited,sleep(700)])
-        if(worker.exitCode===null&&!worker.signalCode)worker.kill('SIGTERM')
+        await Promise.race([exited,sleep(700,undefined,{ref:false})])
+        if(worker.exitCode===null&&!worker.signalCode){
+          worker.kill('SIGTERM')
+          await Promise.race([exited,sleep(700,undefined,{ref:false})])
+        }
       }
       if(existsSync(path))await command(path,'shutdown').catch(()=>{})
-      await rm(tmp,{recursive:true,force:true}).catch(()=>{})
+      for(let i=0;helperPid&&!gone(helperPid)&&i<30;i++)await sleep(50)
+      if(worker&&worker.exitCode===null&&!worker.signalCode||helperPid&&!gone(helperPid)){
+        trace?.mark('cleanupFailed')
+        throw new Fault('cleanup_failed')
+      }
+      await rm(tmp,{recursive:true,force:true,maxRetries:2}).catch(()=>{throw new Fault('cleanup_failed')})
+      trace?.mark('cleanupDone')
     })()
+    ending.catch(()=>{})
     return ending
   }
-  const receive=async (index,s,send)=>{
+  const receive=async (index,s,send,metrics=trace)=>{
     s.throwIfAborted()
     check(!closed&&worker.connected&&!pending,'worker_unavailable')
     const abort=()=>{fail('cancelled');void close()}
@@ -120,7 +145,14 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
     const timer=setTimeout(()=>{fail('worker_timeout');void close()},send?.args?.mode==='visual'?55000:15000)
     try{
       return await new Promise((resolve,reject)=>{
-        pending={index,resolve,reject}
+        const requestId=randomUUID()
+        const sent=performance.now()
+        pending={index,resolve,reject,metrics,requestId,sent}
+        if(send){
+          send={...send,leaseId,generation,requestId}
+          metrics?.mark('ipcBytes',Buffer.byteLength(JSON.stringify(send)))
+          if(send.name==='act_ui')metrics?.mark('ipcSend')
+        }
         if(send)worker.send({...send,index},err=>{if(err)fail('worker_unavailable')})
       })
     }finally{clearTimeout(timer);s.removeEventListener('abort',abort)}
@@ -129,10 +161,17 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
     const nonce=randomUUID()
     await writeFile(join(tmp,'.owner'),nonce,{flag:'wx',mode:0o600})
     await mkdir(join(tmp,'agent'),{mode:0o700})
-    await exec('/usr/bin/open',['-n','-g',helper,'--args','serve','--socket',path],{signal,timeout:6500})
-    for(let i=0;i<80&&!existsSync(path);i++)await sleep(100,undefined,{signal})
-    const info=await command(path,'diagnostics',signal)
+    signal.throwIfAborted()
+    trace?.mark('helperStart')
+    // Finish locating the just-launched child even on cancellation. Otherwise
+    // shutdown can race socket creation and leave a detached helper behind.
+    await exec('/usr/bin/open',['-n','-g',helper,'--args','serve','--socket',path],{timeout:6500})
+    for(let i=0;i<80&&!existsSync(path);i++)await sleep(100)
+    const info=await command(path,'diagnostics')
     check(info.protocolVersion===6&&info.parentPid===1&&info.executablePath===binary,'helper_changed')
+    check(Number.isSafeInteger(info.pid)&&info.pid>1,'helper_changed')
+    helperPid=info.pid
+    trace?.mark('helperReady')
     check(info.accessibility&&info.screenRecording,'permission_missing')
     signal.throwIfAborted()
     const required=['find_roots','observe_ui',...(writes?['act_ui']:[])]
@@ -141,18 +180,33 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
       PI_COMPUTER_USE_HELPER_APP_PATH:helper,PI_COMPUTER_USE_CURSOR_OVERLAY:'false',
       PI_COMPUTER_USE_HEADLESS:String(!drive),PI_COMPUTER_USE_BROWSER_USE:String(browser),
       SKY_DAILY_FLOW:flow?drive?'drive':'flow':'',SKY_DAILY_IMAGES:String(flow&&images),
-      SKY_DAILY_NONCE:nonce,SKY_DAILY_ACCESS:writes?'write':vision?'vision':'read'}
+      SKY_LEASE_ID:leaseId,SKY_DAILY_NONCE:nonce,SKY_DAILY_ACCESS:writes?'write':vision?'vision':'read'}
+    trace?.mark("workerStart")
     worker=spawn(process.execPath,[pi,'--no-session','--no-context-files','--no-extensions','--no-mcp',
       '--no-skills','--no-themes','--no-prompt-templates','--no-builtin-tools',
       '--tools',['dive_local',...required].join(','),'-e',join(backend,'extensions/computer-use.ts'),
       '-e',extension,'--model','dive-local/worker','--mode','text','-p','local'],
       {cwd:tmp,env,stdio:['ignore','ignore','ignore','ipc']})
-    worker.on('error',()=>fail('worker_unavailable'))
+    worker.on('error',()=>{fail('worker_unavailable');void close()})
+    worker.on('disconnect',()=>{fail('worker_unavailable');void close()})
     worker.on('exit',()=>{fail('worker_unavailable');void close()})
     worker.on('message',row=>{
-      if(!pending||row?.index!==pending.index){void close();return}
+      if(!pending||row?.index!==pending.index||row.leaseId!==leaseId||
+          row.index&&(row.generation!==generation||row.requestId!==pending.requestId)){
+        fail('ipc_sequence');void close();return
+      }
       const wait=pending
       pending=null
+      if(wait.metrics){
+        wait.metrics.mark('ipcBytes',Buffer.byteLength(JSON.stringify(row)))
+        if(Number.isFinite(row.dispatched))wait.metrics.mark('workerDispatch',1,row.dispatched+clockOffset)
+        if(row.rss)wait.metrics.mark('rss',row.rss)
+        if(row.value?.ack==='BEGIN'){
+          const error=(performance.now()-wait.sent)/2
+          clockOffset=wait.sent+error-row.value.at
+          wait.metrics.mark('clockError',error)
+        }
+      }
       if(row.error)wait.reject(new Fault(flow&&typeof row.error==='string'&&/^[a-z_]{1,40}$/.test(row.error)?row.error:'backend_error'))
       else wait.resolve(row.value)
     })
@@ -160,10 +214,30 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
     const hello=await receive(0,signal)
     check(hello?.build===build,'reload_required')
     check(hello.revision===releaseRevision,'backend_drift')
-    return {close,invoke:async(name,args,s)=>{
-      check(required.includes(name),'unexpected_tool')
-      assertConsole()
-      return receive(++seq,s,{name,args})
+    const capability=capabilities(env)
+    check(hello.protocol===protocol&&hello.pid===worker.pid&&hello.capability===capability,'ipc_protocol')
+    trace?.mark('workerHello')
+    async function begin(scope,s=signal,metrics=trace){
+      check(!started,'lease_busy')
+      await health(s)
+      generation++
+      const ack=await receive(++seq,s,{op:'BEGIN',scope,capability},metrics)
+      check(ack.ack==='BEGIN','ipc_protocol')
+      started=true
+    }
+    async function end(s,metrics){
+      check(started,'lease_invalid')
+      const ack=await receive(++seq,s,{op:'END'},metrics)
+      check(ack.ack==='END','ipc_protocol')
+      started=false
+    }
+    if(!flow)await begin(null)
+    return {close,begin,end,health,get closed(){return closed},invoke:async(name,args,s,metrics=trace)=>{
+      check(started&&required.includes(name),'unexpected_tool')
+      if(name==='act_ui')await health(s)
+      else assertConsole()
+      metrics?.mark(name==='act_ui'?'axWrite':'axRead')
+      return receive(++seq,s,{op:'CALL',name,args},metrics)
     }}
   }catch(e){
     await close()

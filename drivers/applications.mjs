@@ -155,5 +155,20 @@ export async function runningApp(query,signal,call=systemTool){
   const [a]=running
   requireThat(running.every(r=>r.bundle===a.bundle),'ambiguous_app')
   requireThat(!protectedApp(a.name,a.bundle),'protected_app')
-  return {bundleId:a.bundle,...(running.length===1?{pid:a.pid}:{})}
+  const process={bundleId:a.bundle,...(running.length===1?{pid:a.pid}:{})}
+  // Keep resolver evidence private. Multiple signed instances may share a
+  // bundle (e.g. browser profiles). Only a selected window can resolve the PID.
+  const instances=running.filter(r=>/^[a-f0-9]{64}$/.test(r.instance??''))
+  Object.defineProperty(process,'instances',{value:instances})
+  if(running.length===1)return processForWindow(process,a.pid)
+  return process
+}
+
+export function processForWindow(app,pid){
+  if(!pid||!app.instances)return app
+  const found=app.instances.filter(p=>p.pid===pid&&p.bundle===app.bundleId)
+  if(found.length!==1)return app
+  return Object.defineProperties({bundleId:app.bundleId,pid},{
+    processStart:{value:found[0].instance},path:{value:found[0].path}
+  })
 }

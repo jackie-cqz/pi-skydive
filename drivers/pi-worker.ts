@@ -1,3 +1,4 @@
+import {requestGate,capabilities,protocol} from './lease.mjs'
 // Launched by daily.mjs with a private IPC pipe and a blank Pi profile.
 // The local provider issues one fixed call and never sees a desktop payload.
 import {inspectVisual,visualDispatch} from './visual-session.mjs'
@@ -6,8 +7,10 @@ import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
 import {Type} from 'typebox'
 import {diagnose,interlock,releaseRevision} from './pi-computer-use.mjs'
 import {previewWindow,pixelTiles,visualProbe} from './local-preview.mjs'
-import {closeOrphan,platformEntry,build} from './daily.mjs'
+import {fingerprint} from '../core/bootstrap.mjs'
+import {closeOrphan,platformEntry,build,pinned} from './daily.mjs'
 import {assertConsole} from './console.mjs'
+import {documentScope,expectedDelivery} from '../core/acceleration.mjs'
 import {Fault,requireThat as check} from '../core/policy.mjs'
 import {flowRoots,surface,prepare,digest,needsDrive,singleMain,verifyMain} from '../core/surface.mjs'
 import {rootKey,roots,observeFrame,rejectOverlays} from '../core/observe.mjs'
@@ -36,22 +39,49 @@ export default function localWorker(pi){
       audit()
       const life=new AbortController()
       const active=AbortSignal.any([life.signal,signal,AbortSignal.timeout(180000)].filter(Boolean))
-      let candidates,frame,lookId,visualSession,checkMain,busy=false,seq=0,previewed=false
-      const stop=()=>life.abort()
-      const handle=async({name,args,index,close})=>{
-        if(close===true){stop();return}
-        if(busy||active.aborted||index!==++seq||!required.includes(name)){stop();return}
-        busy=true
+      const leaseId=process.env.SKY_LEASE_ID,capability=capabilities(process.env)
+      const connection=requestGate(leaseId,capability)
+      let candidates,frame,lookId,visualSession,checkMain,scope,previewed=false
+      const scrub=()=>{
+        candidates=frame=lookId=visualSession=checkMain=scope=undefined
+        previewed=false
+      }
+      const stop=()=>{connection.revoke();life.abort()}
+      const handle=async(row)=>{
+        let {name,args,index,requestId,generation,op}=row
+        if(op==='REVOKE'||op==='CLOSE'||active.aborted){stop();return}
+        let dispatched
+        const replyToParent=payload=>{
+          if(process.connected&&!active.aborted)
+            process.send?.({index,leaseId,generation,requestId,dispatched,rss:process.memoryUsage.rss(),...payload})
+        }
         try{
+          connection.enter(row)
+          check(build===fingerprint(),'reload_required')
           audit()
           assertConsole()
+          if(op==='BEGIN'||op==='END'){
+            scrub()
+            if(op==='BEGIN'){
+              scope=row.scope
+              if(scope)check(scope.build===build&&scope.backendRevision===releaseRevision&&scope.helperHash===pinned&&
+                scope.access===(writes?'write':'read')&&scope.drive===drive&&
+                String(scope.browser)===process.env.PI_COMPUTER_USE_BROWSER_USE&&
+                String(scope.images)===process.env.SKY_DAILY_IMAGES,'lease_scope')
+            }
+            replyToParent({value:{ack:op,at:performance.timeOrigin+performance.now()}})
+            return
+          }
+          check(required.includes(name),'unexpected_tool')
           const visual=name==='observe_ui'&&args.mode==='visual'
           let chosen=frame?.root
           if(name==='find_roots'){
+            if(scope)check(args.pid===scope.pid&&args.bundleId===scope.bundleId&&args.kind===scope.kind,'lease_scope')
             check(!candidates&&(args.kind==='window'||flow&&['sheet','dialog','popover','menu'].includes(args.kind))&&(args.app||args.bundleId),'bad_scope')
           }else if(name==='observe_ui'){
             chosen??=candidates?.find(w=>w.ref===args.root)
             check(chosen?.available&&args.root===chosen.ref,'bad_scope')
+            if(scope)check(chosen.windowId===scope.windowId&&digest(chosen.title)===scope.documentKey,'lease_scope')
             if(visual&&!flow){
               check(process.env.SKY_DAILY_ACCESS==='vision'&&frame?.complete&&!previewed&&args.readText==='never','bad_scope')
               previewed=true
@@ -66,6 +96,8 @@ export default function localWorker(pi){
               args.actions.length===1&&['setText','press'].includes(a.action)&&
               frame.nodes.some(n=>n.ref===a.ref&&n.visible&&(a.action==='setText'?n.canSet:n.canPress)),'bad_scope')
           }
+          if(scope&&frame)check(digest(frame.root.title)===scope.documentKey&&
+            frame.root.windowId===scope.windowId&&frame.root.pid===scope.pid,'lease_scope')
           if(checkMain&&name!=='find_roots')check(await checkMain(),'window_uncertain')
           // The public act_ui uses PID delivery for wheel/drag, which AppKit
           // canvases may silently ignore. Choose one physical delivery up front.
@@ -74,7 +106,7 @@ export default function localWorker(pi){
             const {currentPlatformBackend:platform}=await import(platformEntry)
             const value=await visualDispatch(platform,visualSession,frame,input,active)
             visualSession=undefined
-            process.send?.({index,value})
+            replyToParent({value})
             return
           }
           if(drive&&input&&!input.ref&&['moveMouse','drag','scroll'].includes(input.action)){
@@ -85,13 +117,16 @@ export default function localWorker(pi){
             const front=await platform.getFrontmost(active)
             check(front.pid===pid&&front.windowId===frame.root.windowId,'focus_changed')
             active.throwIfAborted()
+            dispatched=performance.timeOrigin+performance.now()
             const response=await platform.act({action,lookId,pid,policy:'foreground',
               target:input.path?.[0]??{x,y},params:{...params,delivery:'hid'}},{signal:active,timeoutMs:6000})
             lookId=undefined
             check(!response.error&&response.performed?.delivery==='hid','unexpected_delivery')
-            process.send?.({index,value:{frame,outcome:response.outcome,delivery:'hid'}})
+            replyToParent({value:{frame,outcome:response.outcome,delivery:'hid'}})
             return
           }
+          active.throwIfAborted()
+          if(input)dispatched=performance.timeOrigin+performance.now()
           const reply=await gate.invoke(ctx,id,name,args,active)
           active.throwIfAborted()
           const d=reply.result?.details
@@ -110,20 +145,32 @@ export default function localWorker(pi){
             candidates=flow?flowRoots(d,args):roots(d,args)
           }else{
             if(name==='act_ui'&&!drive){
-              const x=d.execution,step=x?.steps?.[0]
-              check(!x?.escalatedToForeground&&!x?.backgroundAttempt&&step?.deliveryPolicy==='ax_only'&&
-                step.delivery===(flow&&['typeText','keypress'].includes(input.action)?'pid':'ax'),'unexpected_delivery')
+              check(expectedDelivery(frame,input,d.execution,flow),'unexpected_delivery')
             }
-            check(rootKey(d.target)===rootKey(chosen),'target_changed')
+            check(rootKey(d.target)===rootKey(chosen),'root_changed')
             if(flow){
+              // 0.5.1 also reports target_closed for a temporarily unlisted
+              // window. Preserve the exact status after checking AX delivery
+              // and the source state. Neither status proves a field value.
+              if(name==='act_ui'&&!drive&&input.action==='setText'&&d.status!=='ok'){
+                check(d.baseStateId===frame.id,'state_changed')
+                check(d.target.windowTitle===chosen.title,'title_changed')
+                check(d.execution.steps[0].delivery==='ax','delivery_changed')
+                throw new Fault(['target_closed','post_action_observation_failed'].includes(d.status)?d.status:'unexpected_status')
+              }
               frame=surface(d,chosen,frame)
+              if(scope)check(digest(frame.root.title)===scope.documentKey,'target_changed')
               frame.visual=visual
+              if(scope?.pageKey){
+                const root={...frame.root,processStart:scope.processStart,documentKey:scope.documentKey}
+                check(documentScope({...frame,root})?.key===scope.pageKey,'document_changed')
+              }
               lookId=d.lookId
             }else frame=rejectOverlays(observeFrame(d,chosen,frame))
           }
           if(visual&&!flow){
             const count=await previewWindow(reply.result.content,active)
-            process.send?.({index,value:{count}})
+            replyToParent({value:{count}})
             return
           }
           if(flow&&name!=='find_roots'){
@@ -136,7 +183,7 @@ export default function localWorker(pi){
               const {currentPlatformBackend:platform}=await import(platformEntry)
               visualSession=await inspectVisual(platform,frame,image,active)
             }
-            process.send?.({index,value:{frame,tiles,alternate:visualSession?.alternate,visualHash:image?digest(image.data):undefined,
+            replyToParent({value:{frame,tiles,alternate:visualSession?.alternate,visualHash:image?digest(image.data):undefined,
               image:process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
               outcome:x?.outcome,delivery:x?.steps?.[0]?.delivery}})
             return
@@ -145,16 +192,17 @@ export default function localWorker(pi){
           const keys=name==='find_roots'?['tool','windows','totalMatches','returned','hasMore','mainVerified']:
             ['tool','status','kind','target','capture','view','baseStateId','outline','execution']
           const details=Object.fromEntries(keys.map(k=>[k,d[k]]))
-          process.send?.({index,value:{isError:false,result:{details}}})
-        }catch(e){if(process.connected)process.send?.({index,error:e instanceof Fault?e.message:true});stop()}
-        finally{busy=false}
+          replyToParent({value:{isError:false,result:{details}}})
+        }catch(e){replyToParent({error:e instanceof Fault?e.message:true});stop()}
+        finally{connection.leave()}
       }
       process.once('disconnect',stop)
       process.on('message',handle)
-      process.send?.({index:0,value:{revision:releaseRevision,build}})
+      process.send?.({index:0,leaseId,value:{revision:releaseRevision,build,protocol,pid:process.pid,capability}})
       if(!active.aborted)await new Promise<void>(resolve=>active.addEventListener('abort',()=>resolve(),{once:true}))
       process.off('message',handle)
       process.off('disconnect',stop)
+      scrub()
       gate.shutdown()
       if(!process.connected)await closeOrphan().catch(()=>{})
       else process.disconnect?.()

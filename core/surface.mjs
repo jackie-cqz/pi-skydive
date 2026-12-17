@@ -63,14 +63,14 @@ export function surface(d,root,previous){
   const id=d.capture?.stateId
   check(safeId(id)&&id!==previous?.id&&(d.view==='full'||(d.view==='diff'&&previous&&d.baseStateId===previous.id)),'stale_state')
   const nodes=[],seen=new Set(),stack=[[d.outline?.root,undefined]]
-  let partial=false
+  let partial=false,hidden=false
   while(stack.length){
     const [n,parent]=stack.pop()
     check(n&&/^@e\d+$/.test(n.ref)&&!seen.has(n.ref)&&Array.isArray(n.children)&&
       [n.role,n.subrole,n.title,n.description,n.identifier,n.value].every(valid)&&
       seen.size+stack.length+n.children.length<20000,'malformed_outline')
     seen.add(n.ref)
-    if(n.offscreen)continue
+    if(n.offscreen){hidden=true;continue}
     const editable=n.isTextInput||n.canSetValue||/TextField|TextArea|ComboBox/.test(n.role)
     check(!secret.test(n.subrole)&&!secret.test(n.role)&&
       !(editable&&[n.identifier,n.title,n.description].some(v=>secret.test(v))),'protected_control')
@@ -79,7 +79,7 @@ export function surface(d,root,previous){
     const label=n.title||n.description||''
     const can=[n.canPress&&'press',n.canSetValue&&'setText',n.canScroll&&'scroll',n.isTextInput&&'typeText'].filter(Boolean)
     const ocr=(n.text??[]).filter(t=>valid(t.string)&&t.string).map(t=>({text:t.string,box:rect(t.rect)}))
-    const row={ref:n.ref,role,parent,label,value:n.value,identifier:n.identifier,box:rect(n.rect),can,
+    const row={ref:n.ref,role,subrole:n.subrole,parent,label,value:n.value,identifier:n.identifier,box:rect(n.rect),can,
       focus:n.focused===true,selected:n.selected===true||n.isSelected===true,picture:n.pictureOnly===true,ocr}
     nodes.push(row)
     for(let i=n.children.length-1;i>=0;i--)stack.push([n.children[i],n.ref])
@@ -89,7 +89,7 @@ export function surface(d,root,previous){
   // AppKit lazily adds empty decoration groups under window buttons.
   // Keep them in the view, but only bind them when explicitly targeted.
   const stable=nodes.filter(n=>n.role!=='Group'||n.can.length||n.label||n.value||n.focus||n.ocr.length)
-  return {root:target,id,nodes,size,partial,at:performance.now(),hash:digest([identity(target),stable,size,partial])}
+  return {root:target,id,nodes,size,partial,hidden,at:performance.now(),hash:digest([identity(target),stable,size,partial])}
 }
 
 export function page(frame,{query='',offset=0,textOffset=0}={}){

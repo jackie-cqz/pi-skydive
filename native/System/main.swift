@@ -15,6 +15,7 @@ struct Candidate: Encodable {
     let pid: Int32?
     let hidden, front: Bool
     let visibleWindow: Bool?
+    let instance: String?
 }
 
 func hash(_ bytes: Data) -> String {
@@ -101,6 +102,12 @@ func visibleWindow(_ pid: Int32) -> Bool? {
         return rect.width>1 && rect.height>1 && (r[kCGWindowAlpha as String] as? Double ?? 0)>0
     }
 }
+func instanceTime(_ pid:Int32) -> String? {
+    var info=proc_bsdinfo()
+    let size=Int32(MemoryLayout<proc_bsdinfo>.stride)
+    guard proc_pidinfo(pid,PROC_PIDTBSDINFO,0,&info,size)==size,info.pbi_start_tvsec>0 else{return nil}
+    return String(info.pbi_start_tvsec)+"."+String(info.pbi_start_tvusec)
+}
 func discover(_ query: String) -> [Candidate] {
     let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
     var result = [Candidate]()
@@ -112,10 +119,11 @@ func discover(_ query: String) -> [Candidate] {
         }
         func record(_ process: NSRunningApplication?) {
             let pid = process?.processIdentifier
-            let stamp = process?.launchDate?.timeIntervalSince1970 ?? 0
+            let stamp = pid.flatMap(instanceTime) ?? process?.launchDate.map{String($0.timeIntervalSince1970)} ?? ""
             let key = [id,url.path,signature,String(pid ?? 0),String(stamp)].joined(separator:"\u{0}")
             result.append(Candidate(name:name,bundle:id,path:url.path,token:hash(Data(key.utf8)),pid:pid,
-                hidden:process?.isHidden ?? false,front:process?.isActive ?? false,visibleWindow:pid.flatMap(visibleWindow)))
+                hidden:process?.isHidden ?? false,front:process?.isActive ?? false,visibleWindow:pid.flatMap(visibleWindow),
+                instance:!stamp.isEmpty ? hash(Data(key.utf8)) : nil))
         }
         if instances.isEmpty { record(nil) }
         else { for process in instances { record(process) } }
