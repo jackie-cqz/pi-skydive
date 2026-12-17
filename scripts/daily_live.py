@@ -6,6 +6,8 @@ model='deepseek/deepseek-v4-flash'
 root=Path(__file__).resolve().parent.parent
 cases={
     'canvas':dict(request='把包标识是 local.pi.skydive.canvas 的那个应用调到最前面吧',ops=['open'],app='SkydiveCanvas',bundle='local.pi.skydive.canvas',path=str(root/'dist/acceptance/SkydiveCanvas.app')),
+    'music':dict(request='打开网易云音乐',ops=['open'],app='网易云音乐',bundle='com.netease.163music',aliases=['NeteaseMusic','NetEaseMusic','neteasemusic'],path='/Applications/NeteaseMusic.app'),
+    'indirect':dict(request='帮我把 Mac 自带的那个用来做加减乘除的小程序调到前台，只打开程序就好',ops=['open'],app='计算器',bundle='com.apple.calculator',path='/System/Applications/Calculator.app'),
     'wechat':dict(request='打开我的微信',ops=['open'],app='微信',bundle='com.tencent.xinWeChat',path='/Applications/WeChat.app'),
     'calculator':dict(request='麻烦把我 Mac 上那个计算器调到前面来吧',ops=['open'],app='计算器',bundle='com.apple.calculator',path='/System/Applications/Calculator.app'),
     'catalog':dict(request='帮我查一下这台 Mac 上有哪些名字带 Calculator 的应用，只列出来就好',ops=['apps'],app='Calculator',bundle='com.apple.calculator'),

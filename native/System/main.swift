@@ -38,6 +38,23 @@ struct Installed {
     let name, id: String
     let url: URL
 }
+// Bundle.object(forInfoDictionaryKey:) only returns the active localization.
+// Search the application's own display names too, without executing its code.
+func localizedMatch(_ bundle: Bundle, matches: (String) -> Bool) -> Bool {
+    guard let resources = bundle.resourceURL else { return false }
+    for locale in bundle.localizations where !locale.contains("/") {
+        let file = resources.appendingPathComponent(locale + ".lproj/InfoPlist.strings")
+        guard let info = try? file.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey,.isSymbolicLinkKey]),
+              info.isRegularFile == true, info.isSymbolicLink == false, let size = info.fileSize, size <= 262144,
+              let data = try? Data(contentsOf:file),
+              let values = try? PropertyListSerialization.propertyList(from:data,format:nil) as? [String:Any]
+        else { continue }
+        for key in ["CFBundleDisplayName","CFBundleName"] {
+            if let value = values[key] as? String, matches(value) { return true }
+        }
+    }
+    return false
+}
 func applications(_ query: String, exact: Bool) -> [Installed] {
     let workspace = NSWorkspace.shared
     let manager = FileManager.default
@@ -50,6 +67,10 @@ func applications(_ query: String, exact: Bool) -> [Installed] {
         urls.formUnion(entries ?? [])
     }
     if query.contains(".") { urls.formUnion(workspace.urlsForApplications(withBundleIdentifier:query)) }
+    let needle = normalize(query)
+    func matches(_ alias: String) -> Bool {
+        exact ? normalize(alias) == needle : normalize(alias).contains(needle)
+    }
     var seen = Set<String>()
     var result = [Installed]()
     for input in urls where input.pathExtension == "app" && input.isFileURL {
@@ -60,9 +81,8 @@ func applications(_ query: String, exact: Bool) -> [Installed] {
         let name = (bundle.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String) ??
             (bundle.object(forInfoDictionaryKey:"CFBundleName") as? String) ?? filename
         let aliases = [name,id,filename,manager.displayName(atPath:url.path).replacingOccurrences(of:".app",with:"")]
-        let needle = normalize(query)
-        let match = aliases.map(normalize).contains { exact ? $0 == needle : $0.contains(needle) }
-        if match || (!exact && query.isEmpty) {
+        if (!exact && query.isEmpty) || aliases.contains(where:matches) ||
+           (!query.contains(".") && localizedMatch(bundle,matches:matches)) {
             result.append(Installed(name:name,id:id,url:url))
         }
     }

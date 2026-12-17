@@ -26,11 +26,6 @@ const applications=[
   {id:'wechat',name:'微信',bundle:'com.tencent.xinWeChat'},
   {id:'calculator',name:'计算器',bundle:'com.apple.calculator'}
 ]
-export function aliasesFor(bundle){
-  const p=applications.find(p=>normal(p.bundle)===normal(bundle))
-  return p?[p.name,p.id,p.bundle]:[bundle]
-}
-
 export function selector(app) {
   const key=normal(safe(app))
   const p=applications.find(p=>[p.id,p.bundle,p.name].some(a=>normal(a)===key))

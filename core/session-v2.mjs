@@ -2,7 +2,7 @@ import {canUseDaily,dailyWindowAllowed,approveWindow,windowLabel} from './daily.
 import {openDaily} from '../drivers/daily.mjs'
 import { startStopPanel } from '../drivers/stop-panel.mjs'
 import {compileLocalTask} from './local-commands.mjs'
-import { applicationTarget,openNamedApp,presentApp,listApps } from '../drivers/applications.mjs'
+import { applicationTarget,openNamedApp,listApps } from '../drivers/applications.mjs'
 import { Fault,requireThat } from './policy.mjs'
 import { compileTask,describeTask } from './task-v2.mjs'
 import { createBackend,diagnose,tools,releaseRevision } from '../drivers/pi-computer-use.mjs'
@@ -53,31 +53,16 @@ export async function executeV2({id,raw,userText,ctx,signal,update,gate,register
     }
     if(task.op==='open'||task.op==='apps') {
       const target=applicationTarget(task)
-      const listing=task.op==='apps'
-      if(daily){
-        requireThat(daily.applications,'daily_not_installed')
-        if(!listing){
-          const request=localCommand?task.goal:userText
-          return finish(await openNamedApp(target,{signal,userText:request,confirm}))
-        }
-      }else{
-        const menu=['只预览 · 不访问应用']
-        if(!simulation && enabled && process.env.PI_SKYDIVE_V2==='applications')
-          menu.push(listing?'仅在本机列出应用':'查找应用并逐项确认')
-        menu.push('取消')
-        const choice=await interruptible(ctx.ui.select(summary,menu,{signal}),signal)
-        if(choice===menu[0])return finish({version:2,op:task.op,state:'preview',attempts:0})
-        requireThat(menu.length===3 && choice===menu[1],'cancelled')
-        await showStop()
-        if(listing)await confirm('仅在本机列出匹配的应用？',target.name??'全部应用')
+      const standalone=!simulation&&enabled&&process.env.PI_SKYDIVE_V2==='applications'
+      if(!daily&&!standalone){
+        ctx.ui.notify(summary,'info')
+        return finish({version:2,op:task.op,state:'preview',reads:0,writes:0,attempts:0,reason:'preview_only'})
       }
-      if(listing) {
-        const rows=await listApps(target,{signal})
-        ctx.ui.notify(['本机应用 · 显示前 50 项',...rows.slice(0,50)].join('\n'),'info')
-        return finish({version:2,op:'apps',state:'listed',matches:rows.length,reads:1,writes:0})
-      }
-      const result=await presentApp(target,{signal,confirm:(title,body)=>interruptible(ctx.ui.confirm(title,body,{signal}),signal)})
-      return finish(result)
+      requireThat(standalone||daily?.applications,'daily_not_installed')
+      if(task.op==='open')return finish(await openNamedApp(target,{signal}))
+      const rows=await listApps(target,{signal})
+      ctx.ui.notify(['本机应用 · 显示前 50 项',...rows.slice(0,50)].join('\n'),'info')
+      return finish({version:2,op:'apps',state:'listed',matches:rows.length,reads:1,writes:0})
     }
     const local=canUseDaily(task,daily)
     if(daily&&!local)return finish({version:2,state:'preview',op:task.op,writes:0,

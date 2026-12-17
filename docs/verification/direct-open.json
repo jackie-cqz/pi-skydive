@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-17",
+  "version": "0.4.1",
+  "pi": "1.4.0",
+  "cases": {
+    "indirect": {
+      "model": "deepseek/deepseek-v4-flash",
+      "request": "帮我把 Mac 自带的那个用来做加减乘除的小程序调到前台，只打开程序就好",
+      "call": {
+        "ok": true,
+        "tool": "dive_task",
+        "op": "open",
+        "appHint": "计算器",
+        "verbatim": false
+      },
+      "result": {
+        "state": "app_active",
+        "reason": null,
+        "attempts": 2,
+        "verified": 2,
+        "unknown": 0,
+        "leaked": false
+      },
+      "prompts": [],
+      "before": {
+        "running": false,
+        "front": false,
+        "hidden": false
+      },
+      "after": {
+        "running": true,
+        "front": true,
+        "hidden": false
+      },
+      "passed": true,
+      "stopPanelDetected": false
+    },
+    "music": {
+      "model": "deepseek/deepseek-v4-flash",
+      "request": "打开网易云音乐",
+      "call": {
+        "ok": true,
+        "tool": "dive_task",
+        "op": "open",
+        "appHint": "网易云音乐",
+        "verbatim": true
+      },
+      "result": {
+        "state": "app_active",
+        "reason": null,
+        "attempts": 1,
+        "verified": 1,
+        "unknown": 0,
+        "leaked": false
+      },
+      "prompts": [],
+      "before": {
+        "running": true,
+        "front": false,
+        "hidden": false
+      },
+      "after": {
+        "running": true,
+        "front": true,
+        "hidden": false
+      },
+      "passed": true,
+      "stopPanelDetected": false
+    }
+  }
+}

@@ -16,7 +16,7 @@ export function preview(goal,appHint) {
   const request={version:2,op:named?'open':'task',goal,appHint:app}
   const task=compileLocalTask(request)
   const target=named&&applicationTarget(task)
-  if(target)return target.name+' · '+target.query+'\n查找唯一应用 → 按需确认启动、显示或切到前台 → 核对进程与前台状态'
+  if(target)return target.name+' · '+target.query+'\n查找唯一应用 → 按需启动、显示或切到前台 → 核对进程与前台状态'
   if(task.previewOnly)return '缺少可独立核对的条件，无法生成操作步骤。'
   return describeTask(task)
 }

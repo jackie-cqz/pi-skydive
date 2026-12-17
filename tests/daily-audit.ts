@@ -25,7 +25,7 @@ export default function audit(pi){
     if(ok){
       try{
         const q=selector(x.appHint)
-        ok=[expected.bundle,expected.app].includes(q.bundleId??q.app)
+        ok=[expected.bundle,expected.app,...(expected.aliases??[])].includes(q.bundleId??q.app)
       }catch{ok=false}
     }
     if(ok&&x.steps)save('shape',x.steps.map(s=>({op:s.op,role:s.role,fields:Object.keys(s)})))
