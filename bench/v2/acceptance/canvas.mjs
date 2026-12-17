@@ -1,3 +1,4 @@
+import {compileTask} from '../../../core/task-v2.mjs'
 import {spawn,execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {createInterface} from 'node:readline'
@@ -8,12 +9,12 @@ import {backend,bind,closeChild} from './run.mjs'
 import {observeFrame,rejectOverlays} from '../../../core/observe.mjs'
 import {imagePolicy,guide,projectMarker,inputProbe} from '../../../core/experience.mjs'
 import {requireThat as check} from '../../../core/policy.mjs'
-import {appGoal,presentApp} from '../../../drivers/applications.mjs'
+import {applicationTarget,presentApp} from '../../../drivers/applications.mjs'
 import {assertConsole} from './session.mjs'
 
 const bundle='local.pi.skydive.canvas'
 const app=fileURLToPath(new URL('../../../dist/acceptance/SkydiveCanvas.app',import.meta.url))
-const target=appGoal({op:'task',goal:'打开'+bundle,appHint:bundle})
+const target=applicationTarget(compileTask({version:2,op:'open',goal:'打开'+bundle,appHint:bundle}))
 const equal=(a,b)=>['x','y','width','height'].every(k=>a[k]===b[k])
 function present(signal,pid){
   let launching=false

@@ -1,15 +1,21 @@
 import {pathToFileURL} from 'node:url'
-import {appGoal,namedApplication} from '../drivers/applications.mjs'
-import {compileTask,describeTask} from '../core/task-v2.mjs'
+import {compileLocalTask,namedApplication} from '../core/local-commands.mjs'
+import {applicationTarget} from '../drivers/applications.mjs'
+import {selector,describeTask} from '../core/task-v2.mjs'
 
-// Only reuse the same parsing rules as the Pi entry point. No session,
+// Preview explicit /dive syntax. No session,
 // system query, tool call, model request, or execution option.
 export function preview(goal,appHint) {
-  const app=appHint??namedApplication(goal)
+  const named=namedApplication(goal)
+  const app=appHint??named
+  if(named && appHint) {
+    const key=name=>{const q=selector(name);return (q.bundleId??q.app).toLowerCase()}
+    if(key(appHint)!==key(named))throw new Error('unclear_app')
+  }
   if(!app)return '请提供明确的应用名称。'
-  const request={version:2,op:'task',goal,appHint:app}
-  const task=compileTask(request)
-  const target=appGoal(request)
+  const request={version:2,op:named?'open':'task',goal,appHint:app}
+  const task=compileLocalTask(request)
+  const target=named&&applicationTarget(task)
   if(target)return target.name+' · '+target.query+'\n查找唯一应用 → 按需确认启动、显示或切到前台 → 核对进程与前台状态'
   if(task.previewOnly)return '缺少可独立核对的条件，无法生成操作步骤。'
   return describeTask(task)

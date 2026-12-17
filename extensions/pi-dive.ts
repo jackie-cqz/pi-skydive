@@ -1,5 +1,6 @@
 import {dailyStatus,verifyDaily} from '../drivers/daily.mjs'
-import {dailyRequest} from '../core/daily.mjs'
+import {stepRoles} from '../core/task-v2.mjs'
+import {localCommand} from '../core/local-commands.mjs'
 import {installNestedPrivacy} from '../core/nested-privacy.mjs'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
@@ -7,6 +8,17 @@ import { createSession, testedPi } from '../core/session.mjs'
 import { doctor } from '../drivers/runtime.mjs'
 
 import { backend, version as backendVersion, diagnose, interlock, tools } from '../drivers/pi-computer-use.mjs'
+
+const step=(op:string,fields:Record<string,ReturnType<typeof Type.String>>={})=>Type.Object({
+  op:Type.Literal(op),role:Type.Union(stepRoles[op].map(role=>Type.Literal(role))),
+  label:Type.String({minLength:1}),parent:Type.Optional(Type.String({minLength:1})),...fields
+},{additionalProperties:false})
+const stepSchema=Type.Union([
+  step('set',{old:Type.String({description:'Exact prior text. Use the empty string for a blank field.'}),value:Type.String()}),
+  step('toggle',{old:Type.String({pattern:'^[01]$'}),value:Type.String({pattern:'^[01]$'})}),
+  step('wait'),step('verify',{value:Type.String()}),
+  step('press',{receipt:Type.String({description:'New static text proving the result.'})})
+])
 
 export default function (pi: ExtensionAPI) {
   installDive(pi)
@@ -25,22 +37,25 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
   const session = createSession(VERSION)
   const options=()=>({registered:()=>pi.getAllTools(),gate,enabled,simulation,resolveRecipe,formProbe,
     daily:daily?dailyStatus():undefined})
-  async function localInput(text,ctx,explicit=false){
+  async function localInput(text,ctx){
     if(!daily||ctx.mode!=='tui'||!ctx.hasUI)return false
     let raw
-    try{raw=dailyRequest(text,{explicit})}catch{
+    try{raw=localCommand(text)}catch{
       ctx.ui.notify('桌面任务的应用或目标不明确，未执行。','warning')
       return true
     }
     if(!raw)return false
-    const result=await session.v2({...options(),ctx,raw,vision:explicit&&/^(识图|OCR)\s+/iu.test(text.trim())})
+    const result=await session.v2({...options(),ctx,raw,localCommand:true,vision:/^(识图|OCR)\s+/iu.test(text.trim())})
     ctx.ui.notify(result.content[0].text,result.details.reason?'warning':'info')
     return true
   }
-  if(daily)pi.on('input',async(event,ctx)=>{
-    if(event.source!=='interactive'||event.images?.length||event.streamingBehavior||event.text.startsWith('/'))return
-    if(await localInput(event.text,ctx))return {action:'handled'}
+  if(daily)pi.on('before_agent_start',(event,ctx)=>{
+    if(ctx.mode!=='tui'||!pi.getActiveTools().includes('dive_task'))return
+    event.systemPromptOptions.appendSystemPrompt+=`\nDesktop control on this Mac:
+For desktop requests use only dive_task version 2. Do not use bash, osascript, file searches or other tools to discover, open or control macOS applications, even if only listing them. Never retry a denial or bypass a preview.
+查找或列出本机应用用 apps，可用 appHint 按名称筛选。列出某应用的窗口用 windows。结果列表已在本机显示，向用户报告匹配数量即可。启动、显示、切到前台用 open。仅指定 Dock 位置时先问应用名。应用、字段和条件明确时直接一次 act，省略 windows、observe 等预查询，用户会在工具内选择窗口。先填后等待再操作时按顺序传 steps，空字段设值必须有 old="" 和 value，只有需要等的输入框使用 wait + role field，用 press + role button + receipt 核对新文字。goal 保留用户原话。用户只问原理或讨论代码时不要操作桌面。`
   })
+  // Ordinary chat always reaches Pi's selected model. Only /dive invokes local syntax.
   pi.registerCommand('dive-desktop', {
     description:'P5 本机窗口 · apps 查看配置，默认预览。示例 finder 选择 "项目草稿"',
     async handler(args,ctx) {
@@ -51,7 +66,7 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
   pi.registerCommand('dive', {
     description: '桌面任务 · /dive 打开微信、/dive 观察 访达、/dive form、/dive 7+2',
     async handler(args, ctx) {
-      if(await localInput(args,ctx,true))return
+      if(await localInput(args,ctx))return
       const result = await session.execute(args, ctx)
       ctx.ui.notify(result.content[0].text, 'info')
     }
@@ -112,20 +127,20 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
   pi.on('session_shutdown',async()=>{session.shutdown();gate.shutdown()})
   pi.registerTool({
     name:'dive_task', label:'Pi Dive',
-    description:'Use dive_task for macOS desktop requests, including opening or switching apps (打开微信), observing windows, waiting for text and editing labelled controls. Always preserve the user request. The user approves locally. For a natural language desktop goal use version 2 with op task, appHint and the original goal. Only specify steps if exact labels and old values are known. Never invent evidence. Locally confirmed form sample (goal form), Calculator (goal 7+2), or goal desktop with desktop.app and desktop.steps. Desktop uses exact control labels and private local readback. Preview never executes. No shell, credentials, destructive actions, or sending.',
+    description:`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
+open = launch, show or bring ONE named app to foreground (including 打开、唤起、切换、调出来). No steps, constraints or until. apps = list installed apps locally, optional appHint filter. windows = list matching windows locally. Neither listing opens an app. observe = local control preview. watch = wait for literal until text.
+act = ordered steps, apply = independent fields, task = steps with barriers. Translate natural language into explicit steps. set field/search/document always requires old (old="" for a blank field) and value. toggle check uses 0/1 strings. wait uses role and label. press button last needs a new visible text receipt. Use only user-specified labels, values and conditions. Without steps task can only preview. Never guess missing evidence. No shell, credentials, destructive operations or sending. Local confirmation required. Stop on pause, denial or preview. app_active verifies foreground only.
+Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with desktop.app and desktop.steps for explicit P5.`,
+    promptSnippet:'Use dive_task to open or switch macOS apps and operate selected windows with local consent.',
     exposure:'model-only', executionMode:'sequential',
     reachesTools:args=>args.version!==2?[]:simulation?tools:formProbe?['find_roots','observe_ui','act_ui']:
       enabled && process.env.PI_SKYDIVE_V2==='observe' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
     parameters:Type.Union([Type.Object({
-      version:Type.Literal(2),op:Type.Union(['task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
-      goal:Type.String({maxLength:1024}),appHint:Type.String({maxLength:80}),
-      constraints:Type.Optional(Type.Array(Type.String({maxLength:160}),{maxItems:8})),
+      version:Type.Literal(2),op:Type.Union(['open','apps','windows','task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
+      goal:Type.String({maxLength:1024}),appHint:Type.Optional(Type.String({minLength:1,maxLength:80,description:'Target application name or bundle ID. Required except when listing all apps.'})),
+      constraints:Type.Optional(Type.Array(Type.String({maxLength:160}),{maxItems:8,description:'Only separate constraints such as 只读 or 重名停止. Put field conditions directly in steps.'})),
       until:Type.Optional(Type.String({maxLength:160})),
-      steps:Type.Optional(Type.Array(Type.Object({
-        op:Type.String({description:'set, toggle, press, verify or wait'}),
-        role:Type.String(),label:Type.String(),parent:Type.Optional(Type.String()),value:Type.Optional(Type.String()),
-        old:Type.Optional(Type.String()),receipt:Type.Optional(Type.String())
-      },{additionalProperties:false}),{minItems:1,maxItems:32}))
+      steps:Type.Optional(Type.Array(stepSchema,{minItems:1,maxItems:32}))
     },{additionalProperties:false}),Type.Object({
       goal:Type.String({maxLength:120}),
       appHint:Type.Optional(Type.Union([Type.Literal('calculator'),Type.Literal('form')])),
@@ -141,7 +156,13 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
       },{additionalProperties:false}))
     }, {additionalProperties:false})]),
     async execute(id, args, signal, onUpdate, ctx) {
-      if('version' in args) return session.v2({id,raw:args,signal,update:onUpdate,ctx,...options()})
+      if('version' in args) {
+        // The model can paraphrase goal. Show the original locally alongside the proposed operation.
+        const entry=daily?ctx.sessionManager.getBranch().findLast(e=>e.type==='message'&&e.message.role==='user'):undefined
+        const content=entry?.type==='message'&&entry.message.role==='user'?entry.message.content:undefined
+        const userText=typeof content==='string'?content:content?.filter(c=>c.type==='text').map(c=>c.text).join(' ')
+        return session.v2({id,raw:args,userText,signal,update:onUpdate,ctx,...options()})
+      }
       if (args.goal==='desktop' || args.desktop) {
         if (args.goal!=='desktop' || args.appHint || !args.desktop) throw new Error('invalid_desktop_plan')
         return session.desktop(args.desktop,ctx,signal,onUpdate)

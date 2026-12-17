@@ -1,7 +1,8 @@
+import {compileTask} from '../core/task-v2.mjs'
 // Exercise only named lookup and refusal against the real signed resolver.
 // Do not emit paths, launch tokens, window contents or process IDs.
 import assert from 'node:assert/strict'
-import {appGoal,presentApp} from '../drivers/applications.mjs'
+import {applicationTarget,presentApp} from '../drivers/applications.mjs'
 const apps=[
   ['微信','帮我打开底下栏的微信','com.tencent.xinWeChat'],
   ['Finder','打开访达','com.apple.finder'],
@@ -11,7 +12,7 @@ const apps=[
 const steps=new Map([['允许本次启动？','launch'],['允许本次显示？','show'],['允许本次切到前台？','activate']])
 const records=[]
 for(const [appHint,goal,bundle] of apps){
-  const target=appGoal({op:'task',appHint,goal})
+  const target=applicationTarget(compileTask({version:2,op:'open',appHint,goal}))
   assert.equal(target.query,bundle)
   const run=async lookup=>{
     let request=null,matched=false,prompts=0

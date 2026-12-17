@@ -1,3 +1,4 @@
+import {compileLocalTask} from '../core/local-commands.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runDynamic } from '../core/dynamic.mjs'
@@ -181,7 +182,7 @@ test('P7 expired lease and early finish do not authorize input',async()=>{
   assert.equal(stale.writes+done.writes,0)
 })
 test('P7 natural language, unresolved constraints and strict plans',()=>{
-  assert.equal(compileTask({...request,steps:undefined,goal:'将负责人从小李改为小王'}).rules[0].value,'小王')
+  assert.equal(compileLocalTask({...request,steps:undefined,goal:'将负责人从小李改为小王'}).rules[0].value,'小王')
   assert.ok(compileTask({...request,steps:undefined}).previewOnly)
   assert.ok(compileTask({...request,constraints:['只读']}).previewOnly)
   for(const patch of [{mode:'write'},{steps:[{...request.steps[0],ref:'@e1'}]},{appHint:'Terminal'},

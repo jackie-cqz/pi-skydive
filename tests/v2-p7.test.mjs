@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {compileTask} from '../core/task-v2.mjs'
+import {compileLocalTask} from '../core/local-commands.mjs'
 import {runDynamic} from '../core/dynamic.mjs'
 import {executeV2} from '../core/session-v2.mjs'
 import {setup} from './v2/world.mjs'
@@ -14,12 +14,12 @@ const options={pid:351,marker:'P7-ab1234567890',goal,paid:false}
 const sample=JSON.parse(readFileSync(new URL('../docs/verification/p7-live.json',import.meta.url),'utf8'))
 
 test('P7 plain-language preview compiles two fields, barrier and one checked press',()=>{
-  const task=compileTask(raw)
+  const task=compileLocalTask(raw)
   assert.deepEqual(task.rules.map(r=>r.intent.op),['set','wait','set','press'])
   assert.equal(task.writes,3)
   assert.deepEqual(task.rules[3].after,[0,1,2])
   assert.deepEqual(task.rules[3].receipt,{role:'text',label:'预览完成'})
-  assert.ok(compileTask({...raw,goal:goal.replace('点击「预览」','点击「其他」')}).previewOnly)
+  assert.ok(compileLocalTask({...raw,goal:goal.replace('点击「预览」','点击「其他」')}).previewOnly)
 })
 test('P7 ordinary sessions cannot opt into fixture writes just by naming the fixture',async()=>{
   const result=await executeV2({raw,enabled:true,signal:new AbortController().signal,
@@ -44,7 +44,7 @@ test('P7 reject wrong PID, wrong title, ambiguous roots and early input',()=>{
     windowId:89,windowRef:'@r1',kind:'window',isOnscreen:true,isMinimized:false}
   for(const patch of [{pid:99},{windowTitle:'changed'},{bundleId:'other'},{isMinimized:true}]) {
     const scope=formTrial(options)
-    scope.start(compileTask(raw))
+    scope.start(compileLocalTask(raw))
     assert.throws(()=>scope.before('act_ui',{}),/probe_scope/)
     assert.throws(()=>scope.before('find_roots',{}),/probe_query/)
     assert.throws(()=>scope.after('find_roots',{isError:false,result:{details:{tool:'find_roots',

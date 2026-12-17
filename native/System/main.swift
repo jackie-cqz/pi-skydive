@@ -34,7 +34,11 @@ func signedID(_ url: URL, _ identifier: String) -> String? {
 func normalize(_ name: String) -> String {
     name.precomposedStringWithCompatibilityMapping.lowercased()
 }
-func discover(_ query: String) -> [Candidate] {
+struct Installed {
+    let name, id: String
+    let url: URL
+}
+func applications(_ query: String, exact: Bool) -> [Installed] {
     let workspace = NSWorkspace.shared
     let manager = FileManager.default
     let running = workspace.runningApplications.filter { $0.activationPolicy == .regular }
@@ -47,7 +51,7 @@ func discover(_ query: String) -> [Candidate] {
     }
     if query.contains(".") { urls.formUnion(workspace.urlsForApplications(withBundleIdentifier:query)) }
     var seen = Set<String>()
-    var result = [Candidate]()
+    var result = [Installed]()
     for input in urls where input.pathExtension == "app" && input.isFileURL {
         let url = input.resolvingSymlinksInPath().standardizedFileURL
         guard seen.insert(url.path).inserted, let bundle = Bundle(url:url),
@@ -56,7 +60,20 @@ func discover(_ query: String) -> [Candidate] {
         let name = (bundle.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String) ??
             (bundle.object(forInfoDictionaryKey:"CFBundleName") as? String) ?? filename
         let aliases = [name,id,filename,manager.displayName(atPath:url.path).replacingOccurrences(of:".app",with:"")]
-        guard aliases.map(normalize).contains(normalize(query)), let signature = signedID(url,id) else { continue }
+        let needle = normalize(query)
+        let match = aliases.map(normalize).contains { exact ? $0 == needle : $0.contains(needle) }
+        if match || (!exact && query.isEmpty) {
+            result.append(Installed(name:name,id:id,url:url))
+        }
+    }
+    return result.sorted { $0.name < $1.name }
+}
+func discover(_ query: String) -> [Candidate] {
+    let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+    var result = [Candidate]()
+    for app in applications(query,exact:true) {
+        let (url,id,name) = (app.url,app.id,app.name)
+        guard let signature = signedID(url,id) else { continue }
         let instances = running.filter {
             $0.bundleIdentifier==id && $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path==url.path
         }
@@ -77,8 +94,13 @@ func emit<T: Encodable>(_ x: T) {
     FileHandle.standardOutput.write(bytes)
 }
 func run(_ req: Request) {
-    guard req.query.range(of:#"^[\p{L}\p{N} ._-]{1,80}$"#,options:.regularExpression) != nil,
+    let listAll = req.operation == "catalog" && req.query.isEmpty
+    guard listAll || req.query.range(of:#"^[\p{L}\p{N} ._-]{1,80}$"#,options:.regularExpression) != nil,
           ![".",".."].contains(req.query) else { exit(2) }
+    if req.operation == "catalog" {
+        emit(applications(req.query,exact:false).prefix(500).map { [$0.name,$0.id] })
+        return
+    }
     let candidates = discover(req.query)
     if req.operation == "find" { emit(candidates);return }
     guard candidates.count == 1, let chosen=candidates.first, chosen.token==req.token else { exit(3) }

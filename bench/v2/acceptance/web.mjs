@@ -1,6 +1,6 @@
 import {once} from 'node:events'
 import {runWorkflow} from '../../../core/workflows.mjs'
-import {compileTask} from '../../../core/task-v2.mjs'
+import {compileLocalTask} from '../../../core/local-commands.mjs'
 import {runDynamic} from '../../../core/dynamic.mjs'
 import {independentJudge} from '../judges.mjs'
 import {serve} from '../lab.mjs'
@@ -11,7 +11,7 @@ const job={kind:'form',first:{label:'地区',value:'南区'},second:{label:'颜�
 const list={kind:'checklist',items:[{label:'林地',value:'1'},{label:'湿地',value:'0'}]}
 const title='离线观察站'
 const expected={values:[job.first.value,job.second.value],submissions:1}
-const task=compileTask({version:2,op:'task',appHint:'com.google.Chrome',goal:'在「地区」填写「南区」，等「颜色」出现后填写「青绿」'})
+const task=compileLocalTask({version:2,op:'task',appHint:'com.google.Chrome',goal:'在「地区」填写「南区」，等「颜色」出现后填写「青绿」'})
 // This one local submit is scoped to the private loopback fixture. The general
 // task compiler deliberately doesn't expose a submit capability.
 const target={role:'button',label:'提交测试表单'}

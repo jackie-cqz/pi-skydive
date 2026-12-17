@@ -2,14 +2,13 @@ import { recipe,cases } from '../tests/v2/recipes.mjs'
 import { setup,planner } from '../tests/v2/world.mjs'
 import { runDynamic } from '../core/dynamic.mjs'
 import { compileTask } from '../core/task-v2.mjs'
-import { appGoal } from '../drivers/applications.mjs'
+import { applicationTarget } from '../drivers/applications.mjs'
 import assert from 'node:assert/strict'
 
 const names={finder:'访达',bookmark:'书签',form:'异步表单',checklist:'清单',document:'文档',sheet:'工作表',reconcile:'对账'}
 console.log('Pi Skydive V2 · 合成窗口与本地测试数据 · 桌面写入 0 次')
-const raw={version:2,op:'task',goal:'打开微信',appHint:'微信'}
-compileTask(raw)
-console.log('预览 · 打开微信 → '+appGoal(raw).query+' · 未查找或启动应用')
+const raw={version:2,op:'open',goal:'打开微信',appHint:'微信'}
+console.log('预览 · 打开微信 → '+applicationTarget(compileTask(raw)).query+' · 未查找或启动应用')
 const x=await setup()
 const dynamic=await runDynamic({...x,plan:planner})
 assert.equal(dynamic.state,'simulation')

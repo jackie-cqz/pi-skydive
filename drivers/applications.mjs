@@ -3,26 +3,14 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { Fault,requireThat } from '../core/policy.mjs'
-import { selector } from '../core/task-v2.mjs'
 import { normal } from '../core/observe.mjs'
+import { protectedApp } from '../core/daily.mjs'
 
-const names=new Map([['微信','com.tencent.xinWeChat'],['wechat','com.tencent.xinWeChat'],
-  ['计算器','com.apple.calculator'],['calculator','com.apple.calculator']])
-export function namedApplication(goal) {
-  const m=/^(?:请|帮我|请帮我)?(?:打开|启动|显示|切换到|open |launch |activate )\s*(?:(?:我的?)?(?:底下栏|底部栏|程序坞|Dock)(?:里|上)?的?\s*)?[「“"]?([^"「」“”。]+)[」”"]?。?$/iu.exec(goal)
-  if(!m) return
-  const name=m[1].trim()
-  requireThat(name && !/第.{1,6}个|左数|右数|某一个|某个|任意|然后|并且|接着|^(?:底下栏|程序坞|Dock)$/iu.test(name),'unclear_app')
-  return name
-}
-export function appGoal(raw) {
-  if(raw.op!=='task'||raw.steps||raw.until||raw.constraints?.length) return
-  const name=namedApplication(raw.goal)
-  if(!name) return
-  const lookup=s=>names.get(normal(s))??selector(s).bundleId??s
-  const query=lookup(name)
-  requireThat(normal(query)===normal(lookup(raw.appHint)),'unclear_app')
-  return {query,name}
+export function applicationTarget(task) {
+  requireThat(['open','apps'].includes(task.op),'invalid_request')
+  const query=task.op==='apps'?task.appHint?.trim():task.query.bundleId??task.query.app
+  requireThat(task.op==='apps'||query,'invalid_app')
+  return {name:task.appHint,query,bundleId:task.query.bundleId}
 }
 
 const root=new URL('../native/.build/system/',import.meta.url)
@@ -32,7 +20,7 @@ async function systemTool(input,signal) {
   requireThat(createHash('sha256').update(await readFile(path)).digest('hex')===checksum.split(' ')[0],'bad_checksum')
   function call(name,args,data) {
     return new Promise((resolve,reject)=>{
-      const p=execFile(name,args,{signal,timeout:12000,maxBuffer:65536},(err,stdout)=>err?reject(new Fault('system_failed')):resolve(stdout))
+      const p=execFile(name,args,{signal,timeout:12000,maxBuffer:262144},(err,stdout)=>err?reject(new Fault('system_failed')):resolve(stdout))
       p.stdin.on('error',()=>{})
       p.stdin.end(data)
     })
@@ -42,8 +30,18 @@ async function systemTool(input,signal) {
   return JSON.parse(await call(path,[],JSON.stringify(input)+'\n'))
 }
 
-// No enumeration command. Only a single application named by the user can
-// be matched. Each state transition gets its own local approval and receipt.
+// Listing is read-only. Catalog entries are never launch handles or model input.
+export async function listApps(target,{signal,call=systemTool}) {
+  signal.throwIfAborted()
+  const rows=await call({operation:'catalog',query:target.query??''},signal)
+  requireThat(Array.isArray(rows)&&rows.length<=500,'invalid_application')
+  return rows.map(row=>{
+    requireThat(Array.isArray(row)&&row.length===2&&row.every(v=>typeof v==='string'),'invalid_application')
+    return row.map(s=>s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu,' ').slice(0,100)).join(' · ')
+  })
+}
+
+// Each state transition gets its own local approval and receipt.
 export async function presentApp(target,{signal,confirm,call=systemTool,simulated=false}) {
   let attempts=0,verified=0,reads=0
   const report=(state,reason=null)=>({version:2,op:'application',state,reason,attempts,verified,
@@ -58,6 +56,9 @@ export async function presentApp(target,{signal,confirm,call=systemTool,simulate
     requireThat(typeof a.path==='string' && a.path.startsWith('/') && typeof a.bundle==='string' &&
       typeof a.token==='string' && a.token && (a.pid==null || Number.isSafeInteger(a.pid) && a.pid>0) &&
       typeof a.front==='boolean' && typeof a.hidden==='boolean','invalid_application')
+    requireThat(typeof a.name==='string' && !/[\p{C}\p{Zl}\p{Zp}]/u.test(a.name+a.path+a.bundle),'invalid_application')
+    requireThat(!protectedApp(a.name,a.bundle),'protected_app')
+    if(target.bundleId)requireThat(normal(a.bundle)===normal(target.bundleId),'app_changed')
     return a
   }
   const labels={launch:'启动',show:'显示',activate:'切到前台'}

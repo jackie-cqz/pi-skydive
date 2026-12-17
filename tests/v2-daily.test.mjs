@@ -1,26 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dailyRequest,dailyChoice,dailyWindowAllowed} from '../core/daily.mjs'
-import {appGoal} from '../drivers/applications.mjs'
+import {dailyChoice,dailyWindowAllowed} from '../core/daily.mjs'
+import {localCommand,compileLocalTask} from '../core/local-commands.mjs'
+import {applicationTarget} from '../drivers/applications.mjs'
 import {compileTask} from '../core/task-v2.mjs'
 import {createSession,testedPi} from '../core/session.mjs'
 
-test('daily input accepts named app requests and leaves ordinary conversation to Pi',()=>{
+test('explicit offline commands keep their syntax',()=>{
   for(const goal of ['打开微信','帮我打开底下栏的微信','打开我的程序坞里的「微信」']){
-    const task=dailyRequest(goal)
-    assert.equal(appGoal(task).query,'com.tencent.xinWeChat')
+    const task=localCommand(goal)
+    assert.equal(applicationTarget(compileTask(task)).query,'com.tencent.xinWeChat')
     assert.equal(compileTask(task).query.bundleId,'com.tencent.xinWeChat')
   }
-  for(const text of ['打开 README.md','帮我写一个页面','观察一下这个函数','打开文件','/dive form','7+2']){
-    assert.equal(dailyRequest(text),undefined)
+  for(const text of ['帮我写一个页面','/dive form','7+2']){
+    assert.equal(localCommand(text),undefined)
   }
-  assert.throws(()=>dailyRequest('打开程序坞里的第三个应用'))
-  assert.throws(()=>dailyRequest('打开微信然后发消息'))
-  assert.equal(dailyRequest('打开「SkydiveCanvas」').appHint,'SkydiveCanvas')
+  assert.throws(()=>localCommand('打开程序坞里的第三个应用'))
+  assert.throws(()=>localCommand('打开微信然后发消息'))
+  assert.equal(localCommand('打开「SkydiveCanvas」').appHint,'SkydiveCanvas')
 })
 
 test('local operations retain exact constraints, receipts and the dynamic wait barrier',()=>{
-  const parse=s=>compileTask(dailyRequest('在「SkydiveForm」中，'+s))
+  const parse=s=>compileLocalTask(localCommand('在「SkydiveForm」中，'+s))
   assert.deepEqual(parse('在「分类」填写「蓝组」').rules[0].old,'')
   const edit=parse('把「负责人」从「小李」改成「小王」').rules[0]
   assert.deepEqual([edit.target.label,edit.old,edit.value],['负责人','小李','小王'])
@@ -31,10 +32,9 @@ test('local operations retain exact constraints, receipts and the dynamic wait b
   assert.equal(form.rules[3].receipt.label,'预览完成')
   assert.throws(()=>parse('点击「发送」，核对「完成」'))
   assert.throws(()=>parse('在「密码」填写「秘密」'))
-  assert.equal(compileTask(dailyRequest('等待「访达」中出现「项目」')).until,'项目')
-  assert.equal(dailyRequest('观察「访达」的窗口').appHint,'访达')
-  assert.equal(dailyRequest('识图 微信'),undefined)
-  assert.equal(dailyRequest('识图 微信',{explicit:true}).op,'observe')
+  assert.equal(compileLocalTask(localCommand('等待「访达」中出现「项目」')).until,'项目')
+  assert.equal(localCommand('观察「访达」的窗口').appHint,'访达')
+  assert.equal(localCommand('识图 微信').op,'observe')
 })
 
 test('multiline values are limited to documents and cannot hide control codes',()=>{
@@ -52,7 +52,7 @@ test('daily denies unavailable, protected and modal windows, invalid constraints
   assert.equal(dailyWindowAllowed(w),true)
   for(const patch of [{available:false},{kind:'dialog'},{app:'Terminal'},{bundleId:'com.apple.systempreferences'},
     {bundleId:'com.apple.KeychainAccess'},{app:'密码'}])assert.equal(dailyWindowAllowed({...w,...patch}),false)
-  const task=compileTask(dailyRequest('在「SkydiveForm」中，在「分类」填写「蓝组」'))
+  const task=compileLocalTask(localCommand('在「SkydiveForm」中，在「分类」填写「蓝组」'))
   assert.ok(dailyChoice(task,{ready:true}))
   assert.equal(dailyChoice(task,{ready:false}),undefined)
   assert.equal(dailyChoice({...task,previewOnly:'unsupported_constraint'},{ready:true}),undefined)
@@ -60,7 +60,7 @@ test('daily denies unavailable, protected and modal windows, invalid constraints
 })
 
 test('public session requires TUI, supported Pi version, local selection and consent before worker startup',async()=>{
-  const raw=dailyRequest('在「SkydiveForm」中，在「分类」填写「蓝组」')
+  const raw=localCommand('在「SkydiveForm」中，在「分类」填写「蓝组」')
   const menu=[]
   const ctx={mode:'tui',hasUI:true,ui:{select:async(_,choices)=>{menu.push(choices);return choices[1]},
     confirm:async()=>false,setStatus(){}}}
@@ -85,4 +85,29 @@ test('installed Pi daily TUI exercises the public entry and exposes no desktop p
     assert.deepEqual(r.registry,{entry:1,exposed:0})
     if('clicks' in r)assert.equal(r.clicks,Number(['natural','tool'].includes(r.mode)))
   }
+})
+
+test('model routing displays both local request and actual proposal before any app access',async()=>{
+  const session=createSession(testedPi)
+  let menus=[]
+  const ctx={mode:'tui',hasUI:true,ui:{
+    select:async(summary,choices)=>{menus.push({summary,choices});return choices[0]},
+    confirm:async()=>assert.fail('preview must not prompt for access'),setStatus(){}
+  }}
+  const run=(raw,userText)=>session.v2({ctx,raw,userText,enabled:true,daily:{ready:true,applications:true}})
+  const plan={version:2,op:'open',appHint:'Example App',goal:'调用示例程序'}
+  const r=await run(plan,'请打开我的示例程序\u001b吧')
+  assert.deepEqual(r.details,{version:2,op:'open',state:'preview',attempts:0})
+  assert.match(menus[0].summary,/原始请求 · 请打开我的示例程序 吧\nExample App · 启动或切到前台 · 调用示例程序/)
+  assert.doesNotMatch(JSON.stringify(r),/示例|Example/)
+  assert.deepEqual(menus[0].choices,['只预览 · 不访问应用','查找应用并逐项确认','取消'])
+  await run({version:2,op:'apps',goal:'列出已安装的应用'})
+  assert.equal(menus[1].choices[1],'仅在本机列出应用')
+  await run({...plan,op:'windows'})
+  assert.equal(menus[2].choices[1],'仅在本机列出窗口')
+  const missing=await run({...plan,op:'task',goal:'打开我的示例程序'})
+  assert.equal(missing.details.reason,'missing_local_conditions')
+  assert.deepEqual(menus[3].choices,['只预览 · 不访问窗口','取消'])
+  assert.equal((await run({...plan,localCommand:true})).details.state,'paused')
+  assert.equal(menus.length,4)
 })

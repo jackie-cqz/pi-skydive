@@ -1,7 +1,8 @@
 import {dailyChoice,dailyWindowAllowed} from './daily.mjs'
 import {openDaily} from '../drivers/daily.mjs'
 import { startStopPanel } from '../drivers/stop-panel.mjs'
-import { appGoal,presentApp } from '../drivers/applications.mjs'
+import {compileLocalTask} from './local-commands.mjs'
+import { applicationTarget,presentApp,listApps } from '../drivers/applications.mjs'
 import { Fault,requireThat } from './policy.mjs'
 import { compileTask,describeTask } from './task-v2.mjs'
 import { createBackend,diagnose,tools,releaseRevision } from '../drivers/pi-computer-use.mjs'
@@ -10,10 +11,10 @@ import { runDynamic } from './dynamic.mjs'
 import { interruptible } from './controller.mjs'
 
 const text=(message,details)=>({content:[{type:'text',text:message}],details})
-const titles={app_active:'已核验应用在前台，尚未绑定窗口',observed:'已读取选定窗口',verified:'界面已核验',simulation:'离线模拟通过',unverified:'存在未核验写入',
+const titles={listed:'已在本机列出匹配项',app_active:'已核验应用在前台，尚未绑定窗口',observed:'已读取选定窗口',verified:'界面已核验',simulation:'离线模拟通过',unverified:'存在未核验写入',
   cancelled:'已取消',paused:'已暂停',preview:'仅预览计划'}
 
-export async function executeV2({id,raw,ctx,signal,update,gate,registered,simulation,enabled,resolveRecipe,commitReceipts,formProbe,daily,vision=false}) {
+export async function executeV2({id,raw,userText,ctx,signal,update,gate,registered,simulation,enabled,resolveRecipe,commitReceipts,formProbe,daily,localCommand=false,vision=false}) {
   let driver,panel,worker
   if(!enabled||simulation||formProbe)daily=undefined
   const panelStop=new AbortController()
@@ -25,7 +26,7 @@ export async function executeV2({id,raw,ctx,signal,update,gate,registered,simula
     // Esc may suppress Pi's tool_result event. Keep the local trial verdict.
     formProbe?.completed(report)
     const msg=[titles[report.state],report.regions!=null?'本机识别区域 '+report.regions:'',report.verified!=null?'已核验 '+report.verified+' 项':'',
-      report.attempts!=null?'写入尝试 '+report.attempts+' 次':'',report.reason].filter(Boolean).join(' · ')
+      report.attempts!=null?'写入尝试 '+report.attempts+' 次':'',report.matches!=null?'匹配 '+report.matches+' 项':'',report.reason].filter(Boolean).join(' · ')
     return text(msg,report)
   }
   const confirm=async(title,detail)=>{
@@ -34,7 +35,7 @@ export async function executeV2({id,raw,ctx,signal,update,gate,registered,simula
   }
   try {
     signal.throwIfAborted()
-    const task=compileTask(raw)
+    const task=(localCommand||simulation||formProbe?compileLocalTask:compileTask)(raw)
     if(vision)requireThat(daily?.ready&&daily.vision&&task.op==='observe','vision_unavailable')
     // Only the explicitly loaded AppKit integration test supplies a probe.
     // Neither an environment switch nor any model argument enables it.
@@ -44,16 +45,24 @@ export async function executeV2({id,raw,ctx,signal,update,gate,registered,simula
       formProbe.start(task)
       signal.addEventListener('abort',()=>formProbe.cancelled(),{once:true})
     }
-    const summary=describeTask(task)
-    const target=appGoal(raw)
-    if(target) {
-      const menu=['只预览 · 不启动应用']
-      if(!simulation && enabled && (daily?.applications||process.env.PI_SKYDIVE_V2==='applications')) menu.push('查找应用并逐项确认')
+    const summary=describeTask(task,userText)
+    if(task.op==='open'||task.op==='apps') {
+      const target=applicationTarget(task)
+      const listing=task.op==='apps'
+      const menu=['只预览 · 不访问应用']
+      if(!simulation && enabled && (daily?.applications||process.env.PI_SKYDIVE_V2==='applications'))
+        menu.push(listing?'仅在本机列出应用':'查找应用并逐项确认')
       menu.push('取消')
       const choice=await interruptible(ctx.ui.select(summary,menu,{signal}),signal)
-      if(choice===menu[0]) return finish({version:2,op:'application',state:'preview',attempts:0})
+      if(choice===menu[0]) return finish({version:2,op:task.op,state:'preview',attempts:0})
       requireThat(menu.length===3 && choice===menu[1],'cancelled')
       await showStop()
+      if(listing) {
+        await confirm('仅在本机列出匹配的应用？',(target.name??'全部应用')+' · 仅向模型返回数量，最多 500 项')
+        const rows=await listApps(target,{signal})
+        ctx.ui.notify(['本机应用 · 显示前 50 项',...rows.slice(0,50)].join('\n'),'info')
+        return finish({version:2,op:'apps',state:'listed',matches:rows.length,reads:1,writes:0})
+      }
       const result=await presentApp(target,{signal,confirm:(title,body)=>interruptible(ctx.ui.confirm(title,body,{signal}),signal)})
       return finish(result)
     }
@@ -113,6 +122,10 @@ export async function executeV2({id,raw,ctx,signal,update,gate,registered,simula
     const clean=s=>s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,' ').slice(0,96)
     const labels=windows.map((w,i)=>(i+1)+'. '+clean(w.app)+' · '+clean(w.title)+
       ' · '+w.pid+'/'+w.windowId +((local?dailyWindowAllowed(w):w.available)?'':' · 不可用'))
+    if(task.op==='windows'){
+      ctx.ui.notify(['匹配窗口 · 未读取控件',...labels].join('\n'),'info')
+      return finish({version:2,op:task.op,state:'listed',matches:labels.length,reads:driver.counts.reads,writes:0})
+    }
     const pick=await interruptible(ctx.ui.select('仅读取所选窗口的语义控件',labels,{signal}),signal)
     requireThat(labels.includes(pick),'cancelled')
     const selected=windows[labels.indexOf(pick)]

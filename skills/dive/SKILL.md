@@ -3,15 +3,19 @@ name: dive
 description: Preview or run a locally confirmed Pi Skydive task for a sample, Calculator, or one selected macOS window.
 ---
 
-Use dive_task for an explicit desktop operation. For an application launch such as 打开微信, use {"version":2,"op":"task","appHint":"微信","goal":"打开微信"}. For window edits use exact user-supplied conditions and labels. Use set on field, search or document with explicit old and value, toggle on check, or press on an allowed button with a new receipt. Do not use shell commands, scripts, or low-level tools to bypass a preview, rejection, missing target or unsupported action. OCR is local only through the user's /dive 识图 command. See [daily use](../../docs/daily.md). For the two-field sample use goal "form". For Calculator use a compact positive integer sum or product such as "7+2".
+Use dive_task for explicit desktop requests. Interpret natural language yourself. Preserve the complete request as goal for review. Supply only the actual app name or bundle ID in appHint. Ask for clarification when ambiguous. Never use shell, scripts or lower-level tools to bypass a preview or refusal.
 
-For a natural-language desktop request, prefer one dive_task call with version 2, op task, appHint, the original goal, and any explicit constraints or until condition. Only supply steps when the user gave exact labels and conditions. Use observe for a requested read-only view, watch for a specified static text, act for an ordered plan, or apply for confirmed independent fields. The user selects the window and approves the mode locally. Never call lower-level desktop tools to bypass a refusal. If the target or evidence is unclear, report the limitation. P5 and V2 preview results do not establish live application support.
+For opening, showing or switching to one app, use version 2 op open without steps, until or constraints. For example, {"version":2,"op":"open","appHint":"Calculator","goal":"麻烦把我的计算器调出来一下"} . Use apps for a local list of applications (optional appHint filter), windows for a local list of windows for one application, observe for a local control preview or watch for a specified literal text in until. Only counts leave the local lists. OCR is local only through /dive 识图.
+
+Use version 2 op act for ordered steps, apply for independent changes or task for steps with waits. Translate the request into structured steps. Without explicit steps task can only preview. Never infer missing labels, old values or receipts. For an empty field supply old as the empty string. For a checked change specify an old and a new value. Use wait before targeting a dynamically revealed field and press only as a final allowed action with a new text receipt. The user chooses a window and approves locally. See [daily use](../../docs/daily.md).
 
 Example
 
 ```json
-{"version":2,"op":"task","appHint":"Chrome","goal":"把学习资料中的项目草稿改成项目文档","constraints":["网址不变","重名停止","只保存一次"],"until":"重新打开后名称正确，原网址和分组未变"}
+{"version":2,"op":"act","appHint":"SkydiveForm","goal":"请把样本的空白分类填成蓝组","steps":[{"op":"set","role":"field","label":"分类","old":"","value":"蓝组"}]}
 ```
+
+For the legacy two-field sample use goal "form". For an explicit Calculator calculation use a compact positive integer sum or product such as "7+2".
 
 A simulation used synthetic controls. An observed result proves only the requested read. An app_active result identifies the foreground application, without verifying a particular window. See [V2 limits](../../docs/v2.md).
 

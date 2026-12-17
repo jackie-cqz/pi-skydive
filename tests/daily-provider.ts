@@ -19,9 +19,13 @@ export default function modelOnly(pi){
       queueMicrotask(()=>{
         emit('start')
         const prev=context.messages.at(-1)
-        if(prev.role==='user'&&JSON.stringify(prev.content).includes('DIVE_QA_TASK')){
+        const textIn=prev.role==='user'?prev.content[0]?.text:''
+        const launch=textIn==='打开「local.pi.skydive.canvas」'
+        const natural=textIn==='在「SkydiveForm」中，在「分类」填写「蓝组」，等待「代号」出现后填写「K-11」，再点击「预览」，核对「预览完成」'
+        if(launch||natural||textIn==='DIVE_QA_TASK'){
           const toolCall={type:'toolCall',id:'daily-1',name:'dive_task',
-            arguments:{version:2,op:'task',appHint:'SkydiveForm',goal:'填写两项并预览',steps:[
+            arguments:launch?{version:2,op:'open',appHint:'local.pi.skydive.canvas',goal:textIn}:
+            {version:2,op:'task',appHint:'SkydiveForm',goal:textIn,steps:[
               {op:'set',role:'field',label:'分类',old:'',value:'蓝组'},
               {op:'wait',role:'field',label:'代号'},
               {op:'set',role:'field',label:'代号',old:'',value:'K-11'},
