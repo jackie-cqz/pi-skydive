@@ -385,3 +385,30 @@ test('app list success does not obscure the last window failure on call twelve',
   assert.match(out.content[0].text,/窗口不在当前屏幕/)
   assert.doesNotMatch(out.content[0].text,/已找到|已在本机列出/)
 })
+
+test('low score requires independent proof on one unfiltered standard main window',async()=>{
+  const {singleMain,verifyMain}=await import('../core/surface.mjs')
+  const w={...window,role:'AXWindow',subrole:'AXStandardWindow',isMain:true,isModal:false,
+    sheetCount:0,pairing:{confidence:'low',score:10},framePoints:{x:0,y:33,w:1470,h:830}}
+  const args={...q,pid:w.pid}
+  const d={...roots([w]),totalMatches:1}
+  assert.equal(singleMain(d,args),w)
+  assert.equal(flowRoots(d,args)[0].available,false)
+  const main={id:w.windowId,layer:0,box:[0,33,1470,830]}
+  const probe=async ([op])=>op==='layers'?[main]:{hit:true}
+  const mainVerified=await verifyMain(w,async()=>w,probe)
+  assert.equal(flowRoots({...d,mainVerified},args)[0].available,true)
+  for(const change of [{hasMore:true},{totalMatches:2},{windows:[w,w]}])
+    assert.equal(singleMain({...d,...change},args),undefined)
+  for(const change of [{text:'New'},{pid:43},{bundleId:'com.example.other'}])
+    assert.equal(singleMain(d,{...args,...change}),undefined)
+  for(const change of [{isMain:false},{isModal:true},{isMinimized:true},{isOnscreen:false},
+     {sheetCount:1},{pairing:{confidence:'low',score:9}}]){
+    assert.equal(flowRoots({...d,mainVerified,windows:[{...w,...change}]},args)[0].available,false)
+  }
+  for(const rows of [[],[main,main],[{...main,id:23}],[{...main,box:[1,33,1470,830]}]])
+    assert.equal(await verifyMain(w,async()=>w,async()=>rows),false)
+  assert.equal(await verifyMain(w,async()=>w,async ([op])=>op==='layers'?[main]:{hit:false}),false)
+  let first=true
+  assert.equal(await verifyMain(w,async()=>{if(first){first=false;return w}return {...w,pid:43}},probe),false)
+})

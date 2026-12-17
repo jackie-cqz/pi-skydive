@@ -10,6 +10,30 @@ const valid=s=>typeof s==='string'&&!s.includes('\0')&&s.length<=65536
 const secret=/securetext|password|passcode|密码|验证码|private key|api[ _-]?key|one.time.code/i
 const rect=r=>r&&[r.x,r.y,r.w,r.h].every(Number.isFinite)?[r.x,r.y,r.w,r.h].map(Math.round):undefined
 
+// A missing CG title can yield only the on-screen bonus (10) even
+// when a standard AX main window matches the screen geometry exactly.
+export function singleMain(d,q){
+  const w=d.windows?.[0], b=w?.framePoints
+  return q.kind==='window'&&!q.text&&q.pid&&q.pid===w?.pid&&q.bundleId===w?.bundleId&&
+    d.totalMatches===1&&d.returned===1&&d.windows.length===1&&d.hasMore===false&&
+    w.kind==='window'&&w.isMain===true&&w.isOnscreen===true&&w.isMinimized===false&&
+    w.isModal===false&&w.sheetCount===0&&w.role==='AXWindow'&&w.subrole==='AXStandardWindow'&&
+    w.pairing?.confidence==='low'&&w.pairing.score===10&&w.windowId>0&&
+    b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=100&&b.h>=80?w:undefined
+}
+
+export async function verifyMain(w,front,probe){
+  const {pid,bundleId,windowId,framePoints:{x,y,w:width,h:height}}=w
+  const matches=f=>f?.pid===pid&&f.bundleId===bundleId&&f.windowId===windowId
+  if(!matches(await front()))return false
+  const rows=await probe(['layers',String(pid),String(windowId)])
+  const main=rows[0]
+  if(rows.length!==1||main.id!==windowId||main.layer!==0||
+    digest(main.box)!==digest([x,y,width,height]))return false
+  const hit=await probe(['hit',String(windowId),String(pid),String(x+width/2),String(y+height/2)])
+  return hit.hit===true&&matches(await front())
+}
+
 // @r and native refs belong to one helper. Never carry either across processes.
 export function flowRoots(d,q){
   check((q.bundleId||q.app)&&Array.isArray(d.windows)&&d.returned===d.windows.length,'invalid_root')
@@ -22,7 +46,8 @@ export function flowRoots(d,q){
     seen.add(w.windowRef)
     check(!protectedApp(w.app,w.bundleId),'protected_app')
     const reason=w.isMinimized?'window_minimized':w.isOnscreen!==true?'window_offscreen':
-      w.browserUseAllowed===false?'browser_restricted':w.pairing?.confidence==='low'?'window_uncertain':
+      w.browserUseAllowed===false?'browser_restricted':w.pairing?.confidence==='low'&&
+        !(d.mainVerified===true&&singleMain(d,q)===w)?'window_uncertain':
       w.sheetCount?'sheet_present':undefined
     return {app:w.app,bundleId:w.bundleId,pid:w.pid,windowId:w.windowId,kind:w.kind,title:w.windowTitle,
       ref:w.windowRef,nativeWindowRef:w.nativeWindowRef,focused:w.isFocused===true,

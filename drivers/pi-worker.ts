@@ -5,11 +5,11 @@ import {VERSION} from '@earendil-works/pi-coding-agent'
 import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
 import {Type} from 'typebox'
 import {diagnose,interlock,releaseRevision} from './pi-computer-use.mjs'
-import {previewWindow,pixelTiles} from './local-preview.mjs'
+import {previewWindow,pixelTiles,visualProbe} from './local-preview.mjs'
 import {closeOrphan,platformEntry,build} from './daily.mjs'
 import {assertConsole} from './console.mjs'
 import {Fault,requireThat as check} from '../core/policy.mjs'
-import {flowRoots,surface,prepare,digest,needsDrive} from '../core/surface.mjs'
+import {flowRoots,surface,prepare,digest,needsDrive,singleMain,verifyMain} from '../core/surface.mjs'
 import {rootKey,roots,observeFrame,rejectOverlays} from '../core/observe.mjs'
 
 export default function localWorker(pi){
@@ -36,7 +36,7 @@ export default function localWorker(pi){
       audit()
       const life=new AbortController()
       const active=AbortSignal.any([life.signal,signal,AbortSignal.timeout(180000)].filter(Boolean))
-      let candidates,frame,lookId,visualSession,busy=false,seq=0,previewed=false
+      let candidates,frame,lookId,visualSession,checkMain,busy=false,seq=0,previewed=false
       const stop=()=>life.abort()
       const handle=async({name,args,index,close})=>{
         if(close===true){stop();return}
@@ -66,6 +66,7 @@ export default function localWorker(pi){
               args.actions.length===1&&['setText','press'].includes(a.action)&&
               frame.nodes.some(n=>n.ref===a.ref&&n.visible&&(a.action==='setText'?n.canSet:n.canPress)),'bad_scope')
           }
+          if(checkMain&&name!=='find_roots')check(await checkMain(),'window_uncertain')
           // The public act_ui uses PID delivery for wheel/drag, which AppKit
           // canvases may silently ignore. Choose one physical delivery up front.
           const input=name==='act_ui'?args.actions[0]:undefined
@@ -96,6 +97,16 @@ export default function localWorker(pi){
           const d=reply.result?.details
           check(!reply.isError&&d?.tool===name,'backend_error')
           if(name==='find_roots'){
+            const main=flow&&singleMain(d,args)
+            if(main){
+              checkMain=async()=>{
+                try{
+                  const {currentPlatformBackend:platform}=await import(platformEntry)
+                  return await verifyMain(main,()=>platform.getFrontmost(active),await visualProbe(active))
+                }catch{active.throwIfAborted();return false}
+              }
+            }
+            d.mainVerified=!!checkMain&&await checkMain()
             candidates=flow?flowRoots(d,args):roots(d,args)
           }else{
             if(name==='act_ui'&&!drive){
@@ -131,7 +142,7 @@ export default function localWorker(pi){
             return
           }
           // Never forward backend diagnostic text.
-          const keys=name==='find_roots'?['tool','windows','totalMatches','returned','hasMore']:
+          const keys=name==='find_roots'?['tool','windows','totalMatches','returned','hasMore','mainVerified']:
             ['tool','status','kind','target','capture','view','baseStateId','outline','execution']
           const details=Object.fromEntries(keys.map(k=>[k,d[k]]))
           process.send?.({index,value:{isError:false,result:{details}}})
