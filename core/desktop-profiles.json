@@ -1,0 +1,18 @@
+[
+  {"id":"finder","name":"访达","bundle":"com.apple.finder","family":"files"},
+  {"id":"notes","name":"备忘录","bundle":"com.apple.Notes","family":"document"},
+  {"id":"textedit","name":"文本编辑","bundle":"com.apple.TextEdit","family":"document"},
+  {"id":"pages","name":"Pages","bundle":"com.apple.iWork.Pages","family":"document"},
+  {"id":"word","name":"Word","bundle":"com.microsoft.Word","family":"document"},
+  {"id":"writer","name":"LibreOffice","bundle":"org.libreoffice.script","family":"office"},
+  {"id":"numbers","name":"Numbers","bundle":"com.apple.iWork.Numbers","family":"sheet"},
+  {"id":"excel","name":"Excel","bundle":"com.microsoft.Excel","family":"sheet"},
+  {"id":"keynote","name":"Keynote","bundle":"com.apple.iWork.Keynote","family":"slides"},
+  {"id":"powerpoint","name":"PowerPoint","bundle":"com.microsoft.Powerpoint","family":"slides"},
+  {"id":"safari","name":"Safari","bundle":"com.apple.Safari","family":"browser"},
+  {"id":"chrome","name":"Chrome","bundle":"com.google.Chrome","family":"browser"},
+  {"id":"edge","name":"Edge","bundle":"com.microsoft.edgemac","family":"browser"},
+  {"id":"firefox","name":"Firefox","bundle":"org.mozilla.firefox","family":"browser"},
+  {"id":"brave","name":"Brave","bundle":"com.brave.Browser","family":"browser"},
+  {"id":"generic","name":"通用","bundle":"","family":"generic"}
+]

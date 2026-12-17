@@ -1,0 +1,236 @@
+import {requestGate,capabilities,protocol} from './lease.mjs'
+// Launched by daily.mjs with a private IPC pipe and a blank Pi profile.
+// The local provider issues one fixed call and never sees a desktop payload.
+import {inspectVisual,visualDispatch} from './visual-session.mjs'
+import {VERSION} from '@earendil-works/pi-coding-agent'
+import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
+import {Type} from 'typebox'
+import {diagnose,interlock,releaseRevision} from './pi-computer-use.mjs'
+import {previewWindow,pixelTiles,visualProbe} from './local-preview.mjs'
+import {fingerprint} from '../core/bootstrap.mjs'
+import {closeOrphan,platformEntry,build,pinned} from './daily.mjs'
+import {assertConsole} from './console.mjs'
+import {documentScope,expectedDelivery} from '../core/acceleration.mjs'
+import {Fault,requireThat as check} from '../core/policy.mjs'
+import {flowRoots,surface,prepare,digest,needsDrive,singleMain,verifyMain} from '../core/surface.mjs'
+import {rootKey,roots,observeFrame,rejectOverlays} from '../core/observe.mjs'
+
+export default function localWorker(pi){
+  const drive=process.env.SKY_DAILY_FLOW==='drive'
+  const flow=drive||process.env.SKY_DAILY_FLOW==='flow'
+  if(!process.send||!process.connected||VERSION!=='1.4.0'||process.env.PI_OFFLINE!=='1'||
+    process.env.PI_COMPUTER_USE_HEADLESS!==String(!drive)||!process.env.PI_CU_SOCKET_PATH)return
+  const writes=process.env.SKY_DAILY_ACCESS==='write'
+  const required=['find_roots','observe_ui',...(writes?['act_ui']:[])]
+  const gate=interlock()
+  pi.on('tool_call',e=>gate.check(e))
+  pi.on('session_shutdown',()=>gate.shutdown())
+  let started=false,issued=false
+  pi.registerTool({name:'dive_local',label:'Local',description:'One private desktop session',
+    parameters:Type.Object({},{additionalProperties:false}),reachesTools:()=>required,
+    async execute(id,_,signal,update,ctx){
+      const audit=()=>{
+        const status=diagnose(pi.getAllTools(),ctx.tools,required)
+        check(status.status==='source_checked'&&status.revision===releaseRevision&&
+          ctx.tools.every(t=>t.name==='dive_local'||required.includes(t.name)),'backend_drift')
+      }
+      check(!started,'repeated')
+      started=true
+      audit()
+      const life=new AbortController()
+      const active=AbortSignal.any([life.signal,signal,AbortSignal.timeout(180000)].filter(Boolean))
+      const leaseId=process.env.SKY_LEASE_ID,capability=capabilities(process.env)
+      const connection=requestGate(leaseId,capability)
+      let candidates,frame,lookId,visualSession,checkMain,scope,previewed=false
+      const scrub=()=>{
+        candidates=frame=lookId=visualSession=checkMain=scope=undefined
+        previewed=false
+      }
+      const stop=()=>{connection.revoke();life.abort()}
+      const handle=async(row)=>{
+        let {name,args,index,requestId,generation,op}=row
+        if(op==='REVOKE'||op==='CLOSE'||active.aborted){stop();return}
+        let dispatched
+        const replyToParent=payload=>{
+          if(process.connected&&!active.aborted)
+            process.send?.({index,leaseId,generation,requestId,dispatched,rss:process.memoryUsage.rss(),...payload})
+        }
+        try{
+          connection.enter(row)
+          check(build===fingerprint(),'reload_required')
+          audit()
+          assertConsole()
+          if(op==='BEGIN'||op==='END'){
+            scrub()
+            if(op==='BEGIN'){
+              scope=row.scope
+              if(scope)check(scope.build===build&&scope.backendRevision===releaseRevision&&scope.helperHash===pinned&&
+                scope.access===(writes?'write':'read')&&scope.drive===drive&&
+                String(scope.browser)===process.env.PI_COMPUTER_USE_BROWSER_USE&&
+                String(scope.images)===process.env.SKY_DAILY_IMAGES,'lease_scope')
+            }
+            replyToParent({value:{ack:op,at:performance.timeOrigin+performance.now()}})
+            return
+          }
+          check(required.includes(name),'unexpected_tool')
+          const visual=name==='observe_ui'&&args.mode==='visual'
+          let chosen=frame?.root
+          if(name==='find_roots'){
+            if(scope)check(args.pid===scope.pid&&args.bundleId===scope.bundleId&&args.kind===scope.kind,'lease_scope')
+            check(!candidates&&(args.kind==='window'||flow&&['sheet','dialog','popover','menu'].includes(args.kind))&&(args.app||args.bundleId),'bad_scope')
+          }else if(name==='observe_ui'){
+            chosen??=candidates?.find(w=>w.ref===args.root)
+            check(chosen?.available&&args.root===chosen.ref,'bad_scope')
+            if(scope)check(chosen.windowId===scope.windowId&&digest(chosen.title)===scope.documentKey,'lease_scope')
+            if(visual&&!flow){
+              check(process.env.SKY_DAILY_ACCESS==='vision'&&frame?.complete&&!previewed&&args.readText==='never','bad_scope')
+              previewed=true
+            }else check(visual||args.mode==='semantic','bad_scope')
+          }else{
+            const a=args.actions[0]
+            if(flow){
+              check(writes&&frame&&args.stateId===frame.id&&performance.now()-frame.at<5000&&
+                args.actions.length===1&&drive===needsDrive(a.action),'bad_scope')
+              args={stateId:frame.id,actions:[prepare(frame,a)]}
+            }else check(writes&&frame?.complete&&args.stateId===frame.id&&performance.now()-frame.at<2000&&
+              args.actions.length===1&&['setText','press'].includes(a.action)&&
+              frame.nodes.some(n=>n.ref===a.ref&&n.visible&&(a.action==='setText'?n.canSet:n.canPress)),'bad_scope')
+          }
+          if(scope&&frame)check(digest(frame.root.title)===scope.documentKey&&
+            frame.root.windowId===scope.windowId&&frame.root.pid===scope.pid,'lease_scope')
+          if(checkMain&&name!=='find_roots')check(await checkMain(),'window_uncertain')
+          // The public act_ui uses PID delivery for wheel/drag, which AppKit
+          // canvases may silently ignore. Choose one physical delivery up front.
+          const input=name==='act_ui'?args.actions[0]:undefined
+          if(input?.action==='visualType'||input?.ref?.startsWith('@p')){
+            const {currentPlatformBackend:platform}=await import(platformEntry)
+            const value=await visualDispatch(platform,visualSession,frame,input,active)
+            visualSession=undefined
+            replyToParent({value})
+            return
+          }
+          if(drive&&input&&!input.ref&&['moveMouse','drag','scroll'].includes(input.action)){
+            check(frame.visual&&lookId,'bad_scope')
+            const {currentPlatformBackend:platform}=await import(platformEntry)
+            const {action,x,y,...params}=input
+            const pid=frame.root.pid
+            const front=await platform.getFrontmost(active)
+            check(front.pid===pid&&front.windowId===frame.root.windowId,'focus_changed')
+            active.throwIfAborted()
+            dispatched=performance.timeOrigin+performance.now()
+            const response=await platform.act({action,lookId,pid,policy:'foreground',
+              target:input.path?.[0]??{x,y},params:{...params,delivery:'hid'}},{signal:active,timeoutMs:6000})
+            lookId=undefined
+            check(!response.error&&response.performed?.delivery==='hid','unexpected_delivery')
+            replyToParent({value:{frame,outcome:response.outcome,delivery:'hid'}})
+            return
+          }
+          active.throwIfAborted()
+          if(input)dispatched=performance.timeOrigin+performance.now()
+          const reply=await gate.invoke(ctx,id,name,args,active)
+          active.throwIfAborted()
+          const d=reply.result?.details
+          check(!reply.isError&&d?.tool===name,'backend_error')
+          if(name==='find_roots'){
+            const main=flow&&singleMain(d,args)
+            if(main){
+              checkMain=async()=>{
+                try{
+                  const {currentPlatformBackend:platform}=await import(platformEntry)
+                  return await verifyMain(main,()=>platform.getFrontmost(active),await visualProbe(active))
+                }catch{active.throwIfAborted();return false}
+              }
+            }
+            d.mainVerified=!!checkMain&&await checkMain()
+            candidates=flow?flowRoots(d,args):roots(d,args)
+          }else{
+            if(name==='act_ui'&&!drive){
+              check(expectedDelivery(frame,input,d.execution,flow),'unexpected_delivery')
+            }
+            check(rootKey(d.target)===rootKey(chosen),'root_changed')
+            if(flow){
+              // 0.5.1 also reports target_closed for a temporarily unlisted
+              // window. Preserve the exact status after checking AX delivery
+              // and the source state. Neither status proves a field value.
+              if(name==='act_ui'&&!drive&&input.action==='setText'&&d.status!=='ok'){
+                check(d.baseStateId===frame.id,'state_changed')
+                check(d.target.windowTitle===chosen.title,'title_changed')
+                check(d.execution.steps[0].delivery==='ax','delivery_changed')
+                throw new Fault(['target_closed','post_action_observation_failed'].includes(d.status)?d.status:'unexpected_status')
+              }
+              frame=surface(d,chosen,frame)
+              if(scope)check(digest(frame.root.title)===scope.documentKey,'target_changed')
+              frame.visual=visual
+              if(scope?.pageKey){
+                const root={...frame.root,processStart:scope.processStart,documentKey:scope.documentKey}
+                check(documentScope({...frame,root})?.key===scope.pageKey,'document_changed')
+              }
+              lookId=d.lookId
+            }else frame=rejectOverlays(observeFrame(d,chosen,frame))
+          }
+          if(visual&&!flow){
+            const count=await previewWindow(reply.result.content,active)
+            replyToParent({value:{count}})
+            return
+          }
+          if(flow&&name!=='find_roots'){
+            const image=visual?reply.result.content.find(c=>c.type==='image'):undefined
+            if(visual)check(image?.data?.length&&image.data.length<=16*1024*1024,'no_image')
+            const x=d.execution
+            const tiles=image?await pixelTiles(image,frame.size,active):undefined
+            visualSession=undefined
+            if(image){
+              const {currentPlatformBackend:platform}=await import(platformEntry)
+              visualSession=await inspectVisual(platform,frame,image,active)
+            }
+            replyToParent({value:{frame,tiles,alternate:visualSession?.alternate,visualHash:image?digest(image.data):undefined,
+              image:process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
+              outcome:x?.outcome,delivery:x?.steps?.[0]?.delivery}})
+            return
+          }
+          // Never forward backend diagnostic text.
+          const keys=name==='find_roots'?['tool','windows','totalMatches','returned','hasMore','mainVerified']:
+            ['tool','status','kind','target','capture','view','baseStateId','outline','execution']
+          const details=Object.fromEntries(keys.map(k=>[k,d[k]]))
+          replyToParent({value:{isError:false,result:{details}}})
+        }catch(e){replyToParent({error:e instanceof Fault?e.message:true});stop()}
+        finally{connection.leave()}
+      }
+      process.once('disconnect',stop)
+      process.on('message',handle)
+      process.send?.({index:0,leaseId,value:{revision:releaseRevision,build,protocol,pid:process.pid,capability}})
+      if(!active.aborted)await new Promise<void>(resolve=>active.addEventListener('abort',()=>resolve(),{once:true}))
+      process.off('message',handle)
+      process.off('disconnect',stop)
+      scrub()
+      gate.shutdown()
+      if(!process.connected)await closeOrphan().catch(()=>{})
+      else process.disconnect?.()
+      return {content:[{type:'text',text:'closed'}]}
+    }
+  })
+  const cost={input:0,output:0,cacheRead:0,cacheWrite:0}
+  pi.registerProvider('dive-local',{baseUrl:'https://offline.invalid',apiKey:'local',api:'dive-local',
+    models:[{id:'worker',name:'Local',reasoning:false,input:['text'],cost,contextWindow:32000,maxTokens:1024}],
+    streamSimple(model){
+      const out=createAssistantMessageEventStream()
+      const msg={role:'assistant',content:[],api:model.api,provider:model.provider,model:model.id,
+        usage:{...cost,input:0,output:0,totalTokens:0,cost:{...cost,total:0}},stopReason:'stop',timestamp:Date.now()}
+      const emit=(type,extra={})=>out.push({type,contentIndex:0,partial:msg,...extra})
+      queueMicrotask(()=>{
+        emit('start')
+        if(!issued){
+          issued=true
+          const toolCall={type:'toolCall',id:'local-1',name:'dive_local',arguments:{}}
+          msg.content.push(toolCall);emit('toolcall_start');emit('toolcall_delta',{delta:'{}'})
+          emit('toolcall_end',{toolCall});msg.stopReason='toolUse'
+        }else{
+          const text='closed'
+          msg.content.push({type:'text',text});emit('text_start');emit('text_delta',{delta:text});emit('text_end',{content:text})
+        }
+        out.push({type:'done',reason:msg.stopReason,message:msg});out.end()
+      })
+      return out
+    }
+  })
+}

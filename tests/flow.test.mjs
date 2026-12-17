@@ -1,0 +1,450 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {createFlow,exactInsertion} from '../core/flow.mjs'
+import {prepare,flowRoots,surface,page} from '../core/surface.mjs'
+const window={kind:'window',windowId:22,windowRef:'@r1',nativeWindowRef:'w',windowTitle:'New',
+  bundleId:'org.example.app',app:'Example',pid:42,isOnscreen:true,isMinimized:false}
+const roots=windows=>({windows,returned:windows.length,hasMore:false})
+const q={kind:'window',bundleId:window.bundleId}
+const root=flowRoots(roots([window]),q)[0]
+function node(ref,role,extra={}){
+  return {ref:'@e'+ref,role:'AX'+role,subrole:'',title:'',description:'',value:'',identifier:'',children:[],...extra}
+}
+function data(children){
+  return {status:'ok',view:'full',capture:{stateId:'A',width:640,height:480},target:window,
+    outline:{root:node(1,'Window',{children})}}
+}
+function fixture(){
+  const f={writes:[],windows:[window],value:'',hash:'pixels',opens:0,closed:0}
+  const read=()=>{
+    const tree=data([node(2,'TextField',{title:'内容',value:f.value,canSetValue:!f.typeOnly,focused:true,isTextInput:true}),
+      node(3,'Button',{title:'发送',canPress:true}),node(4,'Row',{title:'蓝星',rect:{x:0,y:2,w:40,h:16}})])
+    f.mutate?.(tree.outline.root.children,tree)
+    const frame=surface(tree,root)
+    frame.visual=true
+    return {frame,tiles:f.tiles,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:'image-marker'}}
+  }
+  const flow=createFlow({
+    runningApp:async()=>({bundleId:q.bundleId}),
+    openDaily:async({drive})=>{
+      f.opens++
+      return {close:async()=>f.closed++,async invoke(name,args){
+        if(name==='find_roots')return {result:{details:roots(f.windows)}}
+        if(name==='act_ui'){
+          const action=args.actions[0]
+          f.writes.push(action)
+          f.drive=drive
+          if(action.action==='typeText')f.value+=action.text.repeat(f.copies??1)
+          if(f.lost)throw Error('payload')
+          if(action.action==='setText')f.value=action.text
+        }
+        return read()
+      }}
+    }
+  })
+  let i=0
+  const signal=new AbortController().signal
+  const invoke=async(raw,images=false)=>{
+    const id='call-'+(++i)
+    const r=await flow.run({id,raw:{version:3,appHint:'Example',...raw},signal,images})
+    const m={role:'toolResult',toolName:'dive_task',toolCallId:id,...r}
+    const content=flow.context([m])?.messages[0].content
+    const line=content?.[1]?.text
+    assert.equal(f.opens,f.closed)
+    return {...r.details,raw:r,content,data:line?JSON.parse(line.slice(line.indexOf('{'))):null,m}
+  }
+  return {f,flow,invoke,observe:options=>invoke({op:'observe',...options}),
+    act:(v,action,params)=>invoke({op:'act',frame:v.data.frame,action,...params})}
+}
+const send={action:'press',ref:'@e3'}
+
+test('only active model context sees controls, action arguments are rebuilt, frame is single use',async()=>{
+  const {flow,f,observe,act}=fixture()
+  const view=await observe()
+  assert.equal(view.data.controls[2].label,'发送')
+  assert.doesNotMatch(JSON.stringify(view.raw),/发送|蓝星|image-marker/)
+  assert.equal(view.content.length,2)
+  const next=await act(view,{action:'setText',ref:'@e2',text:'1',stateId:'ignored',shell:'ignored'})
+  assert.equal(next.state,'verified')
+  assert.equal(next.data.controls[1].value,'1')
+  const result=await act(next,send)
+  assert.equal(result.state,'dispatched')
+  assert.equal(result.verified,0)
+  assert.deepEqual(f.writes,[{action:'setText',ref:'@e2',text:'1'},send])
+  assert.equal((await act(next,send)).reason,'stale_frame')
+  assert.equal(f.writes.length,2)
+  assert.equal(flow.context([view.m,{role:'user'}]).messages[0].content.length,1)
+  flow.reset()
+  assert.equal(flow.context([view.m]),undefined)
+})
+
+test('new content invalidates the action and provides fresh evidence',async()=>{
+  const {f,observe,act}=fixture()
+  const view=await observe()
+  f.value='changed'
+  const next=await act(view,send)
+  assert.equal(next.state,'changed')
+  assert.equal(next.data.controls[1].value,'changed')
+  assert.equal(f.writes.length,0)
+})
+
+test('no guessed window, stale target or unobserved reference',async()=>{
+  const {f,observe,act}=fixture()
+  f.windows.push({...window,windowRef:'@r2',windowId:23})
+  const choices=await observe()
+  assert.equal(choices.state,'select_window')
+  assert.equal(choices.data.windows.length,2)
+  const view=await observe({windowId:22,query:'蓝星'})
+  assert.equal(view.data.controls.length,1)
+  assert.equal((await act(view,send)).reason,'unseen_target')
+  const fresh=await observe({windowId:22})
+  f.windows.shift()
+  assert.equal((await act(fresh,send)).reason,'target_changed')
+  assert.equal(f.writes.length,0)
+})
+
+test('visual payload is opt-in, changed pixels stop click even if AX is unchanged',async()=>{
+  const {f,invoke,act}=fixture()
+  const view=await invoke({op:'observe',vision:true},true)
+  assert.equal(view.content[2].data,'image-marker')
+  assert.doesNotMatch(JSON.stringify(view.raw),/image-marker/)
+  f.hash='pixels changed'
+  assert.equal((await act(view,{action:'click',ref:'@e4'})).reason,'pixels_changed')
+  assert.equal(f.writes.length,0)
+})
+
+test('preview never starts worker and stop blocks the rest of the agent turn',async()=>{
+  const {flow,f,observe,act}=fixture()
+  assert.equal((await observe({preview:true})).state,'preview')
+  assert.equal(f.opens,0)
+  const view=await observe()
+  flow.stop()
+  assert.equal((await act(view,send)).state,'cancelled')
+  assert.equal((await observe()).state,'cancelled')
+  assert.equal(f.opens,1)
+  flow.reset()
+  assert.equal((await observe()).state,'observed')
+})
+
+test('loss after dispatch reports uncertainty and no replay',async()=>{
+  const {f,observe,act}=fixture()
+  const view=await observe()
+  f.lost=true
+  const result=await act(view,send)
+  assert.equal(result.state,'unverified')
+  assert.equal(result.unknown,1)
+  assert.doesNotMatch(JSON.stringify(result),/payload/)
+  assert.equal((await act(view,send)).reason,'previous_action_unverified')
+  const fresh=await observe()
+  assert.equal((await act(fresh,send)).reason,'previous_action_unverified')
+  assert.equal(f.writes.length,1)
+})
+
+test('filter and page OCR and AX controls, omit hidden descendants, block secure fields',()=>{
+  const tree=data([node(2,'Group',{offscreen:true,children:[node(3,'StaticText',{value:'secret'})]}),
+    node(4,'Image',{text:[{string:'ORANGE 27'}]}),node(5,'Button',{title:'保存'})])
+  const frame=surface(tree,root)
+  assert.equal(page(frame,{query:'ORANGE'}).controls[0].ref,'@e4')
+  assert.equal(page(frame,{offset:2}).controls[0].label,'保存')
+  assert.doesNotMatch(JSON.stringify(page(frame)),/secret/)
+  assert.throws(()=>surface(data([node(2,'TextField',{subrole:'AXSecureTextField'})]),root),/protected_control/)
+  assert.throws(()=>surface({...tree,target:{...window,pid:90}},root),/target_changed/)
+})
+
+test('validate key, pointer, scroll, type and drag geometry including out-of-bounds paths',()=>{
+  const frame=surface(data([node(2,'TextField',{isTextInput:true,focused:true,rect:{x:10,y:10,w:20,h:30}})]),root)
+  const ref='@e2'
+  assert.throws(()=>prepare(frame,{action:'click',ref}),/need_visual_point/)
+  frame.visual=true
+  assert.deepEqual(prepare(frame,{action:'click',ref}),{action:'click',x:20,y:25,button:'left',clickCount:1})
+  for(const a of [{action:'moveMouse',x:2,y:2},{action:'keypress',ref,keys:['return']},
+    {action:'typeText',ref,text:'hi'},{action:'scroll',ref,scrollX:0,scrollY:60},
+    {action:'drag',path:[{x:50,y:50},{x:80,y:90}]}])assert.deepEqual(prepare(frame,a),a)
+  for(const a of [{action:'click',x:640,y:0},{action:'drag',path:[{x:50,y:50},{x:80,y:-9}]},
+    {action:'setText',ref,text:'abc'},{action:'execute'},{action:'scroll',ref,scrollY:0},
+    {action:'keypress',ref,keys:[]}])assert.throws(()=>prepare(frame,a))
+})
+
+test('activation and reading use the same canonical app even with a duplicate helper display name',async()=>{
+  const lookups=[]
+  const flow=createFlow({
+    openNamedApp:async target=>{lookups.push(target.query);return {state:'app_active'}},
+    runningApp:async query=>{lookups.push(query);throw Error('no desktop for this test')}
+  })
+  for(const [appHint,expected] of [['微信','com.tencent.xinWeChat'],['访达','com.apple.finder'],
+    ['计算器','com.apple.calculator'],['Daily Editor','Daily Editor']]){
+    flow.reset() // each app is an independent request
+    for(const op of ['open','task']){
+      await flow.run({id:op,raw:{version:3,op,appHint,goal:'打开应用查找并发送'},signal:new AbortController().signal})
+      assert.equal(lookups.at(-1),expected)
+    }
+  }
+})
+
+test('read long values in pages and retain ordinary labels mentioning credentials',()=>{
+  const s='a'.repeat(2048)+'第三段'
+  const frame=surface(data([node(2,'StaticText',{title:'修改密码说明',value:s})]),root)
+  const [row]=page(frame,{query:'说明'}).controls
+  assert.equal(row.nextText,2048)
+  assert.equal(page(frame,{query:row.ref,textOffset:row.nextText}).controls[0].value,'第三段')
+})
+
+test('typing needs one focused text editor, never a window, picture, list row or ambiguous focus',()=>{
+  const field=node(2,'TextField',{focused:true,isTextInput:true})
+  const action={action:'typeText',ref:'@e2',text:'lanxing'}
+  for(const nodes of [[{...field,focused:false}],[{...field,pictureOnly:true}],[{...field,isTextInput:false,role:'AXRow'}],
+    [field,{...field,ref:'@e3'}],[{...field,truncated:true}]]){
+    assert.throws(()=>prepare(surface(data(nodes),root),action))
+  }
+  const frame=surface(data([field]),root)
+  assert.throws(()=>prepare(frame,{...action,ref:'@e1'}),/need_focused_editor/)
+  for(const keys of [['return'],['delete'],['cmd','a'],['cmd','v'],['cmd','return']]){
+    assert.throws(()=>prepare(frame,{action:'keypress',ref:'@e1',keys}),/need_focused_control/)
+  }
+  assert.deepEqual(prepare(frame,action),action)
+  assert.equal(prepare(frame,{action:'keypress',ref:'@e1',keys:['cmd','f']}).ref,'@e1')
+})
+
+test('one verified insertion, no foreground retry or replay after refreshing',async()=>{
+  const {f,observe,act}=fixture()
+  const input={action:'typeText',ref:'@e2',text:'lanxing'}
+  assert.equal((await act(await observe(),input)).state,'verified')
+  assert.equal(f.drive,false)
+  assert.equal(f.writes[0].action,'setText')
+  assert.equal((await act(await observe(),input)).reason,'already_typed')
+  assert.equal(f.value,'lanxing')
+  assert.equal(f.writes.length,1)
+})
+
+test('uncertain or duplicated input prevents retries, alternate spelling and cleanup until new turn',async()=>{
+  for(const copies of [0,1,2]){
+    const {f,flow,observe,act}=fixture()
+    f.typeOnly=true
+    f.copies=copies
+    f.lost=copies===1
+    const input={action:'typeText',ref:'@e2',text:'蓝星'}
+    const failed=await act(await observe(),input)
+    assert.equal(failed.state,'unverified')
+    assert.equal(failed.unknown,1)
+    assert.equal(flow.readOnly,true)
+    for(const a of [input,{...input,text:'lanxing'},{action:'keypress',ref:'@e2',keys:['delete']},send]){
+      const fresh=await observe()
+      if(flow.halted){
+        assert.equal(fresh.reason,'no_progress')
+        assert.equal(fresh.raw.terminate,true)
+      }else{
+        assert.equal(fresh.state,'observed')
+        assert.equal((await act(fresh,a)).reason,'previous_action_unverified')
+      }
+    }
+    assert.equal(f.writes.length,1)
+    flow.reset()
+    assert.equal(flow.readOnly,false)
+  }
+})
+
+test('verify exact insertion even inside repeated text, reject replacements and duplicates',()=>{
+  for(const [before,after,text] of [['aaaa','aaaaaa','aa'],['abc','ababc','ab'],['a文','a中中国文','中中国']])
+    assert.equal(exactInsertion(before,after,text),true)
+  for(const [before,after,text] of [['','xxx','x'],['ab','aba','b'],['','', 'x'],['abc','xxabc','xy']])
+    assert.equal(exactInsertion(before,after,text),false)
+})
+
+test('a changing clock and recycled ref rebind to the unique fresh target, including after typing',async()=>{
+  const {f,observe,act}=fixture()
+  const view=await observe()
+  f.mutate=nodes=>{
+    nodes[0].ref=f.writes.length?'@e12':'@e7'
+    nodes.unshift(node(2,'StaticText',{value:String(performance.now())}))
+  }
+  const next=await act(view,{action:'setText',ref:'@e2',text:'sample'})
+  assert.equal(next.state,'verified')
+  assert.equal(next.rebound,true)
+  assert.equal(f.writes[0].ref,'@e7')
+  assert.equal(next.data.controls.find(n=>n.ref==='@e12').value,'sample')
+})
+
+test('changed target context, ambiguous name, partial view or moved geometry never dispatch',async()=>{
+  for(const mutate of [
+    nodes=>nodes.push(node(7,'Button',{title:'发送',canPress:true,rect:{x:10,y:10,w:50,h:40}})),
+    nodes=>nodes.push(node(7,'Dialog')),
+    nodes=>nodes.push(node(7,'Row',{title:'Other',selected:true})),
+    nodes=>nodes[0].focused=false,
+    nodes=>nodes[1].title='删除',
+    nodes=>nodes[1].rect={x:10,y:20,w:40,h:20},
+    nodes=>nodes[1].truncated=true,
+    nodes=>nodes[1].canPress=false,
+    nodes=>nodes.push(node(7,'Group',{title:'Other',children:nodes.splice(1,1)})),
+    (_,tree)=>tree.capture.width++
+  ]){
+    const {f,observe,act}=fixture()
+    const view=await observe()
+    f.mutate=mutate
+    const rejected=await act(view,send)
+    assert.equal(rejected.state,'changed')
+    assert.ok(rejected.data.frame)
+    assert.equal(f.writes.length,0)
+  }
+})
+
+test('local pixel comparison rejects a changed target or drag path and accepts a distant change',async()=>{
+  for(const [index,action,ok] of [[79,'click',true],[0,'click',false],[1,'click',false],[33,'drag',false]]){
+    const {f,observe,act}=fixture()
+    f.tiles=Array(80).fill('tile')
+    const view=await observe({vision:true})
+    f.tiles=f.tiles.with(index,'other')
+    f.hash='updated'
+    const result=await act(view,action==='click'?{action,x:50,y:50}:{action,path:[{x:50,y:50},{x:350,y:350}]})
+    assert.equal(result.state,ok?'dispatched':'changed')
+    assert.equal(result.attempts,ok?1:0)
+    assert.doesNotMatch(JSON.stringify(result),/tile/)
+  }
+})
+
+test('alternating stale, changed and invalid actions with reads terminate once and reset only for a new turn',async()=>{
+  const {flow,f,observe,act}=fixture()
+  const old=await observe()
+  await observe()
+  assert.equal((await act(old,send)).reason,'stale_frame')
+  const v=await observe()
+  f.value='external'
+  assert.equal((await act(v,send)).state,'changed')
+  const bad=await act(await observe(),{action:'typeText',ref:'@e1',text:'example'})
+  assert.equal(bad.reason,'need_focused_editor')
+  assert.equal(bad.halt,'no_progress')
+  assert.equal(bad.raw.terminate,true)
+  const opens=f.opens
+  assert.equal((await observe()).reason,'no_progress')
+  assert.equal(f.opens,opens)
+  assert.equal(f.writes.length,0)
+  flow.reset()
+  assert.equal((await observe()).state,'observed')
+})
+
+test('repeated reads and rotating no-op requests are bounded, verified work can continue',async()=>{
+  const {flow,observe,act}=fixture()
+  for(let i=1;i<=5;i++)assert.equal((await observe()).raw.terminate,i===5?true:undefined)
+  flow.reset()
+  for(let i=1;i<=12;i++)assert.equal((await observe({offset:i})).raw.terminate,i===12?true:undefined)
+  flow.reset()
+  let v=await observe()
+  for(let i=1;i<=13;i++){
+    v=await act(v,{action:'setText',ref:'@e2',text:String(i)})
+    assert.equal(v.state,'verified')
+    assert.equal(v.raw.terminate,undefined)
+  }
+})
+
+test('distinct pointer actions may alternate with visual reads while repeated no-op actions stop',async()=>{
+  const {flow,observe,act}=fixture()
+  for(let x=5;x<10;x++){
+    const v=await observe({vision:true})
+    assert.equal(v.raw.terminate,undefined)
+    assert.equal((await act(v,{action:'moveMouse',x,y:10})).state,'dispatched')
+  }
+  flow.reset()
+  for(let i=1;i<=3;i++){
+    const v=await observe({vision:true})
+    const out=await act(v,{action:'click',x:20,y:30})
+    assert.equal(out.raw.terminate,i===3?true:undefined)
+  }
+})
+
+test('unavailable windows keep their reason and never receive actions',async()=>{
+  for(const [delta,reason] of [[{isOnscreen:false},'window_offscreen'],[{isMinimized:true},'window_minimized'],
+    [{pairing:{confidence:'low'}},'window_uncertain'],[{sheetCount:1},'sheet_present']]){
+    const {invoke,f,observe}=fixture()
+    f.windows=[{...window,...delta}]
+    const list=await invoke({op:'windows'})
+    assert.equal(list.matches,1)
+    assert.equal(list.available,0)
+    assert.equal(list.data.windows[0].reason,reason)
+    const miss=await observe({windowId:22})
+    assert.equal(miss.reason,reason)
+    assert.equal(miss.attempts,0)
+    assert.equal(f.writes.length,0)
+  }
+})
+
+test('app list success does not obscure the last window failure on call twelve',async()=>{
+  const flow=createFlow({
+    listApps:async()=>Array(219).fill('synthetic'),
+    openNamedApp:async()=>({state:'app_active'}),
+    runningApp:async()=>({bundleId:q.bundleId}),
+    openDaily:async()=>({close:async()=>{},invoke:async()=>({result:{details:roots([{...window,isOnscreen:false}])}})})
+  })
+  const plan=['open','windows','observe','apps','open','windows','open','windows','observe','windows','windows','apps']
+  let out
+  for(const [i,op] of plan.entries()){
+    out=await flow.run({id:String(i),signal:new AbortController().signal,
+      raw:{op,version:3,appHint:op==='apps'?undefined:'Sample'+(i%3),...(op==='observe'?{windowId:22}:{})}})
+    assert.equal(!!out.terminate,i===11)
+  }
+  assert.equal(out.details.matches,219)
+  assert.equal(out.details.lastFailure,'window_offscreen')
+  assert.match(out.content[0].text,/窗口不在当前屏幕/)
+  assert.doesNotMatch(out.content[0].text,/已找到|已在本机列出/)
+})
+
+test('low score requires independent proof on one unfiltered standard main window',async()=>{
+  const {singleMain,verifyMain}=await import('../core/surface.mjs')
+  const w={...window,role:'AXWindow',subrole:'AXStandardWindow',isMain:true,isModal:false,
+    sheetCount:0,pairing:{confidence:'low',score:10},framePoints:{x:0,y:33,w:1470,h:830}}
+  const args={...q,pid:w.pid}
+  const d={...roots([w]),totalMatches:1}
+  assert.equal(singleMain(d,args),w)
+  assert.equal(flowRoots(d,args)[0].available,false)
+  const main={id:w.windowId,layer:0,box:[0,33,1470,830]}
+  const probe=async ([op])=>op==='layers'?[main]:{hit:true}
+  const mainVerified=await verifyMain(w,async()=>w,probe)
+  assert.equal(flowRoots({...d,mainVerified},args)[0].available,true)
+  for(const change of [{hasMore:true},{totalMatches:2},{windows:[w,w]}])
+    assert.equal(singleMain({...d,...change},args),undefined)
+  for(const change of [{text:'New'},{pid:43},{bundleId:'com.example.other'}])
+    assert.equal(singleMain(d,{...args,...change}),undefined)
+  for(const change of [{isMain:false},{isModal:true},{isMinimized:true},{isOnscreen:false},
+     {sheetCount:1},{pairing:{confidence:'low',score:9}}]){
+    assert.equal(flowRoots({...d,mainVerified,windows:[{...w,...change}]},args)[0].available,false)
+  }
+  for(const rows of [[],[main,main],[{...main,id:23}],[{...main,box:[1,33,1470,830]}]])
+    assert.equal(await verifyMain(w,async()=>w,async()=>rows),false)
+  assert.equal(await verifyMain(w,async()=>w,async ([op])=>op==='layers'?[main]:{hit:false}),false)
+  let first=true
+  assert.equal(await verifyMain(w,async()=>{if(first){first=false;return w}return {...w,pid:43}},probe),false)
+})
+
+test('static subject and order changes invalidate both preflight and readback',async()=>{
+  for(const when of ['before','after']){
+    const {f,observe,act}=fixture()
+    let person='甲'
+    f.mutate=nodes=>nodes.push(node(5,'StaticText',{value:person}),
+      node(6,'StaticText',{title:'订单编号',value:f.writes.length?'002':'001'}))
+    const start=await observe()
+    if(when==='before')person='乙'
+    const out=await act(start,{action:'setText',ref:'@e2',text:'one'})
+    assert.equal(out.reason,'subject_changed')
+    assert.equal(out.state,when==='before'?'changed':'unverified')
+    assert.equal(f.writes.length,when==='before'?0:1)
+  }
+})
+
+test('unknown submission stays fenced across a new request, ref, key, click or press',async()=>{
+  const {f,flow,observe,act}=fixture()
+  f.lost=true
+  assert.equal((await act(await observe(),send)).unknown,1)
+  f.lost=false
+  f.mutate=nodes=>{nodes[1].ref='@e19'}
+  for(const a of [{action:'keypress',keys:['return'],ref:'@e2'},{action:'click',x:40,y:70},{action:'press',ref:'@e19'}]){
+    flow.reset()
+    assert.equal((await act(await observe({vision:true}),a)).reason,'duplicate_effect')
+  }
+  assert.equal(f.writes.length,1)
+})
+
+test('unquoted compound command never becomes a replacement value',async()=>{
+  const {localCommand,compileLocalTask}=await import('../core/local-commands.mjs')
+  const parse=value=>compileLocalTask(localCommand('在 Sample 中把标题从草稿改成'+value))
+  assert.ok(parse('终稿，然后点预览').previewOnly)
+  for(const q of ['「终稿，然后点预览」','“终稿，然后点预览”','"终稿，然后点预览"'])
+    assert.equal(parse(q).rules[0].value,'终稿，然后点预览')
+})

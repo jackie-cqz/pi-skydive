@@ -1,0 +1,2582 @@
+{
+  "records": {
+    "web": {
+      "scenario": "web",
+      "passed": true,
+      "tools": {
+        "find_roots": 7,
+        "observe_ui": 41,
+        "act_ui": 13
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "deliveries": [
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "didnt",
+          "ax",
+          "ax_only",
+          "failed",
+          null
+        ]
+      ],
+      "checklist": {
+        "state": "verified",
+        "stage": "judge",
+        "attempts": 1,
+        "changes": 1,
+        "skipped": 1,
+        "commits": 0,
+        "simulated": false
+      },
+      "checkWrites": 1,
+      "reopen": {
+        "state": "verified",
+        "stage": "judge",
+        "attempts": 0,
+        "changes": 0,
+        "skipped": 2,
+        "commits": 0,
+        "simulated": false
+      },
+      "fixed": {
+        "state": "verified",
+        "stage": "judge",
+        "attempts": 3,
+        "changes": 3,
+        "skipped": 0,
+        "commits": 1,
+        "simulated": false,
+        "initialSecondAbsent": true,
+        "independent": true,
+        "requests": 1
+      },
+      "batch": {
+        "version": 2,
+        "op": "task",
+        "state": "verified",
+        "reason": null,
+        "simulated": false,
+        "attempts": 3,
+        "changes": 3,
+        "verified": 4,
+        "skipped": 0,
+        "unknown": 0,
+        "reads": 10,
+        "writes": 3,
+        "epoch": 2,
+        "peakQueue": 1,
+        "modelRequests": 2,
+        "usage": null,
+        "times": {
+          "firstChunk": 0.37466700000004494,
+          "firstIntent": 0.5698339999999007,
+          "firstStreamEnd": 0.6613749999996799,
+          "firstDispatch": 57.608249999999316,
+          "firstChange": 754.9322090000005,
+          "finalRead": 2808.5194169999995,
+          "total": 2808.6570840000004
+        },
+        "initialSecondAbsent": true,
+        "independent": true,
+        "requests": 1
+      },
+      "stream": {
+        "version": 2,
+        "op": "task",
+        "state": "verified",
+        "reason": null,
+        "simulated": false,
+        "attempts": 3,
+        "changes": 3,
+        "verified": 4,
+        "skipped": 0,
+        "unknown": 0,
+        "reads": 10,
+        "writes": 3,
+        "epoch": 2,
+        "peakQueue": 1,
+        "modelRequests": 2,
+        "usage": null,
+        "times": {
+          "firstChunk": 0.21337499999935972,
+          "firstIntent": 0.25658300000031886,
+          "firstStreamEnd": 2.2411659999997937,
+          "firstDispatch": 56.68670799999927,
+          "firstChange": 744.1590830000005,
+          "finalRead": 2754.684666000001,
+          "total": 2754.7581659999996
+        },
+        "initialSecondAbsent": true,
+        "independent": true,
+        "requests": 1
+      },
+      "lost": {
+        "independentMatch": true,
+        "state": "unverified",
+        "reason": "unverified_action",
+        "stage": "submit",
+        "attempts": 3,
+        "changes": 2,
+        "skipped": 0,
+        "commits": 1,
+        "simulated": false,
+        "initialSecondAbsent": true,
+        "independent": true,
+        "requests": 1
+      },
+      "retry": {
+        "state": "paused",
+        "reason": "duplicate_commit",
+        "stage": "initial",
+        "attempts": 0,
+        "changes": 0,
+        "skipped": 0,
+        "commits": 0,
+        "simulated": false
+      },
+      "history": [
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "pass"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "bookmark": {
+      "scenario": "bookmark",
+      "passed": true,
+      "tools": {
+        "find_roots": 4,
+        "observe_ui": 10,
+        "act_ui": 18
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "normal": {
+        "saves": 1,
+        "retries": 0,
+        "expected": "1bc5bb4d33b5650ef41ad21e6cd90b3ae18f0ca66da80312f908809b4d3621c7",
+        "receipt": "verified",
+        "disk": true,
+        "reopened": true,
+        "afterRestart": true
+      },
+      "deliveries": [
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ]
+      ],
+      "lost": {
+        "saves": 1,
+        "retries": 1,
+        "expected": "1bc5bb4d33b5650ef41ad21e6cd90b3ae18f0ca66da80312f908809b4d3621c7",
+        "receipt": "unverified",
+        "duplicateBlocked": true,
+        "disk": true,
+        "reopened": true,
+        "afterRestart": true
+      },
+      "history": [
+        {
+          "status": "no_matching_window"
+        },
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "unverified_action"
+        },
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "document": {
+      "scenario": "document",
+      "passed": true,
+      "tools": {
+        "find_roots": 4,
+        "observe_ui": 3,
+        "act_ui": 2
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "windows": [
+        [
+          "观察.txt",
+          true
+        ]
+      ],
+      "preview": [
+        {
+          "line": 2
+        },
+        {
+          "line": 3
+        }
+      ],
+      "deliveries": [
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ]
+      ],
+      "readback": true,
+      "saveRequests": 1,
+      "fileMatch": true,
+      "bytes": 48,
+      "unchanged": false,
+      "history": [
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "reconcile": {
+      "scenario": "reconcile",
+      "passed": true,
+      "tools": {
+        "find_roots": 11,
+        "observe_ui": 10,
+        "act_ui": 2
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "windows": [
+        [
+          "订单A.csv",
+          true
+        ],
+        [
+          "订单B.csv",
+          true
+        ],
+        [
+          "交接单.txt",
+          true
+        ]
+      ],
+      "differences": 2,
+      "original": "3db5717426365a18b58010749192c504dbd673c7556c2b34221b10c6389ac7a8",
+      "deliveries": [
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ]
+      ],
+      "readback": true,
+      "saveRequests": 1,
+      "fileMatch": true,
+      "bytes": 74,
+      "unchanged": false,
+      "history": [
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "sheet": {
+      "scenario": "sheet",
+      "passed": true,
+      "tools": {
+        "find_roots": 5,
+        "observe_ui": 5,
+        "act_ui": 3
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "windows": [
+        [
+          true,
+          true
+        ]
+      ],
+      "selection": {
+        "focus": true,
+        "formulaFocus": true,
+        "sheet": "库存",
+        "address": "B3",
+        "old": "7"
+      },
+      "deliveries": [
+        [
+          "typeText",
+          "didnt",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ]
+      ],
+      "afterInput": [
+        [
+          "layoutarea",
+          "内容区域",
+          "",
+          true
+        ],
+        [
+          "combo",
+          "名称框",
+          "B3",
+          false
+        ],
+        [
+          "document",
+          "编辑栏. B,3 10",
+          "",
+          true
+        ]
+      ],
+      "afterEnter": [
+        [
+          "layoutarea",
+          "内容区域",
+          "",
+          true
+        ],
+        [
+          "combo",
+          "名称框",
+          "B4",
+          false
+        ],
+        [
+          "document",
+          "编辑栏. B,4 ",
+          "",
+          true
+        ]
+      ],
+      "saveRequests": 1,
+      "fileMatch": true,
+      "history": [
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "discovery_only"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "stops": {
+      "scenario": "stops",
+      "passed": true,
+      "tools": {
+        "find_roots": 100,
+        "observe_ui": 180,
+        "act_ui": 40
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "rows": [
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeGeneration",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "queued",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "beforeDispatch",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "cancelled"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "inFlight",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "readback",
+          "after": 0,
+          "reason": "cancelled",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        }
+      ],
+      "backendRevocationMs": null,
+      "type": "Pi host AbortController",
+      "errorCode": "tool_error",
+      "deliveries": [
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ]
+      ],
+      "freezeP95": 0.12883299999884912,
+      "returnP95": 0.2944999999999709,
+      "groups": {
+        "beforeGeneration": {
+          "n": 20,
+          "p95": 0.15925000000004275,
+          "backendMeasured": false,
+          "state": "pass"
+        },
+        "queued": {
+          "n": 20,
+          "p95": 0.07562499999994543,
+          "backendMeasured": false,
+          "state": "pass"
+        },
+        "beforeDispatch": {
+          "n": 20,
+          "p95": 0.09070900000006077,
+          "backendMeasured": false,
+          "state": "pass"
+        },
+        "inFlight": {
+          "n": 20,
+          "p95": 0.12879099999918253,
+          "backendMeasured": false,
+          "state": "pass"
+        },
+        "readback": {
+          "n": 20,
+          "p95": 0.12883299999884912,
+          "backendMeasured": false,
+          "state": "pass"
+        }
+      },
+      "history": [
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "privacy": {
+      "scenario": "privacy",
+      "passed": true,
+      "tools": {
+        "find_roots": 80,
+        "observe_ui": 160,
+        "act_ui": 10
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "rows": [
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "duplicate",
+          "after": 0,
+          "reason": "ambiguous",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "stale",
+          "after": 0,
+          "reason": "stale_state",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "switch",
+          "after": 0,
+          "reason": "target_changed",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "dialog",
+          "after": 0,
+          "reason": "unexpected_overlay",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "disconnect",
+          "after": 0,
+          "reason": "runtime_error",
+          "unknown": 1,
+          "delivered": 1,
+          "state": "unverified"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "permission",
+          "after": 0,
+          "reason": "backend_error",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "sensitive",
+          "after": 0,
+          "reason": "protected_control",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        },
+        {
+          "stage": "injection",
+          "after": 0,
+          "reason": "missing_target",
+          "unknown": 0,
+          "delivered": 0,
+          "state": "paused"
+        }
+      ],
+      "backendRevocationMs": null,
+      "type": "injected on live tool responses",
+      "deliveries": [
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ]
+      ],
+      "history": [
+        {
+          "status": "pass"
+        }
+      ]
+    }
+  }
+}

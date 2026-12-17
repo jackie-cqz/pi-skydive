@@ -1,0 +1,82 @@
+{
+  "pass": true,
+  "source": "SkydiveApps",
+  "records": [
+    {
+      "app": "微信",
+      "denied": {
+        "state": "cancelled",
+        "reason": "cancelled",
+        "request": null,
+        "matched": false,
+        "reads": 0,
+        "attempts": 0
+      },
+      "lookup": {
+        "state": "cancelled",
+        "reason": "cancelled",
+        "request": "activate",
+        "matched": true,
+        "reads": 1,
+        "attempts": 0
+      }
+    },
+    {
+      "app": "Finder",
+      "denied": {
+        "state": "cancelled",
+        "reason": "cancelled",
+        "request": null,
+        "matched": false,
+        "reads": 0,
+        "attempts": 0
+      },
+      "lookup": {
+        "state": "cancelled",
+        "reason": "cancelled",
+        "request": "activate",
+        "matched": true,
+        "reads": 1,
+        "attempts": 0
+      }
+    },
+    {
+      "app": "计算器",
+      "denied": {
+        "state": "cancelled",
+        "reason": "cancelled",
+        "request": null,
+        "matched": false,
+        "reads": 0,
+        "attempts": 0
+      },
+      "lookup": {
+        "state": "cancelled",
+        "reason": "cancelled",
+        "request": "launch",
+        "matched": true,
+        "reads": 1,
+        "attempts": 0
+      }
+    },
+    {
+      "app": "SkydiveMissingAppQA",
+      "denied": {
+        "state": "cancelled",
+        "reason": "cancelled",
+        "request": null,
+        "matched": false,
+        "reads": 0,
+        "attempts": 0
+      },
+      "lookup": {
+        "state": "paused",
+        "reason": "app_missing",
+        "request": null,
+        "matched": false,
+        "reads": 1,
+        "attempts": 0
+      }
+    }
+  ]
+}

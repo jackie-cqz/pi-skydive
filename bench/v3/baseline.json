@@ -1,0 +1,18 @@
+{
+  "version": "0.8.1",
+  "source": "b6e19fa568d1eea07ada95b1c2bc35502306e1ad",
+  "archive": "ae154b750e6efdb22441bc9c6e639fb8c465370fdfe7488b60fba0386bfe1df9",
+  "runtime": "a2ea36f00b23e254f90e52c8cbfc0c80da1d5019c8de6851f0291eea980e13d4",
+  "releaseArchive": "3057cc9f6eac9c8a4ca51c82d2b1685310f5fcf4e14b4d7872c0a09ae63930b7",
+  "node": "v26.15.0",
+  "pi": "1.4.0",
+  "backend": "@injaneity/pi-computer-use@0.5.1",
+  "revision": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+  "backendArchive": "ec7fff45a3febbab2b5c302db1171f5f10d6ca85aacd892a9f422028246dcb79",
+  "backendLock": "063d83d1b33db70546535e400073c4cb757f9141932e8c7cb5673256aad5bf82",
+  "bridge": "1a7f933ff872903e95fca9ce53151f3e68a073d58bfffe8bff25d5c2adf100c1",
+  "SkydiveApps": "b84feb5a7355bbde284a5e553c7afef0917b6c0b14821b44ab488c520278b9cd",
+  "VisualProbe": "563be2e231ef61020905aec60c3de9913b9d207b2d82498e06ef00fc6c9826e5",
+  "LocalPreview": "a415e69d9d52e6cdd55e7988b2feb356a076e7ba5c151405641e30d2963eaf62",
+  "tests": 237
+}

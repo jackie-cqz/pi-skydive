@@ -1,0 +1,117 @@
+{
+  "pi": "1.4.0",
+  "cases": {
+    "canvas": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "open"
+      },
+      "result": {
+        "leaked": false,
+        "state": "app_active",
+        "unknown": 0,
+        "attempts": 2
+      },
+      "stopPanelDetected": false,
+      "prompts": [],
+      "after": {
+        "running": true,
+        "front": true,
+        "hidden": false
+      }
+    },
+    "catalog": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "apps"
+      },
+      "result": {
+        "leaked": false,
+        "state": "listed"
+      },
+      "stopPanelDetected": false,
+      "prompts": []
+    },
+    "windows": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "windows"
+      },
+      "result": {
+        "leaked": false,
+        "state": "listed"
+      },
+      "stopPanelDetected": false,
+      "prompts": []
+    },
+    "form": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "act",
+        "steps": [
+          "set",
+          "wait",
+          "set",
+          "press"
+        ]
+      },
+      "result": {
+        "leaked": false,
+        "state": "verified",
+        "unknown": 0,
+        "attempts": 3
+      },
+      "stopPanelDetected": false,
+      "prompts": [
+        "confirm"
+      ],
+      "clicks": 1,
+      "fieldsVerified": true
+    },
+    "calculator": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "open"
+      },
+      "result": {
+        "leaked": false,
+        "state": "app_active",
+        "unknown": 0,
+        "attempts": 1
+      },
+      "stopPanelDetected": false,
+      "prompts": [],
+      "after": {
+        "running": true,
+        "front": true,
+        "hidden": false
+      }
+    },
+    "wechat": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "open"
+      },
+      "result": {
+        "leaked": false,
+        "state": "app_active",
+        "unknown": 0,
+        "attempts": 1
+      },
+      "stopPanelDetected": false,
+      "prompts": [],
+      "after": {
+        "running": true,
+        "front": true,
+        "hidden": false
+      },
+      "request": "打开我的微信"
+    }
+  }
+}

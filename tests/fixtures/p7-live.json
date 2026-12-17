@@ -1,0 +1,586 @@
+{
+  "runs": [
+    {
+      "case": "normal",
+      "planner": "local",
+      "passed": true,
+      "trace": {
+        "ownWindow": true,
+        "outerCalls": 1,
+        "images": 0,
+        "result": {
+          "simulated": false,
+          "state": "verified",
+          "reason": null,
+          "modelRequests": 2,
+          "usage": null
+        },
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked",
+            "verification": "verified"
+          }
+        ],
+        "sent": [
+          {
+            "epoch": 1,
+            "at": 1615
+          },
+          {
+            "epoch": 2,
+            "at": 2676
+          },
+          {
+            "epoch": 2,
+            "at": 3278
+          }
+        ],
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        ],
+        "streamEnds": [
+          1571,
+          2644
+        ]
+      },
+      "native": [
+        {
+          "event": "ready",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "",
+          "second": ""
+        },
+        {
+          "event": "group",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "蓝组",
+          "second": ""
+        },
+        {
+          "event": "reveal",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "蓝组",
+          "second": ""
+        },
+        {
+          "event": "code",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "蓝组",
+          "second": "K-11"
+        },
+        {
+          "event": "click",
+          "clicks": 1,
+          "receipt": "预览完成",
+          "revealed": true,
+          "first": "蓝组",
+          "second": "K-11"
+        }
+      ]
+    },
+    {
+      "case": "normal",
+      "planner": "deepseek/deepseek-v4-flash",
+      "passed": true,
+      "trace": {
+        "ownWindow": true,
+        "outerCalls": 1,
+        "images": 0,
+        "result": {
+          "simulated": false,
+          "state": "verified",
+          "reason": null,
+          "modelRequests": 3,
+          "usage": {
+            "totalTokens": 1333
+          }
+        },
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked",
+            "verification": "verified"
+          }
+        ],
+        "sent": [
+          {
+            "epoch": 1,
+            "at": 1693
+          },
+          {
+            "epoch": 2,
+            "at": 2974
+          },
+          {
+            "epoch": 2,
+            "at": 3622
+          }
+        ],
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        ],
+        "streamEnds": [
+          1699,
+          2985,
+          4604
+        ]
+      },
+      "native": [
+        {
+          "event": "ready",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "",
+          "second": ""
+        },
+        {
+          "event": "group",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "青组",
+          "second": ""
+        },
+        {
+          "event": "reveal",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "青组",
+          "second": ""
+        },
+        {
+          "event": "code",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "青组",
+          "second": "M-23"
+        },
+        {
+          "event": "click",
+          "clicks": 1,
+          "receipt": "预览完成",
+          "revealed": true,
+          "first": "青组",
+          "second": "M-23"
+        }
+      ]
+    },
+    {
+      "case": "natural",
+      "input": "帮我把测试表单的分类填成绿组，等代号那一栏出来了填 Q-27，最后点一下预览，看看有没有显示预览完成。",
+      "planner": "deepseek/deepseek-v4-flash",
+      "passed": true,
+      "trace": {
+        "ownWindow": true,
+        "outerCalls": 1,
+        "images": 0,
+        "result": {
+          "simulated": false,
+          "state": "verified",
+          "reason": null,
+          "modelRequests": 3,
+          "usage": {
+            "totalTokens": 1333
+          }
+        },
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          },
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked",
+            "verification": "verified"
+          }
+        ],
+        "sent": [
+          {
+            "epoch": 1,
+            "at": 2755
+          },
+          {
+            "epoch": 2,
+            "at": 4101
+          },
+          {
+            "epoch": 2,
+            "at": 4787
+          }
+        ],
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ]
+          },
+          {
+            "present": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        ],
+        "parsed": true,
+        "interpretation": {
+          "totalTokens": 154
+        },
+        "streamEnds": [
+          2759,
+          4084,
+          5875
+        ]
+      },
+      "native": [
+        {
+          "event": "ready",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "",
+          "second": ""
+        },
+        {
+          "event": "group",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "绿组",
+          "second": ""
+        },
+        {
+          "event": "reveal",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "绿组",
+          "second": ""
+        },
+        {
+          "event": "code",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "绿组",
+          "second": "Q-27"
+        },
+        {
+          "event": "click",
+          "clicks": 1,
+          "receipt": "预览完成",
+          "revealed": true,
+          "first": "绿组",
+          "second": "Q-27"
+        }
+      ]
+    },
+    {
+      "case": "duplicate",
+      "planner": "local",
+      "passed": true,
+      "trace": {
+        "ownWindow": true,
+        "outerCalls": 1,
+        "images": 0,
+        "result": {
+          "simulated": false,
+          "state": "paused",
+          "reason": "ambiguous",
+          "modelRequests": 1,
+          "usage": null
+        },
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          }
+        ],
+        "sent": [
+          {
+            "epoch": 1,
+            "at": 1191
+          }
+        ],
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "streamEnds": [
+          1150
+        ]
+      },
+      "native": [
+        {
+          "event": "ready",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "",
+          "second": ""
+        },
+        {
+          "event": "group",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "蓝组",
+          "second": ""
+        },
+        {
+          "event": "reveal",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "蓝组",
+          "second": ""
+        }
+      ]
+    },
+    {
+      "case": "changed",
+      "planner": "local",
+      "passed": true,
+      "trace": {
+        "ownWindow": true,
+        "outerCalls": 1,
+        "images": 0,
+        "result": {
+          "simulated": false,
+          "state": "paused",
+          "reason": "prior_changed",
+          "modelRequests": 1,
+          "usage": null
+        },
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          }
+        ],
+        "sent": [
+          {
+            "epoch": 1,
+            "at": 1113
+          }
+        ],
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "streamEnds": [
+          1079
+        ]
+      },
+      "native": [
+        {
+          "event": "ready",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "",
+          "second": ""
+        },
+        {
+          "event": "group",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "蓝组",
+          "second": ""
+        },
+        {
+          "event": "group",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "外部变更",
+          "second": ""
+        },
+        {
+          "event": "reveal",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "外部变更",
+          "second": ""
+        }
+      ]
+    },
+    {
+      "case": "cancel",
+      "planner": "local",
+      "passed": true,
+      "trace": {
+        "ownWindow": true,
+        "outerCalls": 1,
+        "images": 0,
+        "result": {
+          "simulated": false,
+          "state": "cancelled",
+          "reason": "cancelled",
+          "modelRequests": 1,
+          "usage": null
+        },
+        "delivery": [
+          {
+            "delivery": "ax",
+            "policy": "ax_only",
+            "outcome": "worked"
+          }
+        ],
+        "sent": [
+          {
+            "epoch": 1,
+            "at": 1236
+          }
+        ],
+        "views": [
+          {
+            "present": [
+              true,
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "streamEnds": [
+          1196
+        ],
+        "atCancel": 1
+      },
+      "native": [
+        {
+          "event": "ready",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "",
+          "second": ""
+        },
+        {
+          "event": "group",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": false,
+          "first": "蓝组",
+          "second": ""
+        },
+        {
+          "event": "reveal",
+          "clicks": 0,
+          "receipt": "",
+          "revealed": true,
+          "first": "蓝组",
+          "second": ""
+        }
+      ]
+    }
+  ]
+}

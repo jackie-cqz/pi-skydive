@@ -1,0 +1,27 @@
+# Local builds, dependencies and test output
+/native/.build/
+node_modules/
+dist/
+*.tgz
+*.log
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Local credentials and editor state
+.env
+.env.*
+!.env.example
+.npmrc
+.pi/
+.codex/
+*.p12
+*.pfx
+*.key
+
+# Local exports and planning material
+/pilot-*.json
+/dive-bench-*.json
+/pi-dive-*.json
+/HANDOFF.md
+/Pi-Skydive*.html
