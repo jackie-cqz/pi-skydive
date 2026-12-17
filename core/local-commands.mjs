@@ -12,6 +12,14 @@ export function namedApplication(goal) {
 }
 
 export function localCommand(text){
+  const scoped=/^窗口「([^」]+)」\s+(.+)$/u.exec(text.trim())
+  if(!scoped)return parseCommand(text)
+  const raw=parseCommand(scoped[2])
+  requireThat(raw&&!['open','apps','windows'].includes(raw.op),'invalid_request')
+  return {...raw,windowTitle:scoped[1]}
+}
+
+function parseCommand(text){
   const goal=text.trim().replace(/。$/u,'')
   if(!goal||goal.length>1024||/[\r\n]/.test(goal))return
   const task=(appHint,op='task',extra={})=>({version:2,op,appHint,goal,...extra})

@@ -38,9 +38,9 @@ export function selector(app) {
 // Only the local command, preview and isolated fixtures pass a template compiler.
 // A model request supplies a typed operation. Its goal is descriptive, never code.
 export function compileTask(raw,template) {
-  shape(raw,['version','op','appHint','goal','constraints','until','steps','preview'])
+  shape(raw,['version','op','appHint','goal','constraints','until','steps','preview','windowTitle'])
   requireThat(raw.preview===undefined||typeof raw.preview==='boolean','invalid_request')
-  const {version,op,appHint,goal,constraints=[],until}=raw
+  const {version,op,appHint,goal,constraints=[],until,windowTitle}=raw
   requireThat(version===2 && ['open','apps','windows','task','observe','watch','apply','act'].includes(op),'invalid_request')
   const query=op==='apps' && appHint===undefined ? {} : selector(appHint)
   // Catalog queries never execute. Descriptive text can mention installed applications.
@@ -49,7 +49,11 @@ export function compileTask(raw,template) {
   requireThat(Array.isArray(constraints) && constraints.length<=8,'invalid_request')
   for(const s of constraints) safe(s)
   if(until!=null) safe(until)
-  const spec={op,query,appHint,goal,constraints,until}
+  if(windowTitle!==undefined){
+    requireThat(!['open','apps','windows'].includes(op),'invalid_request')
+    safe(windowTitle,512)
+  }
+  const spec={op,query,appHint,goal,constraints,until,windowTitle}
   if(['open','apps','windows'].includes(op)) {
     requireThat(raw.steps===undefined && raw.until===undefined && !constraints.length,'invalid_request')
     return {...spec,rules:[],writes:0}
@@ -112,7 +116,7 @@ export function compileTask(raw,template) {
 export function describeTask(task,userText) {
   const original=userText&&userText!==task.goal?'原始请求 · '+userText.replace(/[\p{C}\p{Zl}\p{Zp}]/gu,' ').slice(0,1024):''
   const action=({open:'启动或切到前台',apps:'本机查找应用',windows:'本机列出窗口'})[task.op]??task.op
-  return [original,(task.appHint??'全部应用')+' · '+action+' · '+task.goal,...task.constraints,task.preview,
+  return [original,(task.appHint??'全部应用')+' · '+action+' · '+task.goal,task.windowTitle&&'窗口 · '+task.windowTitle,...task.constraints,task.preview,
     ...task.rules.map(r=>[r.id,r.intent.op,r.target.parent,r.target.label,r.old===undefined?null:JSON.stringify(r.old),
       r.value===undefined?null:'→ '+JSON.stringify(r.value),r.receipt?.label].filter(Boolean).join(' ')),
     task.until?'核对 '+task.until:''].filter(Boolean).join('\n')

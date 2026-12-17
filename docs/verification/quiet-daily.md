@@ -2,7 +2,7 @@
 
 本文记录 0.4.0。后续版本已取消最后一次应用名确认，见[0.4.1 实测](direct-open.md)。
 
-2026-12-17，Pi Skydive 0.4.0，Pi 1.4.0，DeepSeek V4 Flash，macOS，pi-computer-use 0.5.1。[六项真实模型记录](quiet-daily.json)与[九项离线模型实机记录](daily.json)分别保存。
+2026-12-17，Pi Skydive 0.4.0，Pi 1.4.0，DeepSeek V4 Flash，macOS，pi-computer-use 0.5.1。[六项真实模型记录](quiet-daily.json)与[九项离线模型实机记录](daily-0.4.0.json)分别保存。
 
 | 真实模型任务 | Pi 阻塞提示次数 | 结果 |
 | --- | ---: | --- |

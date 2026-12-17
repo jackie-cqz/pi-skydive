@@ -1,4 +1,4 @@
-import {canUseDaily,dailyWindowAllowed,approveWindow,windowLabel} from './daily.mjs'
+import {canUseDaily,dailyWindowAllowed,selectDailyWindow,windowLabel} from './daily.mjs'
 import {openDaily} from '../drivers/daily.mjs'
 import { startStopPanel } from '../drivers/stop-panel.mjs'
 import {compileLocalTask} from './local-commands.mjs'
@@ -25,7 +25,9 @@ export async function executeV2({id,raw,userText,ctx,signal,update,gate,register
   const finish=report=>{
     // Esc may suppress Pi's tool_result event. Keep the local trial verdict.
     formProbe?.completed(report)
-    const msg=[titles[report.state],report.regions!=null?'本机识别区域 '+report.regions:'',report.verified!=null?'已核验 '+report.verified+' 项':'',
+    const hint=({ambiguous_window:'多个可用窗口，已停止。可在请求中注明完整窗口标题。',
+      window_not_found:'没有可用的同名窗口，已停止。',unavailable_window:'没有可操作的窗口。'})[report.reason]
+    const msg=[titles[report.state],hint,report.regions!=null?'本机识别区域 '+report.regions:'',report.verified!=null?'已核验 '+report.verified+' 项':'',
       report.attempts!=null&&report.op!=='application'?'写入尝试 '+report.attempts+' 次':'',report.matches!=null?'匹配 '+report.matches+' 项':'',report.reason].filter(Boolean).join(' · ')
     return text(msg,report)
   }
@@ -37,7 +39,7 @@ export async function executeV2({id,raw,userText,ctx,signal,update,gate,register
   try {
     signal.throwIfAborted()
     const task=(localCommand||simulation||formProbe?compileLocalTask:compileTask)(raw)
-    if(vision)requireThat(daily?.ready&&daily.vision&&task.op==='observe','vision_unavailable')
+    if(vision)requireThat(localCommand&&daily?.ready&&daily.vision&&task.op==='observe','vision_unavailable')
     // Only the explicitly loaded AppKit integration test supplies a probe.
     // Neither an environment switch nor any model argument enables it.
     if(formProbe) {
@@ -106,11 +108,16 @@ export async function executeV2({id,raw,userText,ctx,signal,update,gate,register
       await confirm('允许本地查找目标窗口？',summary+'\n只在本机列出匹配窗口。可能留下子调用参数。')
       await showStop()
     }
-    let approved=false
+    let writeReady=false
     driver=createBackend(async(name,args,active)=>{
       if(worker){
-        if(name==='act_ui')requireThat(approved,'write_disabled')
-        return worker.invoke(name,args,active)
+        if(name==='act_ui')requireThat(writeReady,'write_disabled')
+        const result=await worker.invoke(name,args,active)
+        if(task.windowTitle!==undefined&&name!=='find_roots'){
+          const title=result?.result?.details?.target?.windowTitle
+          requireThat(typeof title==='string'&&title.normalize('NFC')===task.windowTitle.normalize('NFC'),'target_changed')
+        }
+        return result
       }
       requireThat(audit()===sourceRevision,'backend_drift')
       requireThat(required.includes(name),'unexpected_tool')
@@ -128,11 +135,12 @@ export async function executeV2({id,raw,userText,ctx,signal,update,gate,register
     requireThat(windows.length,'no_window')
     let selected
     if(local){
-      selected=await approveWindow({windows,task,summary,vision,ui:ctx.ui,signal})
+      selected=selectDailyWindow(windows,task.windowTitle)
       signal.throwIfAborted()
       leaseStart=performance.now()
       ctx.ui.setStatus('dive','执行中 · Ctrl+Shift+X 停止')
     }else{
+      requireThat(task.windowTitle===undefined,'unsupported_window_filter')
       const labels=windows.map((w,i)=>windowLabel(w,i)+(w.available?'':' · 不可用'))
       const pick=await interruptible(ctx.ui.select('仅读取所选窗口的语义控件',labels,{signal}),signal)
       requireThat(labels.includes(pick),'cancelled')
@@ -178,7 +186,7 @@ export async function executeV2({id,raw,userText,ctx,signal,update,gate,register
       if(formProbe)await confirm('只填写本次测试表单并按预览？',summary+'\n最多 3 次操作，30 秒。后端可能采集目标窗图像，仅本机处理。')
       else if(local){
         requireThat(leaseStart!==undefined,'write_disabled')
-        approved=true
+        writeReady=true
       }else await confirm('仅操作合成控件？',summary+'\n最多 '+task.writes+' 次模拟写入，30 秒。')
     }
     signal.throwIfAborted()

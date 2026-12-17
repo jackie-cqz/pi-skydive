@@ -3,6 +3,12 @@
 import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
 import {writeFileSync} from 'node:fs'
 export default function modelOnly(pi){
+  const prompts:string[]=[]
+  writeFileSync('prompts.json','[]')
+  pi.on('ui_prompt_start',event=>{
+    prompts.push(event.kind)
+    writeFileSync('prompts.json',JSON.stringify(prompts))
+  })
   const cost={input:0,output:0,cacheRead:0,cacheWrite:0}
   pi.on('session_start',()=>{
     const names=pi.getAllTools().map(x=>x.name)

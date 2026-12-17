@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {canUseDaily,dailyWindowAllowed,approveWindow} from '../core/daily.mjs'
+import {canUseDaily,dailyWindowAllowed,selectDailyWindow} from '../core/daily.mjs'
 import {localCommand,compileLocalTask} from '../core/local-commands.mjs'
 import {applicationTarget} from '../drivers/applications.mjs'
 import {compileTask} from '../core/task-v2.mjs'
@@ -71,31 +71,29 @@ test('unsupported hosts retain preview, no desktop worker or writes',async()=>{
   assert.deepEqual(menu,[['只预览 · 不访问窗口','取消']])
 })
 
-test('confirm the window and plan together, refuse other windows and cancellation',async()=>{
+test('bind one eligible window without UI and stop on ambiguity, unavailable or mismatched titles',()=>{
   const w={app:'Example',kind:'window',bundleId:'org.example.test',available:true,title:'sample',pid:123,windowId:55}
   const protectedWindow={...w,bundleId:'com.apple.terminal'}
-  const second={...w,windowId:56}
-  const signal=new AbortController().signal
-  let calls=0
-  const choose=(windows,ui)=>approveWindow({windows,ui,signal,task:{writes:2},summary:'write plan'})
-  const single=await choose([w,protectedWindow],{confirm:(title,body)=>{
-    calls++
-    assert.match(title,/确认写入/)
-    assert.match(body,/123\/55.*org.example.test\nwrite plan/)
-    return true
-  }})
-  assert.equal(single,w)
-  const selected=await choose([w,second],{select:(title,labels)=>{
-    calls++
-    assert.match(title,/write plan/)
-    assert.equal(labels[0],'取消')
-    return labels[2]
-  }})
-  assert.equal(selected,second)
-  assert.equal(calls,2)
-  await assert.rejects(choose([protectedWindow],{}),/unavailable_window/)
-  await assert.rejects(choose([w],{confirm:()=>false}),/cancelled/)
-  await assert.rejects(choose([w,second],{select:()=>undefined}),/cancelled/)
+  const second={...w,title:'sample 2',windowId:56}
+  assert.equal(selectDailyWindow([w,protectedWindow]),w)
+  assert.equal(selectDailyWindow([w,{...second,available:false}]),w)
+  assert.equal(selectDailyWindow([w,second],'sample 2'),second)
+  assert.throws(()=>selectDailyWindow([w,second]),/ambiguous_window/)
+  assert.throws(()=>selectDailyWindow([w,{...second,title:w.title}],w.title),/ambiguous_window/)
+  assert.throws(()=>selectDailyWindow([w],'sam'),/window_not_found/)
+  assert.throws(()=>selectDailyWindow([protectedWindow]),/unavailable_window/)
+  assert.throws(()=>selectDailyWindow([]),/no_window/)
+})
+test('exact window filters are scoped to content requests, including local OCR',()=>{
+  for(const command of ['观察 Example','识图 Example','在「Example」中，在「分类」填写「蓝组」']){
+    const raw=localCommand('窗口「Example 2」 '+command)
+    assert.equal(compileLocalTask(raw).windowTitle,'Example 2')
+    assert.equal(raw.goal,command)
+  }
+  const raw=localCommand('观察 Example')
+  for(const windowTitle of ['',null,'title\nnext'])assert.throws(()=>compileTask({...raw,windowTitle}))
+  for(const op of ['apps','open','windows'])assert.throws(()=>compileTask({...raw,op,windowTitle:'Example 2'}))
+  assert.throws(()=>localCommand('窗口「Example 2」 打开微信'))
 })
 
 test('installed Pi daily TUI exercises the public entry and exposes no desktop primitives',async()=>{
@@ -103,11 +101,15 @@ test('installed Pi daily TUI exercises the public entry and exposes no desktop p
   const data=JSON.parse(await readFile(new URL('../docs/verification/daily.json',import.meta.url)))
   assert.equal(data.provider,'offline')
   assert.equal(data.pi,testedPi)
-  assert.deepEqual(data.results.map(r=>r.mode),['read','deny','natural','tool','duplicate','changed','disconnect','launch','vision'])
+  assert.deepEqual(data.results.map(r=>r.mode),['read','preview','natural','tool','duplicate','changed','ambiguous','targeted','disconnect','launch','vision'])
   for(const r of data.results){
     assert.ok(r.passed)
     assert.deepEqual(r.registry,{entry:1,exposed:0})
-    if('clicks' in r)assert.equal(r.clicks,Number(['natural','tool'].includes(r.mode)))
+    assert.equal(r.confirmations,0)
+    assert.equal(r.stopPanelDetected,false)
+    if('clicks' in r)assert.equal(r.clicks,Number(['natural','tool','targeted'].includes(r.mode)))
+    if(['targeted','ambiguous'].includes(r.mode))assert.equal(r.otherUntouched,true)
+    if(r.mode==='disconnect')assert.equal(r.interruptedAfterFirst,true)
   }
 })
 
@@ -129,7 +131,7 @@ test('explicit previews and incomplete tasks do not ask questions or touch the d
   assert.equal((await run({...plan,preview:'no'})).details.state,'paused')
 })
 
-test('installed Pi real model evidence counts blocking prompts and checked app state',async()=>{
+test('archived 0.4.0 model evidence counts previous blocking prompts and checked app state',async()=>{
   const {readFile}=await import('node:fs/promises')
   const {cases,pi}=JSON.parse(await readFile(new URL('../docs/verification/quiet-daily.json',import.meta.url)))
   assert.equal(pi,testedPi)
@@ -146,4 +148,22 @@ test('installed Pi real model evidence counts blocking prompts and checked app s
   }
   assert.equal(cases.form.clicks,1)
   assert.ok(cases.form.fieldsVerified)
+})
+
+test('real Pi observation, text wait and dynamic edits complete without blocking prompts',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const {cases,pi}=JSON.parse(await readFile(new URL('../docs/verification/direct-window.json',import.meta.url)))
+  assert.equal(pi,testedPi)
+  for(const [name,op] of [['observe','observe'],['watch','watch'],['form','act']]){
+    const row=cases[name]
+    assert.equal(row.call.op,op)
+    assert.ok(row.passed&&row.call.ok&&!row.result.leaked)
+    assert.equal(row.stopPanelDetected,false)
+    assert.deepEqual(row.prompts,[])
+    assert.equal(row.result.unknown,0)
+    assert.equal(row.result.attempts,name==='form'?3:0)
+    assert.equal(row.clicks,name==='form'?1:0)
+  }
+  assert.ok(cases.form.fieldsVerified)
+  assert.deepEqual(cases.form.call.steps,['set','wait','set','press'])
 })

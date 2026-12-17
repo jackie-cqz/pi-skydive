@@ -12,6 +12,8 @@ cases={
     'calculator':dict(request='麻烦把我 Mac 上那个计算器调到前面来吧',ops=['open'],app='计算器',bundle='com.apple.calculator',path='/System/Applications/Calculator.app'),
     'catalog':dict(request='帮我查一下这台 Mac 上有哪些名字带 Calculator 的应用，只列出来就好',ops=['apps'],app='Calculator',bundle='com.apple.calculator'),
     'windows':dict(request='请帮我列一下 SkydiveForm 现在有哪些窗口',ops=['windows'],app='SkydiveForm',bundle='local.pi.skydive.form'),
+    'observe':dict(request='直接读取一下 SkydiveForm 窗口里的控件，在本机显示就好。',ops=['observe'],app='SkydiveForm',bundle='local.pi.skydive.form'),
+    'watch':dict(request='帮我等到 SkydiveForm 窗口出现「动态表单验证」这行文字，出现了就停。',ops=['watch'],app='SkydiveForm',bundle='local.pi.skydive.form'),
     'form':dict(request='帮我处理一下 SkydiveForm 的表单吧。先把空白的「分类」填成「蓝组」，等「代号」输入框出现，给这个空框填上「K-11」。最后点一下「预览」按钮，看到「预览完成」才算好。',ops=['act','task','apply'],app='SkydiveForm',bundle='local.pi.skydive.form')
 }
 
@@ -36,7 +38,7 @@ def report(base,case,state,**extra):
     if not call['ok'] or result.get('state')!=state or result.get('unknown',0) or result['leaked']:
         raise RuntimeError(str([call,result]))
     prompts=read(base,'prompts')
-    if len(prompts)!=int(state=='verified'):raise RuntimeError('unexpected UI '+str(prompts))
+    if prompts:raise RuntimeError('unexpected UI '+str(prompts))
     return dict(model=model,request=case['request'],call=call,result=result,prompts=prompts,**extra,passed=True)
 
 def check_app(base,case,keys,wait):

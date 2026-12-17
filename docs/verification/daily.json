@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "pi": "1.4.0",
   "backend": "0.5.1",
   "provider": "offline",
@@ -13,10 +13,10 @@
       "clicks": 0,
       "passed": true,
       "stopPanelDetected": false,
-      "confirmations": 1
+      "confirmations": 0
     },
     {
-      "mode": "deny",
+      "mode": "preview",
       "registry": {
         "entry": 1,
         "exposed": 0
@@ -24,7 +24,7 @@
       "clicks": 0,
       "passed": true,
       "stopPanelDetected": false,
-      "confirmations": 1
+      "confirmations": 0
     },
     {
       "mode": "natural",
@@ -35,7 +35,7 @@
       "clicks": 1,
       "passed": true,
       "stopPanelDetected": false,
-      "confirmations": 1
+      "confirmations": 0
     },
     {
       "mode": "tool",
@@ -46,7 +46,7 @@
       "clicks": 1,
       "passed": true,
       "stopPanelDetected": false,
-      "confirmations": 1
+      "confirmations": 0
     },
     {
       "mode": "duplicate",
@@ -57,7 +57,7 @@
       "clicks": 0,
       "passed": true,
       "stopPanelDetected": false,
-      "confirmations": 1
+      "confirmations": 0
     },
     {
       "mode": "changed",
@@ -68,7 +68,31 @@
       "clicks": 0,
       "passed": true,
       "stopPanelDetected": false,
-      "confirmations": 1
+      "confirmations": 0
+    },
+    {
+      "mode": "ambiguous",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 0,
+      "otherUntouched": true,
+      "passed": true,
+      "stopPanelDetected": false,
+      "confirmations": 0
+    },
+    {
+      "mode": "targeted",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 1,
+      "otherUntouched": true,
+      "passed": true,
+      "stopPanelDetected": false,
+      "confirmations": 0
     },
     {
       "mode": "disconnect",
@@ -77,6 +101,7 @@
         "exposed": 0
       },
       "passed": true,
+      "interruptedAfterFirst": true,
       "stopPanelDetected": false,
       "confirmations": 0
     },
@@ -99,7 +124,7 @@
       "clicks": 0,
       "passed": true,
       "stopPanelDetected": false,
-      "confirmations": 1
+      "confirmations": 0
     }
   ]
 }
