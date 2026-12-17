@@ -5,9 +5,10 @@ const names=new Set(('clockError turnStart outerToolStart leaseAcquire packageCh
 export function settings(env=process.env){
   const reuse=env.PI_SKYDIVE_REUSE??'turn',plan=env.PI_SKYDIVE_PLAN??'stream'
   const trace=env.PI_SKYDIVE_TRACE==='metrics'?'metrics':'off'
+  const visualPlan=env.PI_SKYDIVE_VISUAL_PLAN
   const autonomous=env.PI_SKYDIVE_AUTONOMOUS??'off'
   const valid=['off','shadow','batch','stream'].includes(autonomous)&&['off','task','turn'].includes(reuse)&&['step','batch','stream','auto'].includes(plan)
-  return Object.freeze(valid?{reuse,plan,trace,...(plan==='auto'?{autonomous}:{})}:{reuse:'off',plan:'step',trace})
+  return Object.freeze(valid?{reuse,plan,trace,...(['ocr','image'].includes(visualPlan)&&plan==='auto'?{visualPlan}:{}),...(plan==='auto'?{autonomous}:{})}:{reuse:'off',plan:'step',trace})
 }
 
 // Bounded numeric events only. Never record arbitrary keys or exception text.

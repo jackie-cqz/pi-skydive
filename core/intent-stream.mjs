@@ -10,12 +10,12 @@ const grammar=[
   'Terminate EVERY line with LF, including the last line.'
 ].join('\n')
 
-export function planner(ctx,model,input,signal,instructions=grammar){
+export function planner(ctx,model,input,signal,instructions=grammar,image){
   check(ctx.model===model&&model&&ctx.modelRegistry?.streamSimple,'missing_model')
   const deepseek=model.provider==='deepseek'
   const systemPrompt=instructions+(deepseek?'\nAppend <END> on a new line after the final LF.':'')
   return ctx.modelRegistry.streamSimple(model,{systemPrompt,
-    messages:[{role:'user',content:JSON.stringify(input),timestamp:Date.now()}]},{
+    messages:[{role:'user',content:image?[{type:'text',text:JSON.stringify(input)},image]:JSON.stringify(input),timestamp:Date.now()}]},{
     signal,maxTokens:1024,timeoutMs:25000,maxRetries:0,
     ...(deepseek?{onPayload:p=>({...p,thinking:{type:'disabled'},stop:['<END>']})}:{})
   })

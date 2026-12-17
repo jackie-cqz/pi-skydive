@@ -1,3 +1,5 @@
+import {visualPlan} from './visual-plan.mjs'
+import {navigation,navigationChoice,navigationEvidence,navigationLedger,transfer,transferEndpoint,recheckSource} from './navigation.mjs'
 import {semanticGoals,semanticGrant} from './planner-view.mjs'
 import {semanticRun} from './semantic-run.mjs'
 import {directItems} from './direct.mjs'
@@ -59,6 +61,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
   let turn=new AbortController()
   const views=new Map()
   let guard=progressGuard()
+  let ledger=navigationLedger(),sourceWindow
   let ticket,stopped=false,epoch=0,readOnly=false
   const insertions=new Set(),reopenTokens=new Set()
   let lastFailure,notified=false
@@ -70,6 +73,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
     guard=progressGuard()
     stopped=stop
     epoch++
+    ledger=navigationLedger();sourceWindow=undefined
     views.clear()
     readOnly=false
     insertions.clear()
@@ -153,6 +157,9 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       if(writes)check(previous&&r.frame===previous.token&&normal(app)===normal(previous.app),'stale_frame')
       if(writes)check(previous.turn===start&&previous.message===digest([userEntry,userText])&&
         previous.expires>performance.now(),'stale_frame')
+      const choice=op==='act'&&r.action.action==='navigate'?navigationChoice(previous,r.action):undefined
+      const spec=transfer(userText,app)
+      if(spec&&writes)check(choice?.op==='transfer','transfer_required')
       const semantic=multi&&r.mode==='autonomous'
       const scope=multi?(semantic?semanticGrant:grant)(r,previous,userText,config,ctx):null
       const writable=writes&&scope?.transport!=='shadow'
@@ -172,7 +179,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       const visual=writes?previous.visual:!!r.vision
       // 0.5.1 may replay a keyboard action in foreground when an AX value
       // appears unchanged. Its headless transaction sends only one PID event sequence.
-      const drive=writes&&!multi&&needsDrive(r.action.action)
+      const drive=writes&&!multi&&needsDrive(choice?.action?.action??r.action.action)
       active()
       const windowId=r.windowId??(writes?previous.identity[2]:undefined)
       const knownRead=op==='observe'&&profile?.title.test(r.windowTitle)
@@ -184,6 +191,15 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         access:writes?'write':'read',drive,browser:true,images:visual&&images}:null
       const acquire=()=>manager.acquire({key,signal,flow:true,writes:writable,browser:true,drive,images:visual&&images,trace,
         watch:op==='watch',retain:config.reuse==='turn'&&!!key})
+      let transferAction
+      if(choice?.op==='transfer'){
+        check(spec&&sourceWindow?.message===previous.message,'stale_source')
+        transferAction=await recheckSource({source:sourceWindow,spec,destination:previous.frame,
+          open:opts=>manager.acquire({...opts,trace,retain:false,key:null}),signal,active,
+          query:{kind:'window',pid:resolved.pid,bundleId:resolved.bundleId,text:spec.source},
+          roots:flowRoots,attach:w=>attachIdentity(w,resolved,profile)})
+        sourceWindow=undefined
+      }
       worker=await acquire()
       let executionSignal=signal
       const invoke=async(name,args)=>{
@@ -237,7 +253,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         recover,dispatch:key=>{dispatched=key},delay:api.delay})
       let engine=makeEngine(root)
       const {observe}=engine
-      const publish=(result,state,extra={})=>{
+      const publish=async(result,state,extra={})=>{
         const {frame,image,visualHash}=result
         active()
         const data=page(frame,writes?{}:r)
@@ -252,6 +268,21 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         const token=randomBytes(6).toString('hex')
         ticket={app,kind,token,turn:start,message:digest([userEntry,userText]),expires:performance.now()+30000,filter:windowFilter,identity:identity(frame.root),frame,pageKey,visual,visualHash,tiles:result.tiles,alternate:result.alternate,
           refs:new Set([...data.controls,...(data.popup?.items??[])].map(n=>n.ref))}
+        if(!readOnly&&!frame.obstructed&&state!=='unverified'){
+          try{
+            ticket.navigation=navigation(ticket,userText,ledger)
+            if(spec&&frame.root.title===spec.source&&!writes){
+              transferEndpoint(frame,spec.source,spec.field)
+              sourceWindow=ticket
+              data.transfer='observe_destination'
+            }else if(spec&&frame.root.title===spec.destination&&!writes&&sourceWindow?.message===ticket.message){
+              const to=transferEndpoint(frame,spec.destination,spec.target)
+              check(ticket.refs.has(to.ref)&&!to.value,'unsafe_field')
+              ticket.navigation=[{op:'transfer',id:'n1',label:spec.target}]
+            }
+            if(ticket.navigation.length)data.navigation=ticket.navigation.map(({op,id,label})=>({op,id,label}))
+          }catch(e){if(!(e instanceof Fault))throw e}
+        }
         if(config.plan==='auto'&&!readOnly&&!writes&&op!=='watch'&&pageKey){
           ticket.policy=config
           try{
@@ -270,6 +301,13 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
               }catch(err){if(!(err instanceof Fault))throw err}
             }
           }
+        }
+        if(!writes&&state==='observed'&&visual&&config.plan==='auto'&&config.visualPlan&&ticket.navigation?.length){
+          const proposal=await visualPlan({ticket,image,images,mode:config.visualPlan,ctx,trace,signal,active,stats})
+          active()
+          check(ticket?.token===token,'stale_frame')
+          if(proposal)data.recommendedNavigation=proposal
+          extra={...extra,modelRequests:stats.modelRequests??0}
         }
         return finish(state,extra,{state,frame:token,visual,...data},image)
       }
@@ -309,30 +347,45 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
             rotate=rotate||config.reuse==='off'&&stats.attempts<scope.items.length
             return result
           }})
-        return result.latest?publish(result.latest,result.state,result.extra):finish(result.state,result.extra)
+        return result.latest?await publish(result.latest,result.state,result.extra):finish(result.state,result.extra)
       }
       current=await observe()
       if(!writes){
-        if(op!=='watch')return publish(current,'observed')
+        if(op!=='watch')return await publish(current,'observed')
         const until=performance.now()+timeout
         while(!match(current.frame,r.until)){
-          if(performance.now()>=until)return publish(current,'paused',{reason:'wait_timeout'})
+          if(performance.now()>=until)return await publish(current,'paused',{reason:'wait_timeout'})
           await sleep(250,undefined,{signal})
           current=await observe()
         }
-        return publish(current,'verified',{verified:1})
+        return await publish(current,'verified',{verified:1})
       }
       let action
-      try{action=bind(previous,current,r.action,pixels)}
+      try{
+        if(choice&&choice.op!=='transfer'){
+          const fresh=navigation({...previous,frame:current.frame,refs:new Set([
+            ...current.frame.nodes,...(current.frame.popup?.rows??[])].map(n=>n.ref))},userText,ledger)
+          check(fresh.some(n=>n.op===choice.op&&n.label===choice.label&&same(n.box,choice.box)),'navigation_changed')
+        }
+        action=bind(previous,current,transferAction??choice?.action??r.action,pixels)
+      }
       catch(e){
         if(['subject_changed','target_changed','tree_changed','focus_changed','overlay_changed','pixels_changed'].includes(e.message))
-          return publish(current,'changed',{reason:e.message})
+          return await publish(current,'changed',{reason:e.message})
         throw e
       }
-      const result=await engine.executeOne(current,action)
+      if(choice){
+        check(previous.expires>performance.now(),'stale_frame')
+        const process=processForWindow(await api.runningApp(query,signal),resolved.pid)
+        check(previous.frame.root.processStart&&process.processStart===previous.frame.root.processStart,'target_changed')
+        active()
+      }
+      const proof=choice&&!['transfer','visualType','search'].includes(choice.op)
+      const result=await engine.executeOne(current,action,proof?
+        next=>navigationEvidence(choice,current.frame,next.frame,ledger):undefined,proof?choice:undefined)
       if(result.state==='verified')trace.mark('finalVerify')
       effect=result.effect
-      return result.next?publish(result.next,result.state,result.extra):finish(result.state,result.extra)
+      return result.next?await publish(result.next,result.state,result.extra):finish(result.state,result.extra)
     }catch(e){
       const reason=signal.aborted||start!==epoch?'cancelled':e instanceof Fault?e.message:'runtime_error'
       return finish(stats.unknown?'unverified':reason==='cancelled'?'cancelled':'paused',{reason,unknown:stats.unknown})

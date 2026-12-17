@@ -81,7 +81,8 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
     const key=digest([identity(root),{...action,ref:target&&[target.role,target.identifier,target.label,target.box]}])
     active()
     dispatch(key)
-    if(transition)check(action.action==='press'&&
+    if(transition)check((transition.id?.startsWith('n')&&
+      ['selectRow','scrollPage','reveal','openMenu','pickMenu','focus','popup'].includes(transition.op))||action.action==='press'&&
       (transition.op==='ensure'&&target.role==='CheckBox'||transition.op==='choose'&&target.role==='RadioButton'),'invalid_transition')
     const pending=effects.reserve(before,action,transition)
     busy=true
