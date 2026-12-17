@@ -7,6 +7,15 @@ mkdir -p "$tmp/staged"
 archive="pi-skydive-$(node -p 'require("./package.json").version').tgz"
 npm pack --offline --ignore-scripts --cache "$tmp/cache" --pack-destination "$tmp" --silent
 tar -xzf "$tmp/$archive" -C "$tmp/staged"
+# Include the audited JavaScript/Swift sources and upstream license only.
+# Never package or replace the user's TCC-authorized binary.
+if test -d dist/p6/node_modules/@injaneity/pi-computer-use; then
+  node scripts/bundle-daily.mjs "$tmp/staged/package"
+  COPYFILE_DISABLE=1 tar -czf "$tmp/$archive" -C "$tmp/staged" package
+else
+  echo "No pinned backend available. Refusing to publish a partial daily package." >&2
+  exit 1
+fi
 cd "$tmp/staged/package"
 export PI_OFFLINE=1 PI_CODING_AGENT_DIR="$tmp/pi"
 test ! -d native/.build

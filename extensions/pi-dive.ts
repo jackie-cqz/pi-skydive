@@ -1,3 +1,5 @@
+import {dailyStatus,verifyDaily} from '../drivers/daily.mjs'
+import {dailyRequest} from '../core/daily.mjs'
 import {installNestedPrivacy} from '../core/nested-privacy.mjs'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
@@ -11,13 +13,34 @@ export default function (pi: ExtensionAPI) {
 }
 
 export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any) {
-  // Opt-in on a dedicated session only. Production starts in preview mode.
-  const enabled=simulation||['observe','applications'].includes(process.env.PI_SKYDIVE_V2??'')
+  // Default daily sessions expose only the high-level tool. The existing
+  // dedicated probe and preview modes retain their original restrictions.
+  const mode=process.env.PI_SKYDIVE_V2??'daily'
+  const daily=!simulation&&!formProbe&&mode==='daily'&&VERSION===testedPi&&process.platform==='darwin'
+  const enabled=daily||simulation||['observe','applications'].includes(mode)
   installNestedPrivacy(pi)
   let gate=interlock()
   if(enabled) pi.on('tool_call',async e=>gate.check(e))
   pi.on('session_start',async()=>{gate.shutdown();gate=interlock()})
   const session = createSession(VERSION)
+  const options=()=>({registered:()=>pi.getAllTools(),gate,enabled,simulation,resolveRecipe,formProbe,
+    daily:daily?dailyStatus():undefined})
+  async function localInput(text,ctx,explicit=false){
+    if(!daily||ctx.mode!=='tui'||!ctx.hasUI)return false
+    let raw
+    try{raw=dailyRequest(text,{explicit})}catch{
+      ctx.ui.notify('桌面任务的应用或目标不明确，未执行。','warning')
+      return true
+    }
+    if(!raw)return false
+    const result=await session.v2({...options(),ctx,raw,vision:explicit&&/^(识图|OCR)\s+/iu.test(text.trim())})
+    ctx.ui.notify(result.content[0].text,result.details.reason?'warning':'info')
+    return true
+  }
+  if(daily)pi.on('input',async(event,ctx)=>{
+    if(event.source!=='interactive'||event.images?.length||event.streamingBehavior||event.text.startsWith('/'))return
+    if(await localInput(event.text,ctx))return {action:'handled'}
+  })
   pi.registerCommand('dive-desktop', {
     description:'P5 本机窗口 · apps 查看配置，默认预览。示例 finder 选择 "项目草稿"',
     async handler(args,ctx) {
@@ -26,8 +49,9 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
     }
   })
   pi.registerCommand('dive', {
-    description: '本机受限任务 · /dive form 或 /dive 7+2，默认预览',
+    description: '桌面任务 · /dive 打开微信、/dive 观察 访达、/dive form、/dive 7+2',
     async handler(args, ctx) {
+      if(await localInput(args,ctx,true))return
       const result = await session.execute(args, ctx)
       ctx.ui.notify(result.content[0].text, 'info')
     }
@@ -43,6 +67,19 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
   pi.registerCommand('dive-doctor', {
     description: '只读检查 Pi、模型配置及本机助手',
     async handler(_, ctx) {
+      if(daily&&['','v2'].includes(_.trim())){
+        const status=dailyStatus()
+        let ready=false
+        try{await verifyDaily(AbortSignal.timeout(6000));ready=true}catch{}
+        ctx.ui.notify(['Pi '+VERSION+' · 日常桌面入口',
+          '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
+          '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
+          '只读和写入 · 手动选窗，写入前核对步骤，默认预览',
+          '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
+          '本机 OCR · '+(status.vision?'已安装':'未安装'),
+          '桌面图像外发关闭 · 不注册底层桌面工具'].join('\n'),ready?'info':'warning')
+        return
+      }
       if(_.trim()==='v2') {
         const registry=pi.getAllTools()
         const v2=diagnose(registry,undefined,['find_roots','observe_ui'])
@@ -75,7 +112,7 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
   pi.on('session_shutdown',async()=>{session.shutdown();gate.shutdown()})
   pi.registerTool({
     name:'dive_task', label:'Pi Dive',
-    description:'For a natural language desktop goal use version 2 with op task, appHint and the original goal. Only specify steps if exact labels and old values are known. Never invent evidence. Locally confirmed form sample (goal form), Calculator (goal 7+2), or goal desktop with desktop.app and desktop.steps. Desktop uses exact control labels and private local readback. Preview never executes. No shell, credentials, destructive actions, or sending.',
+    description:'Use dive_task for macOS desktop requests, including opening or switching apps (打开微信), observing windows, waiting for text and editing labelled controls. Always preserve the user request. The user approves locally. For a natural language desktop goal use version 2 with op task, appHint and the original goal. Only specify steps if exact labels and old values are known. Never invent evidence. Locally confirmed form sample (goal form), Calculator (goal 7+2), or goal desktop with desktop.app and desktop.steps. Desktop uses exact control labels and private local readback. Preview never executes. No shell, credentials, destructive actions, or sending.',
     exposure:'model-only', executionMode:'sequential',
     reachesTools:args=>args.version!==2?[]:simulation?tools:formProbe?['find_roots','observe_ui','act_ui']:
       enabled && process.env.PI_SKYDIVE_V2==='observe' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
@@ -104,7 +141,7 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
       },{additionalProperties:false}))
     }, {additionalProperties:false})]),
     async execute(id, args, signal, onUpdate, ctx) {
-      if('version' in args) return session.v2({id,raw:args,signal,update:onUpdate,ctx,registered:()=>pi.getAllTools(),gate,enabled,simulation,resolveRecipe,formProbe})
+      if('version' in args) return session.v2({id,raw:args,signal,update:onUpdate,ctx,...options()})
       if (args.goal==='desktop' || args.desktop) {
         if (args.goal!=='desktop' || args.appHint || !args.desktop) throw new Error('invalid_desktop_plan')
         return session.desktop(args.desktop,ctx,signal,onUpdate)

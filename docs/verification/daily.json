@@ -1,0 +1,87 @@
+{
+  "version": "0.2.0",
+  "pi": "1.4.0",
+  "backend": "0.5.1",
+  "provider": "offline",
+  "results": [
+    {
+      "mode": "read",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 0,
+      "passed": true
+    },
+    {
+      "mode": "deny",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 0,
+      "passed": true
+    },
+    {
+      "mode": "natural",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 1,
+      "passed": true
+    },
+    {
+      "mode": "tool",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 1,
+      "passed": true
+    },
+    {
+      "mode": "duplicate",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 0,
+      "passed": true
+    },
+    {
+      "mode": "changed",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 0,
+      "passed": true
+    },
+    {
+      "mode": "disconnect",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "passed": true
+    },
+    {
+      "mode": "launch",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "passed": true
+    },
+    {
+      "mode": "vision",
+      "registry": {
+        "entry": 1,
+        "exposed": 0
+      },
+      "clicks": 0,
+      "passed": true
+    }
+  ]
+}

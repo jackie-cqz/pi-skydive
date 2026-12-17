@@ -15,6 +15,8 @@ function shape(value,keys) {
 export function selector(app) {
   const key=normal(safe(app))
   const p=profiles.find(p=>p.bundle && [p.id,p.bundle,p.name].some(a=>normal(a)===key))
+  if(['微信','wechat'].includes(key))return {kind:'window',bundleId:'com.tencent.xinWeChat'}
+  if(['计算器','calculator'].includes(key))return {kind:'window',bundleId:'com.apple.calculator'}
   if(p) return {kind:'window',bundleId:p.bundle}
   requireThat(/^[\p{L}\p{N} ._-]{1,80}$/u.test(app) && !/系统设置|钥匙串|system settings|keychain|iterm/i.test(key),'invalid_app')
   return {kind:'window',app}
@@ -72,7 +74,7 @@ export function compileTask(raw) {
   const rules=steps.map((step,i)=>{
     shape(step,['op','role','label','parent','value','old','receipt'])
     const {op,role,label,parent,old,value,receipt}=step
-    const roles={set:['field','search'],toggle:['check'],press:['button'],wait:['row','text','field','button','check','search'],
+    const roles={set:['field','search','document'],toggle:['check'],press:['button'],wait:['row','text','field','button','check','search'],
       verify:['field','text','search','cell','check','document']}
     requireThat(Object.hasOwn(roles,op) && roles[op].includes(role),'invalid_action')
     const target={role,label:safe(label),...(parent===undefined?{}:{parent:safe(parent)})}
@@ -81,7 +83,12 @@ export function compileTask(raw) {
     seen.add(key)
     const id='s'+(i+1)
     if(op==='set'||op==='toggle') {
-      safe(old,1024,true);safe(value,1024)
+      if(role==='document'){
+        for(const text of [old,value]){
+          requireThat(typeof text==='string'&&Buffer.byteLength(text)<=1024,'invalid_request')
+          safe(text.replace(/\r?\n/g,' '),1024,text===old)
+        }
+      }else {safe(old,1024,true);safe(value,1024)}
       if(op==='toggle') requireThat(['0','1'].includes(old)&&['0','1'].includes(value),'invalid_action')
     } else requireThat(old===undefined,'invalid_action')
     if(op==='verify') safe(value,1024,true)
