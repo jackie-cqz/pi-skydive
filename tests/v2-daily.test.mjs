@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dailyChoice,dailyWindowAllowed} from '../core/daily.mjs'
+import {canUseDaily,dailyWindowAllowed,approveWindow} from '../core/daily.mjs'
 import {localCommand,compileLocalTask} from '../core/local-commands.mjs'
 import {applicationTarget} from '../drivers/applications.mjs'
 import {compileTask} from '../core/task-v2.mjs'
@@ -53,25 +53,49 @@ test('daily denies unavailable, protected and modal windows, invalid constraints
   for(const patch of [{available:false},{kind:'dialog'},{app:'Terminal'},{bundleId:'com.apple.systempreferences'},
     {bundleId:'com.apple.KeychainAccess'},{app:'密码'}])assert.equal(dailyWindowAllowed({...w,...patch}),false)
   const task=compileLocalTask(localCommand('在「SkydiveForm」中，在「分类」填写「蓝组」'))
-  assert.ok(dailyChoice(task,{ready:true}))
-  assert.equal(dailyChoice(task,{ready:false}),undefined)
-  assert.equal(dailyChoice({...task,previewOnly:'unsupported_constraint'},{ready:true}),undefined)
-  assert.equal(dailyChoice({...task,recipe:{kind:'bookmark'}},{ready:true}),undefined)
+  assert.ok(canUseDaily(task,{ready:true}))
+  assert.equal(canUseDaily(task,{ready:false}),false)
+  assert.equal(canUseDaily({...task,previewOnly:'unsupported_constraint'},{ready:true}),false)
+  assert.equal(canUseDaily({...task,recipe:{kind:'bookmark'}},{ready:true}),false)
 })
 
-test('public session requires TUI, supported Pi version, local selection and consent before worker startup',async()=>{
+test('unsupported hosts retain preview, no desktop worker or writes',async()=>{
   const raw=localCommand('在「SkydiveForm」中，在「分类」填写「蓝组」')
   const menu=[]
-  const ctx={mode:'tui',hasUI:true,ui:{select:async(_,choices)=>{menu.push(choices);return choices[1]},
-    confirm:async()=>false,setStatus(){}}}
+  const ctx={mode:'tui',hasUI:true,ui:{select:async(_,choices)=>{menu.push(choices);return choices[0]},
+    confirm:async()=>assert.fail('cannot execute'),setStatus(){}}}
   const opts={ctx,raw,daily:{ready:true},enabled:true}
-  const session=createSession(testedPi)
-  assert.match((await session.v2({...opts,ctx:{mode:'rpc',hasUI:true}})).content[0].text,/仅限/)
+  assert.match((await createSession(testedPi).v2({...opts,ctx:{mode:'rpc',hasUI:true}})).content[0].text,/仅限/)
   assert.equal(menu.length,0)
-  assert.equal((await session.v2(opts)).details.state,'cancelled')
-  assert.deepEqual(menu[0],['只预览 · 不访问窗口','选择窗口 · 核对后执行','取消'])
-  await createSession('other').v2(opts)
-  assert.deepEqual(menu[1],['只预览 · 不访问窗口','取消'])
+  assert.equal((await createSession('other').v2(opts)).details.state,'preview')
+  assert.deepEqual(menu,[['只预览 · 不访问窗口','取消']])
+})
+
+test('confirm the window and plan together, refuse other windows and cancellation',async()=>{
+  const w={app:'Example',kind:'window',bundleId:'org.example.test',available:true,title:'sample',pid:123,windowId:55}
+  const protectedWindow={...w,bundleId:'com.apple.terminal'}
+  const second={...w,windowId:56}
+  const signal=new AbortController().signal
+  let calls=0
+  const choose=(windows,ui)=>approveWindow({windows,ui,signal,task:{writes:2},summary:'write plan'})
+  const single=await choose([w,protectedWindow],{confirm:(title,body)=>{
+    calls++
+    assert.match(title,/确认写入/)
+    assert.match(body,/123\/55.*org.example.test\nwrite plan/)
+    return true
+  }})
+  assert.equal(single,w)
+  const selected=await choose([w,second],{select:(title,labels)=>{
+    calls++
+    assert.match(title,/write plan/)
+    assert.equal(labels[0],'取消')
+    return labels[2]
+  }})
+  assert.equal(selected,second)
+  assert.equal(calls,2)
+  await assert.rejects(choose([protectedWindow],{}),/unavailable_window/)
+  await assert.rejects(choose([w],{confirm:()=>false}),/cancelled/)
+  await assert.rejects(choose([w,second],{select:()=>undefined}),/cancelled/)
 })
 
 test('installed Pi daily TUI exercises the public entry and exposes no desktop primitives',async()=>{
@@ -87,27 +111,39 @@ test('installed Pi daily TUI exercises the public entry and exposes no desktop p
   }
 })
 
-test('model routing displays both local request and actual proposal before any app access',async()=>{
+test('explicit previews and incomplete tasks do not ask questions or touch the desktop',async()=>{
   const session=createSession(testedPi)
-  let menus=[]
-  const ctx={mode:'tui',hasUI:true,ui:{
-    select:async(summary,choices)=>{menus.push({summary,choices});return choices[0]},
-    confirm:async()=>assert.fail('preview must not prompt for access'),setStatus(){}
-  }}
+  const notices=[]
+  const ctx={mode:'tui',hasUI:true,ui:{notify:s=>notices.push(s),setStatus(){}}}
   const run=(raw,userText)=>session.v2({ctx,raw,userText,enabled:true,daily:{ready:true,applications:true}})
-  const plan={version:2,op:'open',appHint:'Example App',goal:'调用示例程序'}
-  const r=await run(plan,'请打开我的示例程序\u001b吧')
-  assert.deepEqual(r.details,{version:2,op:'open',state:'preview',attempts:0})
-  assert.match(menus[0].summary,/原始请求 · 请打开我的示例程序 吧\nExample App · 启动或切到前台 · 调用示例程序/)
-  assert.doesNotMatch(JSON.stringify(r),/示例|Example/)
-  assert.deepEqual(menus[0].choices,['只预览 · 不访问应用','查找应用并逐项确认','取消'])
-  await run({version:2,op:'apps',goal:'列出已安装的应用'})
-  assert.equal(menus[1].choices[1],'仅在本机列出应用')
-  await run({...plan,op:'windows'})
-  assert.equal(menus[2].choices[1],'仅在本机列出窗口')
-  const missing=await run({...plan,op:'task',goal:'打开我的示例程序'})
+  const plan={version:2,op:'open',appHint:'Example App',goal:'调用示例程序',preview:true}
+  for(const op of ['open','apps','windows','observe']){
+    const r=await run({...plan,op},'请打开我的示例程序\u001b吧')
+    assert.deepEqual(r.details,{version:2,op,state:'preview',attempts:0,reads:0,writes:0})
+    assert.doesNotMatch(JSON.stringify(r),/示例|Example/)
+  }
+  assert.match(notices[0],/原始请求 · 请打开我的示例程序 吧\nExample App · 启动或切到前台 · 调用示例程序/)
+  const missing=await run({...plan,preview:false,op:'task',goal:'打开我的示例程序'})
   assert.equal(missing.details.reason,'missing_local_conditions')
-  assert.deepEqual(menus[3].choices,['只预览 · 不访问窗口','取消'])
   assert.equal((await run({...plan,localCommand:true})).details.state,'paused')
-  assert.equal(menus.length,4)
+  assert.equal((await run({...plan,preview:'no'})).details.state,'paused')
+})
+
+test('installed Pi real model evidence counts blocking prompts and checked app state',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const {cases,pi}=JSON.parse(await readFile(new URL('../docs/verification/quiet-daily.json',import.meta.url)))
+  assert.equal(pi,testedPi)
+  assert.equal(cases.wechat.request,'打开我的微信')
+  for(const key of ['wechat','calculator','canvas','catalog','windows','form']){
+    const row=cases[key]
+    assert.ok(row.passed&&row.call.ok&&!row.result.leaked)
+    assert.equal(row.stopPanelDetected,false)
+    assert.deepEqual(row.prompts,key==='form'?['confirm']:[])
+    if(row.call.op==='open'){
+      assert.equal(row.result.state,'app_active')
+      assert.deepEqual(row.after,{running:true,front:true,hidden:false})
+    }
+  }
+  assert.equal(cases.form.clicks,1)
+  assert.ok(cases.form.fieldsVerified)
 })

@@ -6,6 +6,12 @@ export default function audit(pi){
   const expected=JSON.parse(process.env.SKY_CASE)
   const save=(file,data)=>writeFileSync(file+'.json',JSON.stringify(data),{mode:0o600})
   let calls=0
+  const prompts:string[]=[]
+  save('prompts',prompts)
+  pi.on('ui_prompt_start',event=>{
+    prompts.push(event.kind)
+    save('prompts',prompts)
+  })
   pi.on('session_start',(_e,ctx)=>{
     const names=pi.getAllTools().map(x=>x.name)
     if(ctx.model?.provider!=='deepseek'||ctx.model.id!=='deepseek-v4-flash'||

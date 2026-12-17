@@ -23,9 +23,8 @@ const extension=fileURLToPath(new URL('./pi-worker.ts',import.meta.url))
 const pi=join(homedir(),'.pi/agent/install/releases/1.4.0/node_modules/.bin/pi')
 const system=fileURLToPath(new URL('../native/.build/system/',import.meta.url))
 export function dailyStatus(){
-  const panel=existsSync(system+'SkydiveStop')
-  const applications=panel&&existsSync(system+'SkydiveApps')
-  const ready=panel&&existsSync(pi)&&existsSync(binary)&&
+  const applications=existsSync(system+'SkydiveApps')
+  const ready=existsSync(pi)&&existsSync(binary)&&
     existsSync(join(backend,'extensions/computer-use.ts'))
   const vision=existsSync(fileURLToPath(new URL('../native/.build/vision/LocalPreview',import.meta.url)))
   return {applications,ready,vision}
@@ -78,7 +77,7 @@ export async function verifyDaily(signal){
   await exec('/usr/bin/codesign',['--verify','--strict',helper],{signal,timeout:5000})
 }
 
-// Start the approved helper only for the lifetime of a confirmed task.
+// Start the approved helper only for the lifetime of a scoped window task.
 // A fresh Pi process owns the nested tool calls. Neither desktop observations
 // nor child arguments become part of the daily model's transcript.
 export async function openDaily({signal,writes=false,browser=false,vision=false}){

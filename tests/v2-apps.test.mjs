@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compileTask} from '../core/task-v2.mjs'
-import {applicationTarget,presentApp,listApps} from '../drivers/applications.mjs'
+import {applicationTarget,presentApp,listApps,openNamedApp,namedByUser} from '../drivers/applications.mjs'
 import {preview} from '../scripts/preview-v2.mjs'
 test('V2 text-only preview uses the offline command syntax and no runtime',()=>{
   assert.match(preview('请帮我打开我的程序坞里的「微信」。'),/com.tencent.xinWeChat/)
@@ -77,4 +77,43 @@ for(const fault of ['duplicate','stale','abort','deny','ignored','protected','wr
   assert.deepEqual(ops,fault==='ignored'?['launch']:[])
   assert.equal(report.unknown,fault==='ignored'?1:0)
   assert.notEqual(report.state,'simulation')
+})
+
+test('daily app names, aliases and explicit IDs can skip prompts without parsing goals',()=>{
+  const app={name:'WeChat',path:'/Applications/WeChat.app',bundle:'com.tencent.xinWeChat'}
+  for(const text of ['帮我把微信调到前面','打开我的微信','打开 WECHAT','切到 com.tencent.xinWeChat'])
+    assert.equal(namedByUser(app,text),true)
+  for(const text of ['打开计算器','打开 WeChatWork','调出那个应用',undefined])
+    assert.equal(namedByUser(app,text),false)
+  assert.equal(namedByUser({...app,path:'/tmp/WeChat.app'},'打开微信'),false)
+  assert.equal(namedByUser({name:'Demo',path:'/Applications/Demo.app',bundle:'org.example.demo'},'我的 Demo 呢'),true)
+})
+test('daily launch and activation need zero clicks, an unnamed target needs at most one',async()=>{
+  for(const [userText,permit,prompts] of [['打开我的微信',true,0],['切换到它',true,1],['打开计算器',false,1]]){
+    let app={name:'WeChat',bundle:target.query,path:'/Applications/WeChat.app',token:'signed',front:false,hidden:false}
+    let count=0
+    const actions=[]
+    const result=await openNamedApp(target,{signal:new AbortController().signal,userText,checkConsole(){},
+      confirm:async(title,detail)=>{count++;assert.match(detail,/WeChat.app/);return permit},
+      call:async q=>{
+        if(q.operation==='find')return [app]
+        actions.push(q.operation)
+        app={...app,pid:777,token:'launched',front:q.operation==='activate'}
+        return {accepted:true}
+      }})
+    assert.equal(result.state,permit?'app_active':'cancelled')
+    assert.equal(count,prompts)
+    assert.deepEqual(actions,permit?['launch','activate']:[])
+    assert.equal(result.unknown,0)
+  }
+})
+test('prompt-free path stops when app identity changes before dispatch',async()=>{
+  let reads=0
+  const result=await openNamedApp(target,{userText:'打开微信',signal:new AbortController().signal,
+    checkConsole(){},call:async q=>{
+      assert.equal(q.operation,'find')
+      return [{name:'WeChat',bundle:target.query,path:'/Applications/WeChat.app',token:String(++reads),hidden:false,front:false}]
+    }})
+  assert.equal(result.reason,'app_changed')
+  assert.equal(result.attempts,0)
 })

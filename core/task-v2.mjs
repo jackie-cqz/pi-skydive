@@ -21,11 +21,19 @@ function shape(value,keys) {
   requireThat(value && typeof value==='object' && !Array.isArray(value) &&
     Object.keys(value).every(k=>keys.includes(k)),'invalid_request')
 }
+const applications=[
+  ...profiles.filter(p=>p.bundle),
+  {id:'wechat',name:'微信',bundle:'com.tencent.xinWeChat'},
+  {id:'calculator',name:'计算器',bundle:'com.apple.calculator'}
+]
+export function aliasesFor(bundle){
+  const p=applications.find(p=>normal(p.bundle)===normal(bundle))
+  return p?[p.name,p.id,p.bundle]:[bundle]
+}
+
 export function selector(app) {
   const key=normal(safe(app))
-  const p=profiles.find(p=>p.bundle && [p.id,p.bundle,p.name].some(a=>normal(a)===key))
-  if(['微信','wechat'].includes(key))return {kind:'window',bundleId:'com.tencent.xinWeChat'}
-  if(['计算器','calculator'].includes(key))return {kind:'window',bundleId:'com.apple.calculator'}
+  const p=applications.find(p=>[p.id,p.bundle,p.name].some(a=>normal(a)===key))
   if(p) return {kind:'window',bundleId:p.bundle}
   requireThat(!/^\.*$/.test(key) && /^[\p{L}\p{N} ._-]{1,80}$/u.test(app) && !/系统设置|钥匙串|system settings|keychain|iterm/i.test(key),'invalid_app')
   if(/^[a-z][\w-]*(?:\.[a-z][\w-]*){2,}$/i.test(app))return {kind:'window',bundleId:app}
@@ -35,7 +43,8 @@ export function selector(app) {
 // Only the local command, preview and isolated fixtures pass a template compiler.
 // A model request supplies a typed operation. Its goal is descriptive, never code.
 export function compileTask(raw,template) {
-  shape(raw,['version','op','appHint','goal','constraints','until','steps'])
+  shape(raw,['version','op','appHint','goal','constraints','until','steps','preview'])
+  requireThat(raw.preview===undefined||typeof raw.preview==='boolean','invalid_request')
   const {version,op,appHint,goal,constraints=[],until}=raw
   requireThat(version===2 && ['open','apps','windows','task','observe','watch','apply','act'].includes(op),'invalid_request')
   const query=op==='apps' && appHint===undefined ? {} : selector(appHint)

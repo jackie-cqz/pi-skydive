@@ -3,6 +3,10 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { Fault,requireThat } from '../core/policy.mjs'
+import {basename} from 'node:path'
+import {homedir} from 'node:os'
+import {aliasesFor} from '../core/task-v2.mjs'
+import {assertConsole} from './console.mjs'
 import { normal } from '../core/observe.mjs'
 import { protectedApp } from '../core/daily.mjs'
 
@@ -41,8 +45,37 @@ export async function listApps(target,{signal,call=systemTool}) {
   })
 }
 
-// Each state transition gets its own local approval and receipt.
-export async function presentApp(target,{signal,confirm,call=systemTool,simulated=false}) {
+// This is evidence for skipping a prompt, never a parser for goal or a second
+// app selector. A paraphrase without a matching name gets a single local choice.
+export function namedByUser(app,userText) {
+  if(!userText)return false
+  const text=normal(userText)
+  const bundle=normal(app.bundle)
+  if(bundle.includes('.')&&text.includes(bundle))return true
+  const standard=['/Applications/','/System/Applications/','/System/Library/CoreServices/',homedir()+'/Applications/']
+  if(!app.pid&&!standard.some(dir=>app.path.startsWith(dir)))return false
+  return [...aliasesFor(app.bundle),app.name,basename(app.path,'.app')].some(alias=>{
+    const name=normal(alias)
+    if(!name||name.length<2)return false
+    const ascii=/^[a-z0-9]/.test(name)
+    for(let i=text.indexOf(name);i>=0;i=text.indexOf(name,i+1)){
+      if(!ascii||!/[a-z0-9]/.test((text[i-1]??'')+(text[i+name.length]??'')))return true
+    }
+    return false
+  })
+}
+
+export async function openNamedApp(target,{signal,userText,confirm,call=systemTool,checkConsole=assertConsole}) {
+  checkConsole()
+  return presentApp(target,{signal,call,authorize:async app=>{
+    if(namedByUser(app,userText))return
+    requireThat(await confirm('确认切换到此应用？',app.name+' · '+app.bundle+'\n'+app.path),'cancelled')
+  },checkConsole})
+}
+
+// The daily path authorizes one resolved identity. Isolated probes can still
+// request individual transitions. Both re-check the native token before use.
+export async function presentApp(target,{signal,confirm,authorize,checkConsole,call=systemTool,simulated=false}) {
   let attempts=0,verified=0,reads=0
   const report=(state,reason=null)=>({version:2,op:'application',state,reason,attempts,verified,
     reads,unknown:attempts-verified,simulated})
@@ -63,15 +96,20 @@ export async function presentApp(target,{signal,confirm,call=systemTool,simulate
   }
   const labels={launch:'启动',show:'显示',activate:'切到前台'}
   try {
-    requireThat(await confirm('仅在本机查找应用？',target.name),'cancelled')
+    if(!authorize)requireThat(await confirm('仅在本机查找应用？',target.name),'cancelled')
     let app=await one()
+    if(authorize)await authorize(app)
+    signal.throwIfAborted()
     for(const operation of ['launch','show','activate']) {
       const needed=operation==='launch'?app.pid==null:operation==='show'?app.hidden:!app.front
       if(!needed) continue
-      const prompt=JSON.stringify([app.name,app.bundle,app.path,app.pid])
-      requireThat(await confirm('允许本次'+labels[operation]+'？',prompt),'cancelled')
+      if(!authorize){
+        const prompt=JSON.stringify([app.name,app.bundle,app.path,app.pid])
+        requireThat(await confirm('允许本次'+labels[operation]+'？',prompt),'cancelled')
+      }
+      checkConsole?.()
       const fresh=await one()
-      requireThat(fresh.token===app.token && fresh.hidden===app.hidden && fresh.front===app.front,'app_changed')
+      requireThat(fresh.path===app.path && fresh.bundle===app.bundle && fresh.token===app.token && fresh.hidden===app.hidden && fresh.front===app.front,'app_changed')
       signal.throwIfAborted()
       attempts++
       const r=await call({query:target.query,operation,token:app.token},signal)

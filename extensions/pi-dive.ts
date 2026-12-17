@@ -40,11 +40,13 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
   async function localInput(text,ctx){
     if(!daily||ctx.mode!=='tui'||!ctx.hasUI)return false
     let raw
-    try{raw=localCommand(text)}catch{
+    const preview=/^预览\s+/u.test(text)
+    try{raw=localCommand(preview?text.replace(/^预览\s+/u,''):text)}catch{
       ctx.ui.notify('桌面任务的应用或目标不明确，未执行。','warning')
       return true
     }
     if(!raw)return false
+    if(preview)raw.preview=true
     const result=await session.v2({...options(),ctx,raw,localCommand:true,vision:/^(识图|OCR)\s+/iu.test(text.trim())})
     ctx.ui.notify(result.content[0].text,result.details.reason?'warning':'info')
     return true
@@ -53,7 +55,7 @@ export function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Fu
     if(ctx.mode!=='tui'||!pi.getActiveTools().includes('dive_task'))return
     event.systemPromptOptions.appendSystemPrompt+=`\nDesktop control on this Mac:
 For desktop requests use only dive_task version 2. Do not use bash, osascript, file searches or other tools to discover, open or control macOS applications, even if only listing them. Never retry a denial or bypass a preview.
-查找或列出本机应用用 apps，可用 appHint 按名称筛选。列出某应用的窗口用 windows。结果列表已在本机显示，向用户报告匹配数量即可。启动、显示、切到前台用 open。仅指定 Dock 位置时先问应用名。应用、字段和条件明确时直接一次 act，省略 windows、observe 等预查询，用户会在工具内选择窗口。先填后等待再操作时按顺序传 steps，空字段设值必须有 old="" 和 value，只有需要等的输入框使用 wait + role field，用 press + role button + receipt 核对新文字。goal 保留用户原话。用户只问原理或讨论代码时不要操作桌面。`
+查找或列出本机应用用 apps，可用 appHint 按名称筛选。列出某应用的窗口用 windows。结果列表已在本机显示，向用户报告匹配数量即可。启动、显示、切到前台用 open。打开和列表仅限用户直接请求，点名应用时直接执行，无需先征求同意。仅预览时使用 preview=true。仅指定 Dock 位置时先问应用名。应用、字段和条件明确时直接一次 act，省略 windows、observe 等预查询，用户会在工具内选择窗口。先填后等待再操作时按顺序传 steps，空字段设值必须有 old="" 和 value，只有需要等的输入框使用 wait + role field，用 press + role button + receipt 核对新文字。goal 保留用户原话。用户只问原理或讨论代码时不要操作桌面。`
   })
   // Ordinary chat always reaches Pi's selected model. Only /dive invokes local syntax.
   pi.registerCommand('dive-desktop', {
@@ -89,7 +91,7 @@ For desktop requests use only dive_task version 2. Do not use bash, osascript, f
         ctx.ui.notify(['Pi '+VERSION+' · 日常桌面入口',
           '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
-          '只读和写入 · 手动选窗，写入前核对步骤，默认预览',
+          '启动和列表 · 直接执行，读取控件、截图或写入 · 一次确认',
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
           '本机 OCR · '+(status.vision?'已安装':'未安装'),
           '桌面图像外发关闭 · 不注册底层桌面工具'].join('\n'),ready?'info':'warning')
@@ -129,14 +131,15 @@ For desktop requests use only dive_task version 2. Do not use bash, osascript, f
     name:'dive_task', label:'Pi Dive',
     description:`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
 open = launch, show or bring ONE named app to foreground (including 打开、唤起、切换、调出来). No steps, constraints or until. apps = list installed apps locally, optional appHint filter. windows = list matching windows locally. Neither listing opens an app. observe = local control preview. watch = wait for literal until text.
-act = ordered steps, apply = independent fields, task = steps with barriers. Translate natural language into explicit steps. set field/search/document always requires old (old="" for a blank field) and value. toggle check uses 0/1 strings. wait uses role and label. press button last needs a new visible text receipt. Use only user-specified labels, values and conditions. Without steps task can only preview. Never guess missing evidence. No shell, credentials, destructive operations or sending. Local confirmation required. Stop on pause, denial or preview. app_active verifies foreground only.
+act = ordered steps, apply = independent fields, task = steps with barriers. Translate natural language into explicit steps. set field/search/document always requires old (old="" for a blank field) and value. toggle check uses 0/1 strings. wait uses role and label. press button last needs a new visible text receipt. Use only user-specified labels, values and conditions. Without steps task can only preview. Never guess missing evidence. No shell, credentials, destructive operations or sending. Named apps and local lists run directly. Window content and edits require one local approval. Set preview=true for a requested preview. Stop on pause, denial or preview. app_active verifies foreground only.
 Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with desktop.app and desktop.steps for explicit P5.`,
-    promptSnippet:'Use dive_task to open or switch macOS apps and operate selected windows with local consent.',
+    promptSnippet:'Use dive_task for macOS applications, local lists and approved window operations.',
     exposure:'model-only', executionMode:'sequential',
     reachesTools:args=>args.version!==2?[]:simulation?tools:formProbe?['find_roots','observe_ui','act_ui']:
       enabled && process.env.PI_SKYDIVE_V2==='observe' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
     parameters:Type.Union([Type.Object({
       version:Type.Literal(2),op:Type.Union(['open','apps','windows','task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
+      preview:Type.Optional(Type.Boolean({description:'Set true only to preview without desktop access.'})),
       goal:Type.String({maxLength:1024}),appHint:Type.Optional(Type.String({minLength:1,maxLength:80,description:'Target application name or bundle ID. Required except when listing all apps.'})),
       constraints:Type.Optional(Type.Array(Type.String({maxLength:160}),{maxItems:8,description:'Only separate constraints such as 只读 or 重名停止. Put field conditions directly in steps.'})),
       until:Type.Optional(Type.String({maxLength:160})),

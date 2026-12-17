@@ -2,11 +2,11 @@
 
 [扩展实机记录](docs/verification/acceptance-live.md)覆盖临时 Chrome 配置、文本编辑、Excel、三窗口对账、停止与故障，以及后端升级回退。[Pi 侧补测](docs/verification/acceptance-resumed.md)覆盖访达、实窗留存、前后台输入、单窗 OCR、应用启动和取消。[逐项状态](docs/verification/v2-checklist.md)区分测试入口与日常可用范围。
 
-更新于 2026-12-17 · 0.3.0 · [日常 Pi 接入](docs/daily.md)及[模型路由实机验证](docs/verification/model-routing.md)
+更新于 2026-12-17 · 0.4.0 · [日常 Pi 接入](docs/daily.md)及[日常交互验证](docs/verification/quiet-daily.md)
 
 ## V2 接手入口
 
-先阅读 [V2 范围与证据](docs/v2.md)及[方案](Pi-Skydive-v2.html)。`npm run demo:v2` 演示合成任务，`npm run test:v2` 复核控制器、故障注入和隔离 Pi 终端。新接口沿用唯一模型工具 `dive_task`，version 2 的 open、apps、windows、observe、watch、act、apply 和 task 由模型选择。固定句式仅用于显式本地命令、离线预览和测试。普通会话按任务启动隔离后端，保留预览、选窗和逐项授权。[P6 实机记录](docs/verification/p6-live.json)已验证固定版、本地构建助手、授权归属和跨进程只读回读。复查用 `npm run test:p6`，不要重新签名或覆盖现有助手。[P7 实机记录](docs/verification/p7-live.md)覆盖自建窗口、真实模型流和异常停止。P6 观察入口仍只读，真实写入由日常入口单独核对。异步网页已验证。补测已核对访达唯一选择、实窗留存与后台干扰。当前保留 DSH 对照，麦克风未开启。混合文字逐键输入仍有偏差。拖拽与滚动仅在独立原生前台试验通过。
+先阅读 [V2 范围与证据](docs/v2.md)及[方案](Pi-Skydive-v2.html)。`npm run demo:v2` 演示合成任务，`npm run test:v2` 复核控制器、故障注入和隔离 Pi 终端。新接口沿用唯一模型工具 `dive_task`，version 2 的 open、apps、windows、observe、watch、act、apply 和 task 由模型选择。固定句式仅用于显式本地命令、离线预览和测试。普通会话直达点名应用，控件读写在终端中选窗并确认一次，日常任务使用终端停止键，无悬浮窗。[P6 实机记录](docs/verification/p6-live.json)已验证固定版、本地构建助手、授权归属和跨进程只读回读。复查用 `npm run test:p6`，不要重新签名或覆盖现有助手。[P7 实机记录](docs/verification/p7-live.md)覆盖自建窗口、真实模型流和异常停止。P6 观察入口仍只读，真实写入由日常入口单独核对。异步网页已验证。补测已核对访达唯一选择、实窗留存与后台干扰。当前保留 DSH 对照，麦克风未开启。混合文字逐键输入仍有偏差。拖拽与滚动仅在独立原生前台试验通过。
 
 V2 之前的未提交源码与签名助手备份在 `dist/v2-baseline/`。P5 及更早记录保留在下方。不要将合成结果填入 V2 的实机验收清单。
 

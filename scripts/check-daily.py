@@ -31,15 +31,23 @@ def trial(mode,live=None):
             with log.open('xb') as stream:
                 fixture=subprocess.Popen([str(app/'Contents/MacOS/SkydiveForm'),marker,case],stdout=stream)
         host=None
+        last_sample=0
         def wait(token,timeout=14,alternate=None):
+            nonlocal last_sample
             data=b''
             until=time.monotonic()+timeout
             while time.monotonic()<until:
+                if time.monotonic()-last_sample>.16:
+                    last_sample=time.monotonic()
+                    check=subprocess.run(['/usr/bin/pgrep','-x','-P',str(host.pid),'SkydiveStop'],stdout=subprocess.DEVNULL)
+                    if check.returncode!=1:raise RuntimeError('unexpected stop panel or process check failed')
                 if live and (base/'call.json').exists() and not audit.read(base,'call')['ok']:
                     raise RuntimeError(str(audit.read(base,'call')))
                 if select.select([master],[],[],.1)[0]:
                     data+=os.read(master,65536)
                     visible=ansi.sub('',data.decode(errors='replace'))
+                    if any(word in visible for word in ['查找应用并逐项确认','仅在本机查找应用？','确认切换到此应用？','允许本地查找目标窗口？','只预览 · 不访问']):
+                        raise RuntimeError('unexpected prompt')
                     if token in visible or (alternate and alternate in visible):return visible
                     if 'UNEXPECTED_MODEL' in visible:raise RuntimeError('unhandled_input')
                     if '已暂停' in visible or '未核验写入' in visible:break
@@ -62,12 +70,7 @@ def trial(mode,live=None):
             if live and caseSpec['ops']==['open']:return audit.check_app(base,caseSpec,keys,wait)
             if live and mode in ('catalog','windows'):
                 keys(caseSpec['request']+'\r')
-                listing=mode=='catalog'
-                wait('仅在本机列出应用' if listing else '仅在本机列出窗口',50)
-                keys('\x1b[B\r')
-                wait('仅在本机列出匹配的应用' if listing else '允许本地查找')
-                keys()
-                wait('已在本机列出匹配项',25)
+                wait('已在本机列出匹配项',50)
                 r=audit.report(base,caseSpec,'listed')
                 if r['result']['matches']<1:raise RuntimeError('empty list')
                 return r
@@ -75,19 +78,7 @@ def trial(mode,live=None):
                 canvas=root/'dist/acceptance/SkydiveCanvas.app'
                 subprocess.run(['codesign','--verify','--strict',canvas],check=True)
                 keys('打开「local.pi.skydive.canvas」\r')
-                wait('查找应用并逐项确认')
-                keys('\x1b[B\r')
-                wait('仅在本机查找应用')
-                keys()
-                screen=wait('允许本次启动')
-                if str(canvas) not in screen or 'local.pi.skydive.canvas' not in screen:
-                    raise RuntimeError('not our signed canvas')
-                keys()
-                screen=wait('允许本次切到前台',alternate='已核验应用在前台')
-                if '已核验应用在前台' not in screen:
-                    if str(canvas) not in screen:raise RuntimeError('unconfirmed app')
-                    keys()
-                    wait('已核验应用在前台')
+                wait('DAILY_TOOL_DONE',25)
                 result=base/'result.json'
                 for _ in range(50):
                     if result.is_file():break
@@ -102,11 +93,7 @@ def trial(mode,live=None):
             if mode=='read':request='/dive 观察 SkydiveForm'
             if live:request=caseSpec['request']
             keys(request+'\r')
-            wait('只预览',50 if live else 14)
-            keys('\x1b[B\r')
-            wait('允许本地查找')
-            keys()
-            selection=wait(marker)
+            selection=wait(marker,50 if live else 25)
             time.sleep(.15)
             while select.select([master],[],[],.02)[0]:selection+=ansi.sub('',os.read(master,65536).decode(errors='replace'))
             if '1. SkydiveForm · SkydiveForm '+marker+' · '+str(fixture.pid)+'/' not in selection:
@@ -122,18 +109,17 @@ def trial(mode,live=None):
                 time.sleep(.5)
                 assert not any(x.exists() for x in created),'orphan worker'
                 return dict(mode=mode,registry=reg,passed=True)
-            keys()
+            title='仅在本机截图并识别文字' if mode=='vision' else '仅在本机读取控件' if mode=='read' else '确认写入'
+            if title not in selection or 'local.pi.skydive.form' not in selection:
+                raise RuntimeError('incomplete confirmation')
+            if title=='确认写入' and not all(v in selection for v in ['蓝组','K-11','预览完成']):
+                raise RuntimeError('missing plan')
+            keys('\x1b' if mode=='deny' else '\r')
             if mode=='vision':
-                screen=wait('仅在本机截图并识别文字')
-                if marker not in screen or str(fixture.pid)+'/' not in screen:raise RuntimeError('bad OCR target')
-                keys()
                 result=wait('本机识别区域',48)
                 assert re.search('本机识别区域 [1-9]',result)
             elif mode=='read':wait('已读取选定窗口')
             else:
-                screen=wait('仅允许在所选窗口')
-                if marker not in screen or str(fixture.pid)+'/' not in screen:raise RuntimeError('target not shown')
-                keys('\x1b' if mode=='deny' else '\r')
                 if mode in ('natural','tool'):
                     wait('DAILY_TOOL_DONE')
                     r=json.loads((base/'result.json').read_text())
@@ -162,6 +148,7 @@ if sys.argv[1:2]==['--live-model']:
     if not sys.argv[2:] or not all(k in audit.cases for k in sys.argv[2:]):raise ValueError('Specify live case names')
     for mode in sys.argv[2:]:
         result=trial(mode,live=True)
+        result['stopPanelDetected']=False
         folder=root/'dist/acceptance'
         folder.mkdir(parents=True,exist_ok=True)
         (folder/('model-'+mode+'.json')).write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
@@ -169,9 +156,9 @@ if sys.argv[1:2]==['--live-model']:
     sys.exit()
 for mode in sys.argv[1:] or modes:
     if mode not in modes+['local']:raise ValueError('unknown test')
-    results.append(trial(mode))
+    results.append(dict(trial(mode),stopPanelDetected=False,confirmations=0 if mode in ('disconnect','launch') else 1))
     print(results[-1],flush=True)
 if [r['mode'] for r in results]==modes:
     folder=root/'dist/acceptance'
     folder.mkdir(parents=True,exist_ok=True)
-    (folder/'daily.json').write_text(json.dumps(dict(version='0.3.0',pi='1.4.0',backend='0.5.1',provider='offline',results=results),indent=2)+'\n')
+    (folder/'daily.json').write_text(json.dumps(dict(version='0.4.0',pi='1.4.0',backend='0.5.1',provider='offline',results=results),indent=2)+'\n')

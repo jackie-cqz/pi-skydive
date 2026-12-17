@@ -33,21 +33,14 @@ def report(base,case,state,**extra):
     result=read(base,'result')
     if not call['ok'] or result.get('state')!=state or result.get('unknown',0) or result['leaked']:
         raise RuntimeError(str([call,result]))
-    return dict(model=model,request=case['request'],call=call,result=result,**extra,passed=True)
+    prompts=read(base,'prompts')
+    if len(prompts)!=int(state=='verified'):raise RuntimeError('unexpected UI '+str(prompts))
+    return dict(model=model,request=case['request'],call=call,result=result,prompts=prompts,**extra,passed=True)
 
 def check_app(base,case,keys,wait):
     before=status(case)
     keys(case['request']+'\r')
-    wait('查找应用并逐项确认',50)
-    if not read(base,'call')['ok']:raise RuntimeError('unexpected target')
-    keys('\x1b[B\r')
-    wait('仅在本机查找应用')
-    keys()
-    for _ in range(4):
-        screen=wait('允许本次',20,alternate='已核验应用在前台')
-        if '已核验应用在前台' in screen:break
-        if case['path'] not in screen or case['bundle'] not in screen:raise RuntimeError('target mismatch')
-        keys()
+    wait('已核验应用在前台',50)
     after=status(case)
     if not after['running'] or not after['front'] or after['hidden']:raise RuntimeError('not active')
     return report(base,case,'app_active',before=before,after=after)
