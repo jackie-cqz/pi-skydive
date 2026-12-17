@@ -44,7 +44,7 @@ try{
   await sleep(300)
   await ask('focus')
   await sleep(200)
-  const text='xiaohao'
+  const text='lanxing'
   const editor=()=>view.controls.find(n=>n.role==='TextField'&&n.focus)
   await run()
   assert.equal((await ask()).length,0)

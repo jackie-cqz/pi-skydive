@@ -14,7 +14,7 @@ const text=(message,details)=>({content:[{type:'text',text:message}],details})
 const titles={listed:'已在本机列出匹配项',app_active:'已核验应用在前台，尚未绑定窗口',observed:'已读取选定窗口',verified:'界面已核验',simulation:'离线模拟通过',unverified:'存在未核验写入',
   cancelled:'已取消',paused:'已暂停',preview:'仅预览计划'}
 
-export async function executeV2({id,raw,userText,ctx,signal,update,gate,registered,simulation,enabled,resolveRecipe,commitReceipts,formProbe,daily,localCommand=false,vision=false}) {
+export async function executeV2({id,raw,effects,stats,userText,ctx,signal,update,gate,registered,simulation,enabled,resolveRecipe,commitReceipts,formProbe,daily,localCommand=false,vision=false}) {
   let driver,panel,worker,leaseStart
   if(!enabled||simulation||formProbe)daily=undefined
   const panelStop=new AbortController()
@@ -190,7 +190,7 @@ export async function executeV2({id,raw,userText,ctx,signal,update,gate,register
       }else await confirm('仅操作合成控件？',summary+'\n最多 '+task.writes+' 次模拟写入，30 秒。')
     }
     signal.throwIfAborted()
-    const report=await runDynamic({task,driver,initial,signal,plan,leaseStart,simulated:simulation,
+    const report=await runDynamic({task,driver,initial,effects,stats,signal,plan,leaseStart,simulated:simulation,
       onProgress:p=>{
         const message='已核验 '+p.verified+' 项'
         ctx.ui.setStatus('dive',message);update?.(text(message,p))

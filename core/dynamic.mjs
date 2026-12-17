@@ -1,10 +1,11 @@
+import {sameSubject} from './anchors.mjs'
 import { Fault,requireThat } from './policy.mjs'
 import { interruptible,totals } from './controller.mjs'
 import { Decoder } from './stream.mjs'
 import { authorizedView,resolveIntent,ledger,fingerprint } from './evidence.mjs'
 import { locate } from './observe.mjs'
 
-export async function runDynamic({task,driver,initial,plan,signal,mode='stream',rounds=3,
+export async function runDynamic({task,driver,initial,effects,stats,plan,signal,mode='stream',rounds=3,
   now=()=>performance.now(),leaseStart=now(),onProgress=()=>{},simulated=false}) {
   requireThat(initial && !task.previewOnly && ['batch','stream'].includes(mode) &&
     Number.isInteger(rounds) && rounds>=1 && rounds<=12,'invalid_request')
@@ -30,6 +31,7 @@ export async function runDynamic({task,driver,initial,plan,signal,mode='stream',
     // the original planning frame or reuse an element ID from another capture.
     frame=await interruptible(driver.observe(active),active)
     fresh()
+    if(effects) requireThat(sameSubject(initial,frame,{allowNew:true}),'subject_changed')
     const prepared=journal.prepare(rule,frame)
     if(prepared?.wait) {
       if(!locate(frame,rule.target,true)) {
@@ -41,11 +43,19 @@ export async function runDynamic({task,driver,initial,plan,signal,mode='stream',
       fresh()
       requireThat(now()-leaseStart<30000 && journal.counts().attempts<32,'lease_expired')
       const expect=rule.receipt?{text:rule.receipt.label,until:'present',timeoutMs:2200}:undefined
+      const reservation=effects?.reserve(frame,prepared.action)
       journal.admit(rule)
+      if(stats)Object.assign(stats,journal.counts())
       mark('firstDispatch')
-      frame=await interruptible(driver.act(frame,prepared.node,prepared.action,active,expect),active)
-      active.throwIfAborted()
-      journal.verify(rule,frame)
+      try{
+        const before=frame
+        frame=await interruptible(driver.act(frame,prepared.node,prepared.action,active,expect),active)
+        active.throwIfAborted()
+        if(effects)requireThat(sameSubject(before,frame,{allowNew:true}),'subject_changed')
+        journal.verify(rule,frame)
+        reservation?.settle(frame,rule.receipt?.label)
+        if(stats)Object.assign(stats,journal.counts())
+      }finally{reservation?.settle()}
       mark('firstChange')
     }
     onProgress(summary())

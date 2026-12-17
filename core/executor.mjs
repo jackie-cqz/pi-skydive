@@ -1,0 +1,137 @@
+import {setTimeout as sleep} from 'node:timers/promises'
+import {sameCaret,popupTarget,visualReceipt} from './visual.mjs'
+import {compatible,rebind,localPixels,sameSubject,afterVisibilityLoss,afterWebEdit} from './anchors.mjs'
+import {controlState} from './progress.mjs'
+import {Fault,requireThat as check} from './policy.mjs'
+import {prepare,digest,identity} from './surface.mjs'
+import {documentScope} from './acceleration.mjs'
+
+const same=(a,b)=>digest(a)===digest(b)
+export function exactInsertion(before,after,text){
+  if(!text||after.length!==before.length+text.length)return false
+  let prefix=0,suffix=0
+  while(prefix<before.length&&before[prefix]===after[prefix])prefix++
+  while(suffix<before.length&&before.at(-1-suffix)===after.at(-1-suffix))suffix++
+  const at=after.indexOf(text,before.length-suffix)
+  return at>=0&&at<=prefix
+}
+
+export function bind(previous,current,requested,metrics={}){
+  if(requested.ref!==undefined)check(previous.refs.has(requested.ref),'unseen_target')
+  const a=previous.frame,b=current.frame
+  check(same(identity(a.root),identity(b.root)),'target_changed')
+  check(sameSubject(a,b),'subject_changed')
+  const changed=a.hash!==b.hash
+  if(changed)check(compatible(a,b),'tree_changed')
+  const popup=requested.ref?.startsWith('@p')
+  const visualText=requested.action==='visualType'
+  if(popup){
+    const row=popupTarget(a,b,requested.ref)
+    check(row,'overlay_changed')
+    requested={...requested,ref:row.ref}
+  }else if(visualText){
+    check(sameCaret(a,b),'focus_changed')
+  }else if(requested.ref!==undefined){
+    const prior=a.nodes.find(n=>n.ref===requested.ref)
+    const fresh=changed?rebind(a,b,requested.ref):b.nodes.find(n=>n.ref===requested.ref&&same(prior,n))
+    check(fresh,'target_changed')
+    requested={...requested,ref:fresh.ref}
+    if(changed)metrics.rebound=true
+  }
+  const action=prepare(b,requested)
+  if(!visualText&&!action.ref&&(changed||previous.visualHash!==current.visualHash)){
+    check(localPixels(previous,current,action,metrics),'pixels_changed')
+    metrics.localMatch=true
+  }
+  return action
+}
+
+export function executor({invoke,root,visual,active,signal,insertions,effects,stats,trace,dispatch,recover,delay=180}){
+  let current,busy=false
+  async function observe(){
+    active()
+    const value=await invoke('observe_ui',{root:root.ref,mode:visual?'visual':'semantic'})
+    active()
+    check(same(identity(root),identity(value.frame.root)),'target_changed')
+    root=value.frame.root
+    trace.mark('observeReady')
+    return current=value
+  }
+  async function readback(ack){
+    root=ack.frame.root
+    if(delay)await sleep(delay,undefined,{signal})
+    return observe()
+  }
+  async function executeOne(snapshot,request,validate=()=>{}){
+    active()
+    check(!busy&&current===snapshot,'stale_state')
+    const before=current.frame,action=prepare(before,request)
+    const target=before.nodes.find(n=>n.ref===action.ref)
+    const visualText=action.action==='visualType'
+    if(action.action==='setText'&&target.value===action.text)
+      return {next:current,state:'verified',extra:{verified:1},skipped:true}
+    if(visualText||action.action==='typeText'){
+      const field=visualText?before.caret.box[1]:target.identifier||target.label||[target.parent,target.ref]
+      const insertion=digest([identity(root),field,action.text])
+      check(!insertions.has(insertion),'already_typed')
+      insertions.add(insertion)
+    }
+    const wire=action.action==='typeText'&&target.value===''&&target.can.includes('setText')
+      ?{...action,action:'setText'}:action
+    const key=digest([identity(root),{...action,ref:target&&[target.role,target.identifier,target.label,target.box]}])
+    active()
+    dispatch(key)
+    const pending=effects.reserve(before,action)
+    busy=true
+    current=undefined
+    stats.attempts++
+    stats.unknown++
+    try{
+      let ack,next,recovered=false
+      try{
+        ack=await invoke('act_ui',{stateId:before.id,actions:[wire]})
+      }catch(e){
+        if(!(e instanceof Fault)||!['post_action_observation_failed','target_closed'].includes(e.message)||wire.action!=='setText'||
+            !recover||visual||!documentScope(before)||!target?.label&&!target?.identifier)throw e
+        active()
+        next=await recover(before)
+        recovered=true
+      }
+      if(ack?.blocked){
+        pending?.cancelBeforeSend()
+        stats.attempts--;stats.unknown--
+        dispatch(undefined)
+        return {state:'paused',extra:{reason:ack.blocked}}
+      }
+      if(!recovered)next=await readback(ack)
+      const after=next.frame
+      active()
+      check(same(identity(before.root),identity(after.root)),'target_changed')
+      check(sameSubject(before,after,{allowNew:true}),'subject_changed')
+      if(recovered){
+        const expected={...before,nodes:before.nodes.map(n=>n===target?{...n,value:wire.text}:n)}
+        check(documentScope(before).key===documentScope(after)?.key&&compatible(afterVisibilityLoss(expected,after),after),'readback_changed')
+        next.reconciled=true
+      }
+      const text=['typeText','setText'].includes(action.action)
+      const prior=wire.action==='setText'&&ack?.delivery==='pid'?afterWebEdit(before,after,action.ref):before
+      const field=text&&rebind(prior,after,action.ref,true)
+      const verified=visualText?visualReceipt(before,after,action.text):
+        !!field&&(action.action==='setText'?field.value===action.text:exactInsertion(target.value,field.value,action.text))
+      if((text||visualText)&&!verified)
+        return {next,state:'unverified',extra:{reason:'text_not_verified',unknown:1,delivery:ack?.delivery}}
+      validate(next)
+      active()
+      if(recovered){stats.recovered=(stats.recovered??0)+1;trace.mark('readbackRecovered')}
+      const receipt=pending?.settle(after,before.root.profile?.receipt)
+      if(!pending||receipt)stats.unknown--
+      if(verified||receipt){stats.verified++;trace.mark('readbackOK')}
+      const state=controlState(after)
+      return {next,state:verified||receipt?'verified':'dispatched',effect:verified||receipt||state!==controlState(before)?state:undefined,
+        extra:{verified:verified||receipt?1:0,outcome:ack?.outcome,delivery:ack?.delivery,
+          ...(pending&&!receipt?{unknown:1}:{}),...(visualText?{visualInput:true}:{}),
+          ...(action.ref?.startsWith('@p')?{popupClick:true}:{}),changed:before.hash!==after.hash}}
+    }finally{busy=false;pending?.settle()}
+  }
+  return {observe,executeOne,readback,get current(){return current}}
+}

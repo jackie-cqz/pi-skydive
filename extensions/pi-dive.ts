@@ -1,4 +1,4 @@
-import {flowSchema,flowDescription,flowPrompt} from './flow.ts'
+import {flowSchema,flowDescription,flowPrompt,runSchema,runPrompt} from './flow.ts'
 import {loadRuntime,fingerprint} from '../core/bootstrap.mjs'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
@@ -7,8 +7,8 @@ export default function (pi: ExtensionAPI) {
   return installDive(pi)
 }
 
-export async function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any) {
-  const {dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
+export async function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any,metricsSink?:Function) {
+  const {settings,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
     testedPi,doctor,backend,backendVersion,diagnose,interlock,tools}=await loadRuntime()
   const currentBuild=()=>{try{return build===fingerprint()}catch{return false}}
   const step=(op:string,fields:Record<string,ReturnType<typeof Type.String>>={})=>Type.Object({
@@ -31,7 +31,9 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
   let gate=interlock()
   if(enabled) pi.on('tool_call',async e=>gate.check(e))
   pi.on('session_start',async()=>{gate.shutdown();gate=interlock()})
-  const session = createSession(VERSION)
+  const config=settings()
+  const acceleration=daily&&config.plan!=="step"
+  const session = createSession(VERSION,metricsSink?{sink:metricsSink}:undefined)
   const options=()=>({registered:()=>pi.getAllTools(),gate,enabled,simulation,resolveRecipe,formProbe,
     daily:daily?dailyStatus():undefined})
   async function localInput(text,ctx){
@@ -59,7 +61,8 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
         return {block:true,terminate:true,reason:'no_progress'}
     })
     pi.on('context',({messages})=>session.flow.context(messages))
-    pi.on('agent_end',()=>session.flow.reset())
+    pi.on('agent_end',async()=>{await session.flow.reset()})
+    pi.on('model_select',async()=>{await session.stop()})
   }
   // Ordinary chat always reaches Pi's selected model. Only /dive invokes local syntax.
   pi.registerCommand('dive-desktop', {
@@ -81,7 +84,8 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
   pi.registerCommand('dive-history',{
     description:'最近 20 条本会话脱敏结果',
     async handler(_,ctx) {
-      const rows=session.history().map((r,i)=>[i+1,r.state,'核验 '+r.verified,'未确认 '+r.unknown,r.ms+' ms',r.reason].filter(Boolean).join(' · '))
+      const rows=session.history().map((r,i)=>[i+1,r.state,'核验 '+r.verified,r.recovered?'回读恢复 '+r.recovered:null,
+        '未确认 '+r.unknown,r.ms+' ms',r.reason].filter(Boolean).join(' · '))
       ctx.ui.notify(rows.join('\n')||'暂无记录','info')
     }
   })
@@ -97,6 +101,7 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
           '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
           'V3 · 模型依据窗口控件和 OCR 规划，按最新画面逐次操作',
+          '复用 '+session.flow.config.reuse+' · 规划 '+session.flow.config.plan+' · 统计 '+session.flow.config.trace,
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
           '本机 OCR · '+(status.vision?'已安装':'未安装'),
           process.env.PI_SKYDIVE_IMAGES==='1'&&ctx.model?.input?.includes('image')?'当前模型可接收单窗图像':'当前模型接收界面文字，图像仅在本机处理'].join('\n'),ready&&current?'info':'warning')
@@ -124,6 +129,16 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
       ].join('\n'), 'info')
     }
   })
+  pi.registerCommand('dive-fallback',{
+    description:'停止并在当前扩展加载周期内关闭加速 · reuse、plan 或 all',
+    async handler(args,ctx){
+      const part=args.trim()||'all'
+      if(!['all','reuse','plan'].includes(part))return ctx.ui.notify('请指定 reuse、plan 或 all。','warning')
+      await session.rollback(part)
+      const active=session.flow.config
+      ctx.ui.notify('本轮已停止，未重放。复用 '+active.reuse+' · 规划 '+active.plan+'。','info')
+    }
+  })
   pi.registerCommand('dive-stop', {description:'停止当前桌面任务', async handler() { session.stop() }})
   pi.registerCommand('dive-export', {
     description:'导出最近一次脱敏统计',
@@ -131,10 +146,10 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
   })
   pi.registerCommand('dive-bench', {description:'真实模型三组对照 · 需单独授权及计费', handler:session.bench})
   pi.registerShortcut('ctrl+shift+x', {description:'停止 Pi Dive', handler:session.stop})
-  pi.on('session_shutdown',async()=>{session.shutdown();gate.shutdown()})
+  pi.on('session_shutdown',async()=>{await session.shutdown();gate.shutdown()})
   pi.registerTool({
     name:'dive_task', label:'Pi Dive',
-    description:daily?flowDescription:`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
+    description:daily?flowDescription+(acceleration?runPrompt:''):`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
 open = launch, show or bring ONE named app to foreground (including 打开、唤起、切换、调出来). No steps, constraints or until. apps = list installed apps locally, optional appHint filter. windows = list windows ONLY when explicitly requested. For control inspection call observe directly. For a literal text wait call watch with until directly. No preliminary windows call.
 act = ordered steps, apply = independent fields, task = steps with barriers. Translate natural language into explicit steps. set field/search/document always requires old (old="" for a blank field) and value. toggle check uses 0/1 strings. wait uses role and label. press button last needs a new visible text receipt. Use only user-specified labels, values and conditions. Without steps task can only preview. Never guess missing evidence. No shell, credentials, destructive operations or sending. Open and list directly without asking for confirmation, including translated names and aliases. Window operations run directly on the unique eligible window. Use windowTitle only for an exact title supplied by the user. Never guess a title or request confirmation. Set preview=true for a requested preview. Stop on pause, denial or preview. app_active verifies foreground only.
 Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with desktop.app and desktop.steps for explicit P5.`,
@@ -142,7 +157,7 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
     exposure:'model-only', executionMode:'sequential',
     reachesTools:args=>args.version!==2?[]:simulation?tools:formProbe?['find_roots','observe_ui','act_ui']:
       enabled && process.env.PI_SKYDIVE_V2==='observe' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
-    parameters:Type.Union([...(daily?[flowSchema(actions)]:[]),Type.Object({
+    parameters:Type.Union([...(daily?[flowSchema(actions)]:[]),...(acceleration?[runSchema]:[]),Type.Object({
       version:Type.Literal(2),op:Type.Union(['open','apps','windows','task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
       windowTitle:Type.Optional(Type.String({minLength:1,maxLength:512,description:'Exact user-supplied full window title for observe, watch, act, apply or task. Otherwise omit.'})),
       preview:Type.Optional(Type.Boolean({description:'Set true only to preview without desktop access.'})),
@@ -174,15 +189,15 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
       if(daily&&session.flow.readOnly&&args.version!==3)
         return {content:[{type:'text',text:'本轮桌面写入已停止，请勿重试。'}],details:{state:'paused',reason:'read_only'}}
       if('version' in args) {
-        if(args.version===3){
-          const result=await session.desktopTask({id,raw:args,signal,ctx,...options()})
-          if(result.details)result.details.build=build.slice(0,12)
-          return result
-        }
         // The model can paraphrase goal. Include the original alongside the proposed operation in explicit previews.
         const entry=daily?ctx.sessionManager.getBranch().findLast(e=>e.type==='message'&&e.message.role==='user'):undefined
         const content=entry?.type==='message'&&entry.message.role==='user'?entry.message.content:undefined
         const userText=typeof content==='string'?content:content?.filter(c=>c.type==='text').map(c=>c.text).join(' ')
+        if(args.version===3){
+          const result=await session.desktopTask({id,raw:args,signal,userText,update:onUpdate,ctx,...options()})
+          if(result.details)result.details.build=build.slice(0,12)
+          return result
+        }
         return session.desktopTask({id,raw:args,userText,signal,update:onUpdate,ctx,...options()})
       }
       if (args.goal==='desktop' || args.desktop) {

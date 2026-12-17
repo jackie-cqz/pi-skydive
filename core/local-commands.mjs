@@ -77,6 +77,11 @@ function localTemplate(spec,safe) {
     if(button)steps.push({op:'press',role:'button',label:button,receipt})
   }
   const change=/^(?:请)?(?:把|将)[「“]?([^」”]+?)[」”]?从[「“]?([^」”]+?)[」”]?改(?:为|成)[「“]?([^」”]+)[」”]?$/u.exec(goal)
-  if(change) steps=[{op:'set',role:'field',label:change[1],old:change[2],value:change[3]}]
+  if(change){
+    const raw=goal.slice(goal.lastIndexOf(change[3])-1)
+    const quoted=/^(?:「[^」]*」|“[^”]*”|"[^"]*")$/u.test(raw)||/^"[^"]*"$/u.test(change[3])
+    if(!quoted&&/[，,；;。]|然后|接着|之后|并且|再(?:点|按|填|改|打|切|去)|并(?:点|按|填|改|打|切)|\b(?:then|and click)\b/iu.test(change[3]))return
+    steps=[{op:'set',role:'field',label:change[1],old:change[2],value:change[3].replace(/^"([^"]*)"$/u,'$1')}]
+  }
   return {steps}
 }

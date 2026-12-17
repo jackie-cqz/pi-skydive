@@ -18,7 +18,7 @@ function fixture(){
   const f={writes:[],windows:[window],value:'',hash:'pixels',opens:0,closed:0}
   const read=()=>{
     const tree=data([node(2,'TextField',{title:'内容',value:f.value,canSetValue:!f.typeOnly,focused:true,isTextInput:true}),
-      node(3,'Button',{title:'发送',canPress:true}),node(4,'Row',{title:'小号',rect:{x:0,y:2,w:40,h:16}})])
+      node(3,'Button',{title:'发送',canPress:true}),node(4,'Row',{title:'蓝星',rect:{x:0,y:2,w:40,h:16}})])
     f.mutate?.(tree.outline.root.children,tree)
     const frame=surface(tree,root)
     frame.visual=true
@@ -62,7 +62,7 @@ test('only active model context sees controls, action arguments are rebuilt, fra
   const {flow,f,observe,act}=fixture()
   const view=await observe()
   assert.equal(view.data.controls[2].label,'发送')
-  assert.doesNotMatch(JSON.stringify(view.raw),/发送|小号|image-marker/)
+  assert.doesNotMatch(JSON.stringify(view.raw),/发送|蓝星|image-marker/)
   assert.equal(view.content.length,2)
   const next=await act(view,{action:'setText',ref:'@e2',text:'1',stateId:'ignored',shell:'ignored'})
   assert.equal(next.state,'verified')
@@ -94,7 +94,7 @@ test('no guessed window, stale target or unobserved reference',async()=>{
   const choices=await observe()
   assert.equal(choices.state,'select_window')
   assert.equal(choices.data.windows.length,2)
-  const view=await observe({windowId:22,query:'小号'})
+  const view=await observe({windowId:22,query:'蓝星'})
   assert.equal(view.data.controls.length,1)
   assert.equal((await act(view,send)).reason,'unseen_target')
   const fresh=await observe({windowId:22})
@@ -191,7 +191,7 @@ test('read long values in pages and retain ordinary labels mentioning credential
 
 test('typing needs one focused text editor, never a window, picture, list row or ambiguous focus',()=>{
   const field=node(2,'TextField',{focused:true,isTextInput:true})
-  const action={action:'typeText',ref:'@e2',text:'xiaohao'}
+  const action={action:'typeText',ref:'@e2',text:'lanxing'}
   for(const nodes of [[{...field,focused:false}],[{...field,pictureOnly:true}],[{...field,isTextInput:false,role:'AXRow'}],
     [field,{...field,ref:'@e3'}],[{...field,truncated:true}]]){
     assert.throws(()=>prepare(surface(data(nodes),root),action))
@@ -207,12 +207,12 @@ test('typing needs one focused text editor, never a window, picture, list row or
 
 test('one verified insertion, no foreground retry or replay after refreshing',async()=>{
   const {f,observe,act}=fixture()
-  const input={action:'typeText',ref:'@e2',text:'xiaohao'}
+  const input={action:'typeText',ref:'@e2',text:'lanxing'}
   assert.equal((await act(await observe(),input)).state,'verified')
   assert.equal(f.drive,false)
   assert.equal(f.writes[0].action,'setText')
   assert.equal((await act(await observe(),input)).reason,'already_typed')
-  assert.equal(f.value,'xiaohao')
+  assert.equal(f.value,'lanxing')
   assert.equal(f.writes.length,1)
 })
 
@@ -222,12 +222,12 @@ test('uncertain or duplicated input prevents retries, alternate spelling and cle
     f.typeOnly=true
     f.copies=copies
     f.lost=copies===1
-    const input={action:'typeText',ref:'@e2',text:'小号'}
+    const input={action:'typeText',ref:'@e2',text:'蓝星'}
     const failed=await act(await observe(),input)
     assert.equal(failed.state,'unverified')
     assert.equal(failed.unknown,1)
     assert.equal(flow.readOnly,true)
-    for(const a of [input,{...input,text:'xiaohao'},{action:'keypress',ref:'@e2',keys:['delete']},send]){
+    for(const a of [input,{...input,text:'lanxing'},{action:'keypress',ref:'@e2',keys:['delete']},send]){
       const fresh=await observe()
       if(flow.halted){
         assert.equal(fresh.reason,'no_progress')
@@ -411,4 +411,40 @@ test('low score requires independent proof on one unfiltered standard main windo
   assert.equal(await verifyMain(w,async()=>w,async ([op])=>op==='layers'?[main]:{hit:false}),false)
   let first=true
   assert.equal(await verifyMain(w,async()=>{if(first){first=false;return w}return {...w,pid:43}},probe),false)
+})
+
+test('static subject and order changes invalidate both preflight and readback',async()=>{
+  for(const when of ['before','after']){
+    const {f,observe,act}=fixture()
+    let person='甲'
+    f.mutate=nodes=>nodes.push(node(5,'StaticText',{value:person}),
+      node(6,'StaticText',{title:'订单编号',value:f.writes.length?'002':'001'}))
+    const start=await observe()
+    if(when==='before')person='乙'
+    const out=await act(start,{action:'setText',ref:'@e2',text:'one'})
+    assert.equal(out.reason,'subject_changed')
+    assert.equal(out.state,when==='before'?'changed':'unverified')
+    assert.equal(f.writes.length,when==='before'?0:1)
+  }
+})
+
+test('unknown submission stays fenced across a new request, ref, key, click or press',async()=>{
+  const {f,flow,observe,act}=fixture()
+  f.lost=true
+  assert.equal((await act(await observe(),send)).unknown,1)
+  f.lost=false
+  f.mutate=nodes=>{nodes[1].ref='@e19'}
+  for(const a of [{action:'keypress',keys:['return'],ref:'@e2'},{action:'click',x:40,y:70},{action:'press',ref:'@e19'}]){
+    flow.reset()
+    assert.equal((await act(await observe({vision:true}),a)).reason,'duplicate_effect')
+  }
+  assert.equal(f.writes.length,1)
+})
+
+test('unquoted compound command never becomes a replacement value',async()=>{
+  const {localCommand,compileLocalTask}=await import('../core/local-commands.mjs')
+  const parse=value=>compileLocalTask(localCommand('在 Sample 中把标题从草稿改成'+value))
+  assert.ok(parse('终稿，然后点预览').previewOnly)
+  for(const q of ['「终稿，然后点预览」','“终稿，然后点预览”','"终稿，然后点预览"'])
+    assert.equal(parse(q).rules[0].value,'终稿，然后点预览')
 })
