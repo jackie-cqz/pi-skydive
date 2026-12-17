@@ -3,13 +3,15 @@ import {readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {releaseRevision} from '../drivers/pi-computer-use.mjs'
 const dir=new URL('../dist/acceptance/',import.meta.url)
 const read=file=>JSON.parse(readFileSync(new URL(file,dir),'utf8'))
+const since=process.argv[2]??'0'.repeat(19)
+assert.match(since,/^\d{19}$/,'Expected the first run timestamp in nanoseconds')
 const records={}
 for(const name of ['finder','retention','background','voice','vision','lifecycle','canvas','pointer','editing','panel']){
   const history=[]
   let last
   for(const file of readdirSync(dir).sort()){
     const match=file.match(/^([a-z]+)-(\d{19})\.json$/)
-    if(!match||match[1]!==name||match[2]<'1797470000000000000')continue
+    if(!match||match[1]!==name||match[2]<since)continue
     const d=read(file)
     assert.equal(d.scenario,name)
     assert.equal(d.source,releaseRevision)
@@ -25,7 +27,7 @@ for(const name of ['finder','retention','background','voice','vision','lifecycle
 const p7=new URL('../dist/p7/',import.meta.url)
 const terminal={}
 for(const file of readdirSync(p7).sort()){
-  if(!/^trial-\d{19}\.json$/.test(file)||file<'trial-1797470000000000000.json')continue
+  if(!/^trial-\d{19}\.json$/.test(file)||file.slice(6,-5)<since)continue
   const d=JSON.parse(readFileSync(new URL(file,p7)))
   if(d.planner!=='local')continue
   const result=d.trace.result
@@ -34,8 +36,8 @@ for(const file of readdirSync(p7).sort()){
     unknown:result.unknown,clicks:d.native.at(-1).clicks}
 }
 assert.deepEqual(Object.keys(terminal).sort(),['cancel','changed','duplicate','normal'])
-const out={date:'2026-12-17',platform:'macOS 27.2 arm64',pi:'1.4.0',backend:'@injaneity/pi-computer-use@0.5.1',
+const out={generatedAt:new Date().toISOString(),pi:'1.4.0',backend:'@injaneity/pi-computer-use@0.5.1',
   entry:'skydive_verify',modelCalls:0,records,terminal}
 const serialized=JSON.stringify(out,null,2)
 assert.doesNotMatch(serialized,/Canary-|data:image|\/Users\/|\/private\/|[a-zA-Z0-9+/=]{128,}/)
-writeFileSync(new URL('../docs/verification/acceptance-resumed.json',import.meta.url),serialized+'\n')
+writeFileSync(new URL('../dist/acceptance/acceptance-resumed.json',import.meta.url),serialized+'\n')

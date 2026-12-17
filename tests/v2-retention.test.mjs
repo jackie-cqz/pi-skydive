@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {redactNested,installNestedPrivacy} from '../core/nested-privacy.mjs'
 import {releaseRevision} from '../drivers/pi-computer-use.mjs'
-const proof=JSON.parse(readFileSync(new URL('../docs/verification/pi-retention.json',import.meta.url)))
+const proof=JSON.parse(readFileSync(new URL('./fixtures/pi-retention.json',import.meta.url)))
 test('retention trial checks persistence, next provider context and JSON event exposure separately',()=>{
   assert.equal(proof.pi,'1.4.0')
   assert.equal(proof.provider,'local')

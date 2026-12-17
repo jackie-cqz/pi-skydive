@@ -1,0 +1,22 @@
+{
+  "uninstalled": true,
+  "grantedHelperUnchanged": true,
+  "scripts": false,
+  "steps": [
+    {
+      "version": "0.5.0",
+      "binary": "c98ae51e491e169075405d86b27dbb65d0db205113eca75aa88a66d44581503e",
+      "bridgeModule": "e8b640d954ec32a695b8bd64ab02a5bc96de153f7794bb5cf292928ef89c8b0a"
+    },
+    {
+      "version": "0.5.1",
+      "binary": "7b73590405bfb7250ce9afa09a3f583b4d809ee49ef3656e4a680c04ff8ceddd",
+      "bridgeModule": "4a206d8e714e910e00f83746524f8ffefaa72219966da89c3dde5af48213f34b"
+    },
+    {
+      "version": "0.5.0",
+      "binary": "c98ae51e491e169075405d86b27dbb65d0db205113eca75aa88a66d44581503e",
+      "bridgeModule": "e8b640d954ec32a695b8bd64ab02a5bc96de153f7794bb5cf292928ef89c8b0a"
+    }
+  ]
+}

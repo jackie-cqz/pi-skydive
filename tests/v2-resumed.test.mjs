@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {releaseRevision} from '../drivers/pi-computer-use.mjs'
-const raw=readFileSync(new URL('../docs/verification/acceptance-resumed.json',import.meta.url),'utf8')
+const raw=readFileSync(new URL('./fixtures/acceptance-resumed.json',import.meta.url),'utf8')
 const {records,terminal,modelCalls}=JSON.parse(raw)
 
 test('resumed trials contain no screen payload, file paths or canary and identify the local source',()=>{

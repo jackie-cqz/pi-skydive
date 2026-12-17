@@ -6,7 +6,10 @@ export default function probe(pi){
   const log=row=>appendFileSync('checks.jsonl',JSON.stringify(row)+'\n')
   const cost={input:0,output:0,cacheRead:0,cacheWrite:0}
   let count=0
-  pi.on('session_start',()=>log({ready:pi.getAllTools().filter(t=>t.name==='dive_task').length}))
+  pi.on('session_start',()=>{
+    const entries=pi.getAllTools().filter(t=>t.name==='dive_task')
+    log({ready:entries.length,run:JSON.stringify(entries[0]?.parameters??{}).includes('"run"')})
+  })
   pi.on('before_agent_start',()=>{count=0})
   pi.on('agent_end',()=>log({done:count}))
   pi.on('tool_result',e=>log({result:e.details}))
@@ -25,6 +28,10 @@ export default function probe(pi){
         const loop=request==='loop'||(title&&request==='window')
         if(++count<=8&&(loop||prev.role==='user')){
           let args={version:3,op:'act',appHint:'Sample',frame:'stale',action:{action:'press',ref:'@e3'}}
+          if(request==='accelerated'){
+            args={version:3,op:'run',appHint:'Sample',windowId:1,mode:'stream',goal:'offline',frame:'000000000000',
+              targets:[{ref:'@e2',value:'a'},{ref:'@e3',value:'b'}]}
+          }
           if(title){
             args={version:3,op:'observe',appHint:'local.pi.skydive.form',windowTitle:title}
             const line=prev.role==='toolResult'&&prev.content[1]?.text

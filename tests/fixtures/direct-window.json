@@ -1,0 +1,62 @@
+{
+  "pi": "1.4.0",
+  "cases": {
+    "observe": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "observe"
+      },
+      "result": {
+        "leaked": false,
+        "state": "observed",
+        "unknown": 0,
+        "attempts": 0
+      },
+      "stopPanelDetected": false,
+      "prompts": [],
+      "clicks": 0,
+      "fieldsVerified": false
+    },
+    "watch": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "watch"
+      },
+      "result": {
+        "leaked": false,
+        "state": "verified",
+        "unknown": 0,
+        "attempts": 0
+      },
+      "stopPanelDetected": false,
+      "prompts": [],
+      "clicks": 0,
+      "fieldsVerified": false
+    },
+    "form": {
+      "passed": true,
+      "call": {
+        "ok": true,
+        "op": "act",
+        "steps": [
+          "set",
+          "wait",
+          "set",
+          "press"
+        ]
+      },
+      "result": {
+        "leaked": false,
+        "state": "verified",
+        "unknown": 0,
+        "attempts": 3
+      },
+      "stopPanelDetected": false,
+      "prompts": [],
+      "clicks": 1,
+      "fieldsVerified": true
+    }
+  }
+}

@@ -1,13 +1,11 @@
-"""Reproduce the original HTML fixture without editing or persisting Pi settings."""
-from html import unescape
+"""Run the offline streaming fixture without editing or persisting Pi settings."""
 from pathlib import Path
 import json
 import os
 import subprocess
 import tempfile
 
-html = (Path(__file__).resolve().parents[2] / 'Pi-Skydive.html').read_text()
-source = unescape(html.split('<code id="proof">', 1)[1].split('</code>', 1)[0])
+source = Path(__file__).with_name('proof.ts').read_text()
 with tempfile.TemporaryDirectory(prefix='pi-skydive-') as directory:
     root = Path(directory)
     (root / 'proof.ts').write_text(source)

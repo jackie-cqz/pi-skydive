@@ -11,7 +11,7 @@ import {interpret,utterance} from './p7/understand.mjs'
 const goal=namedGoal('蓝组','K-11')
 const raw={version:2,op:'task',appHint:'SkydiveForm',goal}
 const options={pid:351,marker:'P7-ab1234567890',goal,paid:false}
-const sample=JSON.parse(readFileSync(new URL('../docs/verification/p7-live.json',import.meta.url),'utf8'))
+const sample=JSON.parse(readFileSync(new URL('./fixtures/p7-live.json',import.meta.url),'utf8'))
 
 test('P7 plain-language preview compiles two fields, barrier and one checked press',()=>{
   const task=compileLocalTask(raw)

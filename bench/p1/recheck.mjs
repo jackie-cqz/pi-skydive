@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { validate } from './check.mjs'
 
-const read = name => readFileSync(new URL('../../docs/p1/' + name + '.jsonl', import.meta.url), 'utf8')
+const read = name => readFileSync(new URL('../../dist/dev-records/docs/p1/' + name + '.jsonl', import.meta.url), 'utf8')
   .trim().split('\n').map(line => JSON.parse(line))
 function recheck(name) {
   const rows = read(name)

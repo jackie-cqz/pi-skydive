@@ -38,7 +38,7 @@ if __name__ == '__main__':
     if len(sys.argv) == 2:
         export(Path(sys.argv[1]))
     else:
-        root = Path(__file__).resolve().parents[2] / 'docs/p0'
+        root = Path(__file__).resolve().parents[2] / 'dist/dev-records/docs/p0'
         for variant in ('plain', 'stop'):
             summarize(root / (variant + '.csv'))
         lines = (root / 'ax.txt').read_text().splitlines()

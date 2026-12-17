@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { summarize } from './compare.mjs'
 
-const read = file => readFileSync(new URL('../../docs/verification/' + file, import.meta.url), 'utf8')
+const read = file => readFileSync(new URL('../../dist/dev-records/docs/verification/' + file, import.meta.url), 'utf8')
 const lines = file => read(file).trim().split('\n').map(line => JSON.parse(line))
 const regression = lines('native-regression.jsonl')
 const changes = lines('native-changes.jsonl')

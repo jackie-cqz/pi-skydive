@@ -3,7 +3,6 @@ import {releaseRevision} from '../drivers/pi-computer-use.mjs'
 import {stopGate} from '../bench/v2/trials.mjs'
 import assert from 'node:assert/strict'
 const base=new URL('../dist/acceptance/',import.meta.url)
-const archive=new URL('../docs/verification/',import.meta.url)
 const names=['web','bookmark','document','reconcile','sheet','stops','privacy']
 const files=readdirSync(base).sort()
 const records={}
@@ -23,6 +22,6 @@ for(const name of names) {
   if(name==='stops')last.groups=stopGate(last.rows.map(r=>({...r,freezeMs:r.freeze,source:'live',inFlight:Number(r.inFlight)})))
   records[name]={...last,history}
 }
-const out={date:'2026-12-17',platform:'macOS 27.2 arm64',pi:'1.4.0',backend:'@injaneity/pi-computer-use@0.5.1',
+const out={generatedAt:new Date().toISOString(),pi:'1.4.0',backend:'@injaneity/pi-computer-use@0.5.1',
   entry:'skydive_verify',planner:'local fixed and deterministic NDJSON, no external provider',records}
-writeFileSync(new URL('acceptance-live.json',archive),JSON.stringify(out,null,2)+'\n')
+writeFileSync(new URL('acceptance-live.json',base),JSON.stringify(out,null,2)+'\n')

@@ -3,7 +3,7 @@ import test from 'node:test'
 import {readFileSync} from 'node:fs'
 import {checkValues} from '../bench/v2/acceptance/web.mjs'
 import {releaseRevision} from '../drivers/pi-computer-use.mjs'
-const {records}=JSON.parse(readFileSync(new URL('../docs/verification/acceptance-live.json',import.meta.url)))
+const {records}=JSON.parse(readFileSync(new URL('./fixtures/acceptance-live.json',import.meta.url)))
 test('live evidence belongs to pinned release with zero returned images and scoped reported deliveries',()=>{
   for(const r of Object.values(records)){
     assert.equal(r.source,releaseRevision)
@@ -78,7 +78,7 @@ test('locked and unknown console states refuse new trials and input',()=>{
   assert.throws(()=>assertConsole(''),/console_unavailable/)
 })
 test('isolated backend rollback restores native and bridge module hashes',()=>{
-  const r=JSON.parse(readFileSync(new URL('../docs/verification/backend-lifecycle.json',import.meta.url)))
+  const r=JSON.parse(readFileSync(new URL('./fixtures/backend-lifecycle.json',import.meta.url)))
   assert.ok(r.uninstalled&&r.grantedHelperUnchanged&&!r.scripts)
   assert.deepEqual(r.steps.map(x=>x.version),['0.5.0','0.5.1','0.5.0'])
   for(const k of ['binary','bridgeModule']){
@@ -87,7 +87,7 @@ test('isolated backend rollback restores native and bridge module hashes',()=>{
   }
 })
 test('signed helper on this machine found named apps and stopped before changing their state',()=>{
-  const {records,pass,source}=JSON.parse(readFileSync(new URL('../docs/verification/app-discovery.json',import.meta.url)))
+  const {records,pass,source}=JSON.parse(readFileSync(new URL('./fixtures/app-discovery.json',import.meta.url)))
   assert.equal(source,'SkydiveApps')
   assert.equal(pass,true)
   assert.deepEqual(records.map(r=>r.app),['微信','Finder','计算器','SkydiveMissingAppQA'])

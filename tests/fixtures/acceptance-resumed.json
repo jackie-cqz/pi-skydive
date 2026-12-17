@@ -1,0 +1,786 @@
+{
+  "records": {
+    "finder": {
+      "scenario": "finder",
+      "passed": true,
+      "tools": {
+        "find_roots": 2,
+        "observe_ui": 20,
+        "act_ui": 9
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "duplicate": {
+        "selections": 0,
+        "finderIdVerified": true,
+        "pairing": "exact",
+        "idChecks": 14,
+        "evidence": [
+          true,
+          true,
+          true,
+          137,
+          "window"
+        ],
+        "initial": 0,
+        "results": 2,
+        "indexed": 2,
+        "state": "ambiguous",
+        "closed": true
+      },
+      "deliveries": [
+        [
+          "press",
+          "unknown",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "unknown",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "unknown",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "unknown",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ]
+      ],
+      "unique": {
+        "selections": 1,
+        "finderIdVerified": true,
+        "pairing": "exact",
+        "idChecks": 15,
+        "evidence": [
+          true,
+          true,
+          true,
+          138,
+          "window"
+        ],
+        "initial": 0,
+        "results": 1,
+        "indexed": 1,
+        "stable": true,
+        "before": "empty",
+        "delivery": "pid_down",
+        "state": "verified",
+        "closed": true
+      },
+      "history": [
+        {
+          "status": "selection_unverified"
+        },
+        {
+          "status": "selection_unverified"
+        },
+        {
+          "status": "selection_unverified"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "retention": {
+      "scenario": "retention",
+      "passed": true,
+      "tools": {
+        "find_roots": 1,
+        "observe_ui": 2,
+        "inspect_ui": 1,
+        "expand_ui": 1,
+        "search_ui": 1,
+        "act_ui": 1,
+        "read_text": 1,
+        "wait_for": 1
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "directBlocked": true,
+      "active": [
+        "act_ui",
+        "expand_ui",
+        "find_roots",
+        "inspect_ui",
+        "observe_ui",
+        "read_text",
+        "search_ui",
+        "skydive_verify",
+        "wait_for"
+      ],
+      "matches": [
+        [
+          true,
+          true,
+          false,
+          "exact"
+        ]
+      ],
+      "inspect": true,
+      "expand": true,
+      "search": true,
+      "deliveries": [
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ]
+      ],
+      "read": true,
+      "ready": true,
+      "sample": true,
+      "markerInLiveBranch": false,
+      "audit": {
+        "stdout": false,
+        "stderr": false,
+        "files": 71,
+        "matches": 0,
+        "images": 0
+      },
+      "history": [
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "background": {
+      "scenario": "background",
+      "passed": true,
+      "tools": {
+        "find_roots": 1,
+        "observe_ui": 4,
+        "act_ui": 3
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "monitor": {
+        "samples": 205,
+        "changes": []
+      },
+      "deliveries": [
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "press",
+          "worked",
+          "ax",
+          "ax_only",
+          "verified",
+          null
+        ]
+      ],
+      "target": true,
+      "history": [
+        {
+          "status": "no_monitor"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "voice": {
+      "scenario": "voice",
+      "passed": true,
+      "tools": {
+        "find_roots": 6,
+        "observe_ui": 2,
+        "act_ui": 1
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "declined": true,
+      "hostCancel": {
+        "panel": true,
+        "exit": 0,
+        "bytes": 0
+      },
+      "buttonCancel": {
+        "panel": true,
+        "noPostFrame": true,
+        "exit": 0,
+        "bytes": 0
+      },
+      "deliveries": [
+        [
+          "press",
+          "didnt",
+          null,
+          "ax_only",
+          null,
+          "coordinate_unavailable"
+        ]
+      ],
+      "closedPanelReceipt": true,
+      "history": [
+        {
+          "status": "pass"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "vision": {
+      "scenario": "vision",
+      "passed": true,
+      "tools": {},
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "initial": {
+        "front": true,
+        "visible": true,
+        "screen": true,
+        "valid": true
+      },
+      "policy": {
+        "capture": true,
+        "send": false,
+        "ocr": true,
+        "retain": false
+      },
+      "frames": [
+        {
+          "change": "resize",
+          "ageMs": 99,
+          "width": 1040,
+          "height": 704,
+          "scale": 2,
+          "recognized": true,
+          "markers": 2,
+          "guide": true
+        },
+        {
+          "change": "move",
+          "ageMs": 113,
+          "width": 1280,
+          "height": 744,
+          "scale": 2,
+          "recognized": true,
+          "markers": 2,
+          "guide": true
+        },
+        {
+          "change": "cover",
+          "ageMs": 115,
+          "width": 1280,
+          "height": 744,
+          "scale": 2,
+          "recognized": true,
+          "markers": 2,
+          "guide": true
+        }
+      ],
+      "resizeRejected": true,
+      "moveRejected": true,
+      "coverRejected": true,
+      "minimized": true,
+      "restored": true,
+      "history": [
+        {
+          "status": "not_front"
+        },
+        {
+          "status": "capture_failed"
+        },
+        {
+          "status": "capture_failed"
+        },
+        {
+          "status": "trial_error"
+        },
+        {
+          "status": "show_failed"
+        },
+        {
+          "status": "pass"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "lifecycle": {
+      "scenario": "lifecycle",
+      "passed": true,
+      "tools": {},
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "initial": {
+        "front": true,
+        "visible": true,
+        "screen": true,
+        "valid": true
+      },
+      "unhide": {
+        "version": 2,
+        "op": "application",
+        "state": "app_active",
+        "reason": null,
+        "attempts": 2,
+        "verified": 2,
+        "reads": 5,
+        "unknown": 0,
+        "simulated": false
+      },
+      "afterShow": {
+        "hidden": false,
+        "active": true
+      },
+      "launch": {
+        "version": 2,
+        "op": "application",
+        "state": "app_active",
+        "reason": null,
+        "attempts": 2,
+        "verified": 2,
+        "reads": 5,
+        "unknown": 0,
+        "simulated": false
+      },
+      "history": [
+        {
+          "status": "show_failed"
+        },
+        {
+          "status": "launch_failed"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "canvas": {
+      "scenario": "canvas",
+      "passed": true,
+      "tools": {
+        "find_roots": 5,
+        "observe_ui": 10,
+        "act_ui": 4
+      },
+      "images": 5,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "initial": {
+        "front": true,
+        "visible": true,
+        "screen": true,
+        "valid": true
+      },
+      "timings": [
+        [
+          177,
+          13
+        ],
+        [
+          123,
+          11
+        ],
+        [
+          209,
+          19
+        ],
+        [
+          203,
+          13
+        ],
+        [
+          209,
+          17
+        ]
+      ],
+      "geometry": {
+        "width": 1040,
+        "height": 704,
+        "scale": 2,
+        "reported": {
+          "width": 1040,
+          "height": 704,
+          "scale": 2,
+          "space": "window-relative-screenshot-pixels"
+        }
+      },
+      "events": [
+        {
+          "action": "click",
+          "ok": true
+        },
+        {
+          "action": "moveMouse",
+          "ok": true
+        },
+        {
+          "action": "setText",
+          "ok": true
+        },
+        {
+          "action": "keypress",
+          "ok": true
+        }
+      ],
+      "deliveries": [
+        [
+          "click",
+          "unknown",
+          "hid",
+          "foreground",
+          null,
+          null
+        ],
+        [
+          "moveMouse",
+          "unknown",
+          "pid",
+          "background",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "background",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "background",
+          null,
+          null
+        ]
+      ],
+      "edit": {
+        "length": 5,
+        "caret": 5,
+        "lowercase": false
+      },
+      "history": [
+        {
+          "status": "stale_input",
+          "failed": []
+        },
+        {
+          "status": "scroll_unverified",
+          "failed": [
+            "scroll"
+          ]
+        },
+        {
+          "status": "scroll_unverified",
+          "failed": [
+            "scroll"
+          ]
+        },
+        {
+          "status": "typeText_unverified",
+          "failed": [
+            "drag",
+            "typeText"
+          ]
+        },
+        {
+          "status": "typeText_unverified",
+          "failed": [
+            "typeText"
+          ]
+        },
+        {
+          "status": "pass",
+          "failed": []
+        },
+        {
+          "status": "pass",
+          "failed": []
+        }
+      ]
+    },
+    "pointer": {
+      "scenario": "pointer",
+      "passed": true,
+      "tools": {
+        "find_roots": 4,
+        "observe_ui": 8
+      },
+      "images": 4,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "initial": {
+        "front": true,
+        "visible": true,
+        "screen": true,
+        "valid": true
+      },
+      "timings": [
+        [
+          171,
+          13
+        ],
+        [
+          117,
+          11
+        ],
+        [
+          198,
+          14
+        ],
+        [
+          213,
+          13
+        ]
+      ],
+      "geometry": {
+        "width": 1040,
+        "height": 704,
+        "scale": 2,
+        "reported": {
+          "width": 1040,
+          "height": 704,
+          "scale": 2,
+          "space": "window-relative-screenshot-pixels"
+        }
+      },
+      "events": [
+        {
+          "action": "moveMouse",
+          "ok": true
+        },
+        {
+          "action": "drag",
+          "ok": true
+        },
+        {
+          "action": "scroll",
+          "ok": true
+        }
+      ],
+      "native": [
+        [
+          "moveMouse",
+          "unknown",
+          "hid",
+          null
+        ],
+        [
+          "drag",
+          "unknown",
+          "hid",
+          null
+        ],
+        [
+          "scroll",
+          "unknown",
+          "hid",
+          null
+        ]
+      ],
+      "history": [
+        {
+          "status": "trial_error"
+        },
+        {
+          "status": "pass",
+          "failed": []
+        },
+        {
+          "status": "pass",
+          "failed": []
+        }
+      ]
+    },
+    "editing": {
+      "scenario": "editing",
+      "passed": true,
+      "tools": {
+        "find_roots": 3,
+        "observe_ui": 3,
+        "act_ui": 3
+      },
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "initial": {
+        "front": true,
+        "visible": true,
+        "screen": true,
+        "valid": true
+      },
+      "deliveries": [
+        [
+          "typeText",
+          "worked",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "setText",
+          "worked",
+          "ax",
+          "ax_only",
+          null,
+          null
+        ],
+        [
+          "keypress",
+          "unknown",
+          "pid",
+          "ax_only",
+          null,
+          null
+        ]
+      ],
+      "digits": true,
+      "lines": true,
+      "caret": 12,
+      "selection": 1,
+      "history": [
+        {
+          "status": "pass"
+        }
+      ]
+    },
+    "panel": {
+      "scenario": "panel",
+      "passed": true,
+      "tools": {},
+      "images": 0,
+      "source": "4b8dbd7eaa13328ab1a8a4b55d0be0b077de7d62",
+      "button": {
+        "code": 0,
+        "cancelled": 1,
+        "aborted": true,
+        "sequence": true
+      },
+      "eof": {
+        "code": 0,
+        "cancelled": 1,
+        "aborted": true,
+        "sequence": true
+      },
+      "cleanClose": true,
+      "history": [
+        {
+          "status": "no_matching_window"
+        },
+        {
+          "status": "invalid_root"
+        },
+        {
+          "status": "panel_unavailable"
+        },
+        {
+          "status": "panel_unavailable"
+        },
+        {
+          "status": "pass"
+        }
+      ]
+    }
+  },
+  "terminal": {
+    "normal": {
+      "state": "verified",
+      "reason": null,
+      "writes": 3,
+      "unknown": 0,
+      "clicks": 1
+    },
+    "duplicate": {
+      "state": "paused",
+      "reason": "ambiguous",
+      "writes": 1,
+      "unknown": 0,
+      "clicks": 0
+    },
+    "changed": {
+      "state": "paused",
+      "reason": "prior_changed",
+      "writes": 1,
+      "unknown": 0,
+      "clicks": 0
+    },
+    "cancel": {
+      "state": "cancelled",
+      "reason": "cancelled",
+      "writes": 1,
+      "unknown": 0,
+      "clicks": 0
+    }
+  },
+  "modelCalls": 0
+}

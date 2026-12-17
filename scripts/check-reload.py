@@ -16,10 +16,11 @@ with tempfile.TemporaryDirectory(prefix='sky-reload-',dir='/tmp') as tmp:
   shutil.copyfile(root/'package.json',package/'package.json')
  def change(marker):
   core.write_text((root/'core/flow.mjs').read_text().replace("'stale_frame'",repr(marker)))
- def launch():
+ def launch(accelerated=False):
   master,slave=pty.openpty()
   fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',45,180,0,0))
   env=dict(PATH=os.environ['PATH'], HOME=tmp, TMPDIR=tmp, PI_CODING_AGENT_DIR=str(base/'pi'),PI_OFFLINE='1', TERM='xterm-256color')
+  if not accelerated:env.update(PI_SKYDIVE_REUSE='off',PI_SKYDIVE_PLAN='step')
   if title:
    env.update(HOME=os.environ['HOME'],SKY_TEST_FORM=title)
   app=subprocess.Popen(['pi','--no-session','--no-mcp','--no-extensions','--no-skills','--no-context-files','--no-approve','--no-prompt-templates','--no-themes','--no-builtin-tools','--tui-mode','regular','-e',str(ext),'-e',str(root/'tests/reload-provider.ts'),'--model','daily-check/dailycheck'],env=env,stdin=slave,stdout=slave,stderr=slave,cwd=tmp)
@@ -104,8 +105,19 @@ with tempfile.TemporaryDirectory(prefix='sky-reload-',dir='/tmp') as tmp:
  n=len(rows())
  proc,fd=launch()
  try:
-  wait('ready',n)
+  assert not wait('ready',n)[-1]['run']
   assert send('cold')[0]==b[0]
  finally:stop()
  print('PASS reload, drift block, retry termination, reset, cold start')
+ n=len(rows())
+ proc,fd=launch(True)
+ try:
+  assert wait('ready',n)[-1]['run']
+  assert send('accelerated')[0]['reason']=='generation_B'
+  change('generation_C')
+  assert send('accelerated')[0]['reason']=='reload_required'
+  send('/reload')
+  assert send('accelerated')[0]['reason']=='generation_C'
+ finally:stop()
+ print('PASS isolated V3 run schema, invalid ticket, reload, rollback default')
 

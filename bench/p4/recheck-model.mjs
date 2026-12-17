@@ -6,7 +6,7 @@ import { render } from './report.mjs'
 
 let calls = 0, knownTokens = 0, incomplete = 0
 for (const name of ['form','calc-before','calc-after']) {
-  const file = ext => readFileSync(new URL('../../docs/verification/deepseek-'+name+'.'+ext,import.meta.url),'utf8')
+  const file = ext => readFileSync(new URL('../../dist/dev-records/docs/verification/deepseek-'+name+'.'+ext,import.meta.url),'utf8')
   const data = JSON.parse(file('json'))
   const {rows,summary} = data
   const native = name==='form'
@@ -41,7 +41,7 @@ for (const name of ['form','calc-before','calc-after']) {
   console.log('PASS',name,rows.length,data.calls)
 }
 for (const [name, mode] of [['calculator-7plus2','batch'],['deepseek-calculator-native','stream']]) {
-  const result = JSON.parse(readFileSync(new URL('../../docs/verification/'+name+'.json',import.meta.url),'utf8'))
+  const result = JSON.parse(readFileSync(new URL('../../dist/dev-records/docs/verification/'+name+'.json',import.meta.url),'utf8'))
   assert.deepEqual([result.mode,result.state,result.simulated,result.sent,result.verified,result.rounds],
     [mode,'verified',false,4,4,1])
   assert.equal(result.times.finalRead,result.times.total)

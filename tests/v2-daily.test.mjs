@@ -98,7 +98,7 @@ test('exact window filters are scoped to content requests, including local OCR',
 
 test('installed Pi daily TUI exercises the public entry and exposes no desktop primitives',async()=>{
   const {readFile}=await import('node:fs/promises')
-  const data=JSON.parse(await readFile(new URL('../docs/verification/daily.json',import.meta.url)))
+  const data=JSON.parse(await readFile(new URL('./fixtures/daily.json',import.meta.url)))
   assert.equal(data.provider,'offline')
   assert.equal(data.pi,testedPi)
   assert.deepEqual(data.results.map(r=>r.mode),['read','preview','natural','tool','duplicate','changed','ambiguous','targeted','disconnect','launch','vision'])
@@ -133,7 +133,7 @@ test('explicit previews and incomplete tasks do not ask questions or touch the d
 
 test('archived 0.4.0 model evidence counts previous blocking prompts and checked app state',async()=>{
   const {readFile}=await import('node:fs/promises')
-  const {cases,pi}=JSON.parse(await readFile(new URL('../docs/verification/quiet-daily.json',import.meta.url)))
+  const {cases,pi}=JSON.parse(await readFile(new URL('./fixtures/quiet-daily.json',import.meta.url)))
   assert.equal(pi,testedPi)
   assert.equal(cases.wechat.request,'打开我的微信')
   for(const key of ['wechat','calculator','canvas','catalog','windows','form']){
@@ -152,7 +152,7 @@ test('archived 0.4.0 model evidence counts previous blocking prompts and checked
 
 test('real Pi observation, text wait and dynamic edits complete without blocking prompts',async()=>{
   const {readFile}=await import('node:fs/promises')
-  const {cases,pi}=JSON.parse(await readFile(new URL('../docs/verification/direct-window.json',import.meta.url)))
+  const {cases,pi}=JSON.parse(await readFile(new URL('./fixtures/direct-window.json',import.meta.url)))
   assert.equal(pi,testedPi)
   for(const [name,op] of [['observe','observe'],['watch','watch'],['form','act']]){
     const row=cases[name]
