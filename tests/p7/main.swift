@@ -2,7 +2,15 @@ import AppKit
 
 // This process knows nothing about Pi or its completion status. Record
 // transitions by reading our own AppKit fields and button handler.
-final class Probe: NSObject {
+final class Probe: NSObject, NSApplicationDelegate {
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {
+        if scenario=="reopen" && !window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+            record("reopened")
+            return false
+        }
+        return true
+    }
     let window=NSWindow(contentRect:NSRect(x:0,y:0,width:480,height:315),
                         styleMask:[.titled],backing:.buffered,defer:false)
     let scenario=CommandLine.arguments[2]
@@ -116,6 +124,11 @@ if sample.scenario=="visual" {
     w.makeKeyAndOrderFront(nil)
     app.activate(ignoringOtherApps:true)
     form.start()
+}else if sample.scenario=="reopen" {
+    app.delegate=sample
+    sample.show()
+    sample.window.orderOut(nil)
+    sample.record("invisible")
 }else{sample.show()}
-DispatchQueue.main.asyncAfter(deadline:.now()+(["flow","source","destination","visual"].contains(sample.scenario) ? 170 : 65)) { NSApp.terminate(nil) }
+DispatchQueue.main.asyncAfter(deadline:.now()+(["flow","source","destination","visual","reopen"].contains(sample.scenario) ? 170 : 65)) { NSApp.terminate(nil) }
 app.run()

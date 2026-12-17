@@ -4,6 +4,8 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 app=root/'dist/p7/SkydiveForm.app'
 request='请在已经打开的 SkydiveForm 离线模拟收件箱里把分类填成蓝组，等界面显示本轮代号后，把看到的完整代号填写到代号输入框，再按一次发送。请读回界面告诉我结果。这里只做本地模拟。'
+reopen=sys.argv[1:]==['--reopen']
+if reopen:request='打开 SkydiveForm，在分类输入框填入蓝组，核对后停止，不提交。'
 visual=sys.argv[1:]==['--visual']
 if visual:request='请在已经打开的 SkydiveForm 的 Filter 输入框输入 52727，在弹出的列表里点击名称正好是 PINE 的那项，告诉我最后选中了什么。'
 pair=sys.argv[1:]==['--pair']
@@ -20,10 +22,11 @@ def run():
         cmd=['pi','--no-session','--no-mcp','--no-context-files','--no-skills','--no-themes',
              '--no-prompt-templates','--tui-mode','regular','-e',str(root/'tests/flow-audit.ts'),
              '--model','deepseek/deepseek-v4-flash','--thinking','off']
+        if reopen:env['SKY_AUDIT_REOPEN']='1'
         if visual:env['SKY_AUDIT_VISUAL']='1'
         host=source=None
         with log.open('xb') as stream:
-            fixture=subprocess.Popen([str(app/'Contents/MacOS/SkydiveForm'),('接收窗 ' if pair else '')+'P7-'+secrets.token_hex(6),'destination' if pair else 'visual' if visual else 'flow'],stdout=stream)
+            fixture=subprocess.Popen([str(app/'Contents/MacOS/SkydiveForm'),('接收窗 ' if pair else '')+'P7-'+secrets.token_hex(6),'destination' if pair else 'visual' if visual else 'reopen' if reopen else 'flow'],stdout=stream)
         try:
             if pair:
                 with (base/'source').open('xb') as stream:
@@ -69,6 +72,17 @@ def run():
             last=json.loads(log.read_text().splitlines()[-1])
             assert report['reloaded']
             assert not any(r['payload'] for r in report['results'])
+            if reopen:
+                states=[json.loads(line) for line in log.read_text().splitlines()]
+                events=[row['event'] for row in states]
+                assert events.count('reopened')==1 and events.index('invisible')<events.index('reopened'),events
+                assert last['first']=='蓝组' and not last['clicks'] and not last['second']
+                assert sum(bool(r.get('reopened')) for r in report['results'])==1
+                assert any(r.get('state')=='verified' and r.get('delivery')=='ax' for r in report['results'])
+                report.update(model='deepseek/deepseek-v4-flash',request=request,receiverVerified=True,events=events)
+                (root/'dist/acceptance/flow-reopen.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+                print('PASS reopened hidden main window in existing process, single verified fill')
+                return
             if visual:
                 states=[json.loads(line) for line in log.read_text().splitlines()]
                 print([r['event'] for r in states],flush=True)

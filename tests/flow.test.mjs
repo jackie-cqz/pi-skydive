@@ -349,3 +349,39 @@ test('distinct pointer actions may alternate with visual reads while repeated no
     assert.equal(out.raw.terminate,i===3?true:undefined)
   }
 })
+
+test('unavailable windows keep their reason and never receive actions',async()=>{
+  for(const [delta,reason] of [[{isOnscreen:false},'window_offscreen'],[{isMinimized:true},'window_minimized'],
+    [{pairing:{confidence:'low'}},'window_uncertain'],[{sheetCount:1},'sheet_present']]){
+    const {invoke,f,observe}=fixture()
+    f.windows=[{...window,...delta}]
+    const list=await invoke({op:'windows'})
+    assert.equal(list.matches,1)
+    assert.equal(list.available,0)
+    assert.equal(list.data.windows[0].reason,reason)
+    const miss=await observe({windowId:22})
+    assert.equal(miss.reason,reason)
+    assert.equal(miss.attempts,0)
+    assert.equal(f.writes.length,0)
+  }
+})
+
+test('app list success does not obscure the last window failure on call twelve',async()=>{
+  const flow=createFlow({
+    listApps:async()=>Array(219).fill('synthetic'),
+    openNamedApp:async()=>({state:'app_active'}),
+    runningApp:async()=>({bundleId:q.bundleId}),
+    openDaily:async()=>({close:async()=>{},invoke:async()=>({result:{details:roots([{...window,isOnscreen:false}])}})})
+  })
+  const plan=['open','windows','observe','apps','open','windows','open','windows','observe','windows','windows','apps']
+  let out
+  for(const [i,op] of plan.entries()){
+    out=await flow.run({id:String(i),signal:new AbortController().signal,
+      raw:{op,version:3,appHint:op==='apps'?undefined:'Sample'+(i%3),...(op==='observe'?{windowId:22}:{})}})
+    assert.equal(!!out.terminate,i===11)
+  }
+  assert.equal(out.details.matches,219)
+  assert.equal(out.details.lastFailure,'window_offscreen')
+  assert.match(out.content[0].text,/窗口不在当前屏幕/)
+  assert.doesNotMatch(out.content[0].text,/已找到|已在本机列出/)
+})

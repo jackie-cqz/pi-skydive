@@ -2,9 +2,11 @@
 
 [扩展实机记录](docs/verification/acceptance-live.md)覆盖临时 Chrome 配置、文本编辑、Excel、三窗口对账、停止与故障，以及后端升级回退。[Pi 侧补测](docs/verification/acceptance-resumed.md)覆盖访达、实窗留存、前后台输入、单窗 OCR、应用启动和取消。[逐项状态](docs/verification/v2-checklist.md)区分测试入口与日常可用范围。
 
-更新于 2026-12-17 · 0.8.0 · [日常 Pi 接入](docs/daily.md)及[模型闭环实测](docs/verification/flow.md)
+更新于 2026-12-17 · 0.8.1 · [日常 Pi 接入](docs/daily.md)及[模型闭环实测](docs/verification/flow.md)
 
 ## V3 日常入口
+
+[0.8.1 恢复窗口验证](docs/verification/081.md)覆盖 `open` 对已运行无可见窗口的处理、重复查询和错误提示。更新 `native/System/main.swift` 后用 `npm run build:system` 构建，不更换已授权的辅助功能助手。
 
 [0.8.0 实测](docs/verification/080.md)涉及自绘输入、局部匹配及前置浮窗。`core/visual.mjs` 校验视觉动作和文字回读，`drivers/visual-session.mjs` 在隔离进程内采样和派发。`native/Vision/VisualProbe.swift` 只处理内存图像及窗口几何，用 `npm run build:vision` 构建。更新后在 Pi 运行 `/reload`，无需替换有授权的助手。
 

@@ -177,7 +177,6 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
         if(args.version===3){
           const result=await session.desktopTask({id,raw:args,signal,ctx,...options()})
           if(result.details)result.details.build=build.slice(0,12)
-          if(result.terminate)ctx.ui.notify(result.content[0].text,'warning')
           return result
         }
         // The model can paraphrase goal. Include the original alongside the proposed operation in explicit previews.

@@ -1,3 +1,4 @@
+import {setTimeout as sleep} from 'node:timers/promises'
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
@@ -44,9 +45,9 @@ export async function listApps(target,{signal,call=systemTool}) {
 
 // App activation never receives a UI or the model's goal. The signed resolver
 // must find one exact, stable identity or the operation stops.
-export async function openNamedApp(target,{signal,call=systemTool,checkConsole=assertConsole}) {
+export async function openNamedApp(target,{signal,call=systemTool,checkConsole=assertConsole,reopenTokens}) {
   checkConsole()
-  return runApp(target,{signal,call,checkConsole})
+  return runApp(target,{signal,call,checkConsole,reopenTokens})
 }
 
 // Isolated test probes can veto a dispatch to check lookup and cancellation.
@@ -56,7 +57,7 @@ export function presentApp(target,{signal,confirm,call=systemTool,simulated=fals
   return runApp(target,{signal,call,simulated,probe:confirm})
 }
 
-async function runApp(target,{signal,probe,checkConsole,call,simulated=false}) {
+async function runApp(target,{signal,probe,checkConsole,call,simulated=false,reopenTokens}) {
   let attempts=0,verified=0,reads=0
   const report=(state,reason=null)=>({version:2,op:'application',state,reason,attempts,verified,
     reads,unknown:attempts-verified,simulated})
@@ -79,6 +80,7 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false}) {
   try {
     if(probe)requireThat(await probe('仅在本机查找应用？',target.name),'cancelled')
     let app=await one()
+    const wasRunning=!!app.pid
     signal.throwIfAborted()
     for(const operation of ['launch','show','activate']) {
       const needed=operation==='launch'?app.pid==null:operation==='show'?app.hidden:!app.front
@@ -102,7 +104,41 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false}) {
       app=after
     }
     requireThat(app.pid && app.front && !app.hidden,'app_unverified')
-    return report(simulated?'simulation':'app_active')
+    // Only an explicit V3 open may request a Dock-style reopen. Never
+    // promote observe/list into a write, or launch a second instance.
+    let reopened=false
+    if(reopenTokens&&!wasRunning&&app.visibleWindow===false){
+      for(let i=0;i<6&&app.visibleWindow===false;i++){
+        await sleep(250,undefined,{signal})
+        const fresh=await one()
+        requireThat(fresh.token===app.token&&fresh.front&&!fresh.hidden,'app_changed')
+        app=fresh
+      }
+    }
+    if(reopenTokens&&wasRunning&&app.visibleWindow===false&&!reopenTokens.has(app.token)){
+      const fresh=await one()
+      requireThat(fresh.token===app.token&&fresh.front&&!fresh.hidden&&fresh.pid===app.pid,'app_changed')
+      if(fresh.visibleWindow===false){
+        checkConsole()
+        signal.throwIfAborted()
+        reopenTokens.add(app.token)
+        attempts++
+        const r=await call({query:target.query,operation:'reopen',token:app.token},signal)
+        requireThat(typeof r.accepted==='boolean','system_failed')
+        reopened=r.accepted
+        if(!reopened)attempts--
+        const after=await one()
+        requireThat(after.token===app.token&&after.pid===app.pid&&after.front&&!after.hidden,'app_unverified')
+        if(reopened)verified++
+        app=after
+      }else app=fresh
+    }
+    const result=report(simulated?'simulation':'app_active')
+    if(reopenTokens&&typeof app.visibleWindow==='boolean'){
+      result.visibleWindow=app.visibleWindow
+      result.reopened=reopened
+    }
+    return result
   } catch(e) {
     const reason=signal.aborted?'cancelled':e instanceof Fault?e.message:'system_failed'
     return report(attempts>verified?'unverified':reason==='cancelled'?'cancelled':'paused',reason)

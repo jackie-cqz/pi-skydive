@@ -1,6 +1,6 @@
 {
   "name": "pi-skydive",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "type": "module",
   "private": true,
   "description": "Pi desktop tasks with a scoped macOS helper",

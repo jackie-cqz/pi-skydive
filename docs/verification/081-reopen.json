@@ -1,0 +1,60 @@
+{
+  "model": "deepseek/deepseek-v4-flash",
+  "reloaded": true,
+  "calls": [
+    {
+      "op": "open",
+      "ok": true,
+      "version": 3
+    },
+    {
+      "op": "observe",
+      "ok": true,
+      "version": 3,
+      "vision": true
+    },
+    {
+      "op": "act",
+      "action": "setText",
+      "ok": true,
+      "version": 3
+    }
+  ],
+  "results": [
+    {
+      "state": "app_active",
+      "reason": null,
+      "verified": 2,
+      "attempts": 2,
+      "reopened": true,
+      "visibleWindow": true,
+      "build": "81d9b819b4ad",
+      "payload": false
+    },
+    {
+      "state": "observed",
+      "attempts": 0,
+      "build": "81d9b819b4ad",
+      "payload": false
+    },
+    {
+      "state": "verified",
+      "verified": 1,
+      "attempts": 1,
+      "delivery": "ax",
+      "build": "81d9b819b4ad",
+      "payload": false
+    }
+  ],
+  "prompts": [],
+  "done": true,
+  "request": "打开 SkydiveForm，在分类输入框填入蓝组，核对后停止，不提交。",
+  "receiverVerified": true,
+  "events": [
+    "ready",
+    "invisible",
+    "reopened",
+    "group",
+    "reveal"
+  ]
+}

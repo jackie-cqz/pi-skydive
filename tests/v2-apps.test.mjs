@@ -118,3 +118,45 @@ test('prompt-free path stops when app identity changes before dispatch',async()=
   assert.equal(result.reason,'app_changed')
   assert.equal(result.attempts,0)
 })
+
+test('V3 explicit open reopens a windowless running app once per process, even via aliases',async()=>{
+  const app={name:'Example',bundle:'org.test.app',path:'/Applications/Example.app',
+    token:'signed',pid:42,hidden:false,front:true,visibleWindow:false}
+  const operations=[]
+  const reopenTokens=new Set()
+  const options={signal:new AbortController().signal,checkConsole(){},reopenTokens,
+    call:async q=>{
+      if(q.operation==='find')return [{...app}]
+      operations.push(q.operation)
+      return {accepted:true}
+    }}
+  for(const query of ['Example','org.test.app']){
+    const result=await openNamedApp({query},options)
+    assert.equal(result.state,'app_active')
+    assert.equal(result.visibleWindow,false)
+    assert.equal(result.reopened,query==='Example')
+  }
+  assert.deepEqual(operations,['reopen'])
+  app.visibleWindow=true
+  reopenTokens.clear()
+  assert.equal((await openNamedApp({query:'Example'},options)).visibleWindow,true)
+  assert.equal(operations.length,1)
+})
+
+test('no reopen after concurrent replacement, automatic restoration, or on legacy open',async()=>{
+  const app={name:'Sample',bundle:'org.test.app',path:'/Applications/Example.app',
+    token:'signed',pid:42,hidden:false,front:true,visibleWindow:false}
+  for(const mode of ['replacement','restored','legacy']){
+    let reads=0
+    const result=await openNamedApp({query:'Sample'},{signal:new AbortController().signal,checkConsole(){},
+      reopenTokens:mode==='legacy'?undefined:new Set(),
+      call:async q=>{
+        assert.equal(q.operation,'find')
+        return [++reads===1?app:{...app,...(mode==='replacement'?{token:'other',pid:43}:{visibleWindow:true})}]
+      }})
+    assert.equal(result.attempts,0)
+    assert.equal(result.state,mode==='replacement'?'paused':'app_active')
+    if(mode==='restored')assert.equal(result.visibleWindow,true)
+    if(mode==='legacy')assert.equal(reads,1)
+  }
+})

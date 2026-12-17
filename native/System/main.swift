@@ -14,6 +14,7 @@ struct Candidate: Encodable {
     let name, bundle, path, token: String
     let pid: Int32?
     let hidden, front: Bool
+    let visibleWindow: Bool?
 }
 
 func hash(_ bytes: Data) -> String {
@@ -88,6 +89,18 @@ func applications(_ query: String, exact: Bool) -> [Installed] {
     }
     return result.sorted { $0.name < $1.name }
 }
+// An active process may have closed or minimized its last window. Use
+// geometry only, never titles. An unavailable window list is not evidence.
+func visibleWindow(_ pid: Int32) -> Bool? {
+    guard let list=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]]
+    else {return nil}
+    return list.contains { r in
+        guard r[kCGWindowOwnerPID as String] as? Int32==pid, r[kCGWindowLayer as String] as? Int==0,
+              let bounds=r[kCGWindowBounds as String] as? NSDictionary,
+              let rect=CGRect(dictionaryRepresentation:bounds) else {return false}
+        return rect.width>1 && rect.height>1 && (r[kCGWindowAlpha as String] as? Double ?? 0)>0
+    }
+}
 func discover(_ query: String) -> [Candidate] {
     let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
     var result = [Candidate]()
@@ -102,7 +115,7 @@ func discover(_ query: String) -> [Candidate] {
             let stamp = process?.launchDate?.timeIntervalSince1970 ?? 0
             let key = [id,url.path,signature,String(pid ?? 0),String(stamp)].joined(separator:"\u{0}")
             result.append(Candidate(name:name,bundle:id,path:url.path,token:hash(Data(key.utf8)),pid:pid,
-                hidden:process?.isHidden ?? false,front:process?.isActive ?? false))
+                hidden:process?.isHidden ?? false,front:process?.isActive ?? false,visibleWindow:pid.flatMap(visibleWindow)))
         }
         if instances.isEmpty { record(nil) }
         else { for process in instances { record(process) } }
@@ -125,16 +138,25 @@ func run(_ req: Request) {
     if req.operation == "find" { emit(candidates);return }
     guard candidates.count == 1, let chosen=candidates.first, chosen.token==req.token else { exit(3) }
     switch req.operation {
-    case "launch":
-        guard chosen.pid == nil, NSRunningApplication.runningApplications(withBundleIdentifier:chosen.bundle).isEmpty
-        else { exit(3) }
+    case "launch","reopen":
+        let reopen=req.operation=="reopen"
+        if reopen {
+            guard let pid=chosen.pid, chosen.front, !chosen.hidden, chosen.visibleWindow==false,
+                  NSRunningApplication.runningApplications(withBundleIdentifier:chosen.bundle).count==1 else {exit(3)}
+            guard visibleWindow(pid)==false else {emit(["accepted":false]);return}
+        } else {
+            guard chosen.pid==nil, NSRunningApplication.runningApplications(withBundleIdentifier:chosen.bundle).isEmpty
+            else {exit(3)}
+        }
         let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
+        config.activates = reopen
+        config.createsNewApplicationInstance = false
         config.addsToRecentItems = false
         config.promptsUserIfNeeded = false
         var finished=false
         NSWorkspace.shared.openApplication(at:URL(fileURLWithPath:chosen.path),configuration:config) { app,error in
-            guard error==nil,app?.bundleIdentifier==chosen.bundle else { exit(4) }
+            guard error==nil,app?.bundleIdentifier==chosen.bundle,
+                  !reopen || app?.processIdentifier==chosen.pid else { exit(4) }
             finished=true
         }
         let limit=ProcessInfo.processInfo.systemUptime+8
@@ -142,6 +164,12 @@ func run(_ req: Request) {
             RunLoop.main.run(until:Date(timeIntervalSinceNow:0.025))
         }
         guard finished else { exit(4) }
+        if let pid=chosen.pid, reopen {
+            let until=ProcessInfo.processInfo.systemUptime+1.8
+            while visibleWindow(pid)==false && ProcessInfo.processInfo.systemUptime<until {
+                RunLoop.main.run(until:Date(timeIntervalSinceNow:0.08))
+            }
+        }
     case "show","activate":
         guard let pid=chosen.pid, let process=NSRunningApplication(processIdentifier:pid),
               !process.isTerminated, process.bundleIdentifier==chosen.bundle else { exit(3) }

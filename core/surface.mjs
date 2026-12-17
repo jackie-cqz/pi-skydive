@@ -21,10 +21,12 @@ export function flowRoots(d,q){
       /^@r\d+$/.test(w.windowRef)&&!seen.has(w.windowRef),'invalid_root')
     seen.add(w.windowRef)
     check(!protectedApp(w.app,w.bundleId),'protected_app')
+    const reason=w.isMinimized?'window_minimized':w.isOnscreen!==true?'window_offscreen':
+      w.browserUseAllowed===false?'browser_restricted':w.pairing?.confidence==='low'?'window_uncertain':
+      w.sheetCount?'sheet_present':undefined
     return {app:w.app,bundleId:w.bundleId,pid:w.pid,windowId:w.windowId,kind:w.kind,title:w.windowTitle,
       ref:w.windowRef,nativeWindowRef:w.nativeWindowRef,focused:w.isFocused===true,
-      available:w.isOnscreen===true&&!w.isMinimized&&w.browserUseAllowed!==false&&
-        w.pairing?.confidence!=='low'&&!w.sheetCount}
+      available:!reason,reason}
   })
 }
 
