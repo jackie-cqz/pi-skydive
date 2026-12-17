@@ -101,7 +101,7 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
           '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
           'V3 · 模型依据窗口控件和 OCR 规划，按最新画面逐次操作',
-          '复用 '+session.flow.config.reuse+' · 规划 '+session.flow.config.plan+' · 统计 '+session.flow.config.trace,
+          '复用 '+session.flow.config.reuse+' · 规划 '+session.flow.config.plan+' · 自主 '+(session.flow.config.autonomous??'off')+' · 统计 '+session.flow.config.trace,
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
           '本机 OCR · '+(status.vision?'已安装':'未安装'),
           process.env.PI_SKYDIVE_IMAGES==='1'&&ctx.model?.input?.includes('image')?'当前模型可接收单窗图像':'当前模型接收界面文字，图像仅在本机处理'].join('\n'),ready&&current?'info':'warning')

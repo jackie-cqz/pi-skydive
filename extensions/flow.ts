@@ -44,13 +44,13 @@ const fieldRef=Type.String({pattern:'^@e[0-9]+$'})
 export const ticketSchema=Type.Object({
   version:Type.Literal(3),op:Type.Literal('run'),appHint:Type.String({minLength:1,maxLength:80}),
   windowId:Type.Integer({minimum:1}),frame:Type.String({pattern:'^[a-f0-9]{12}$'}),
-  mode:Type.Literal('direct'),
+  mode:values(['direct','autonomous']),
   limits:Type.Optional(Type.Object({
     writes:Type.Optional(Type.Integer({minimum:1,maximum:6})),
     rounds:Type.Optional(Type.Integer({minimum:1,maximum:3}))
   },{additionalProperties:false}))
 },{additionalProperties:false})
-export const ticketPrompt=' When the latest observation offers recommendedMode, use ONE version 3 op run with only appHint, windowId, frame, and mode equal to recommendedMode. Never add goal, targets, action or windowTitle. Direct uses no inner model. Stop on refusal, unverified results, or completion.'
+export const ticketPrompt=' When the latest observation offers recommendedMode, use ONE version 3 op run with only appHint, windowId, frame, and mode equal to recommendedMode. Never add goal, targets, action or windowTitle. Direct uses no inner model. Autonomous plans from current controls and validates each state change. Stop on refusal, unverified results, or completion.'
 export const runSchema=Type.Object({
   version:Type.Literal(3),op:Type.Literal('run'),appHint:Type.String({minLength:1,maxLength:80}),
   windowId:Type.Integer({minimum:1}),frame:Type.String({pattern:'^[a-f0-9]{12}$'}),

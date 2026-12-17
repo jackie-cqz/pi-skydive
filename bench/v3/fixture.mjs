@@ -25,7 +25,7 @@ export function model(options={}){
   const ctx={model:{provider:'skydive-replay',id:'fixture'},modelRegistry:{streamSimple(m,p,o){
     const input=JSON.parse(p.messages[0].content)
     payloads.push(p)
-    const lines=input.targets.map(t=>JSON.stringify({op:'set',target:t.id,valueRef:t.valueRef})+'\n')
+    const lines=(input.targets??[]).map(t=>JSON.stringify({op:'set',target:t.id,valueRef:t.valueRef})+'\n')
     lines.push(JSON.stringify({op:input.refreshRequired?'refresh':'finish'})+'\n')
     const chunks=options.chunks?.(lines,input)??lines
     const events=[],result=Promise.withResolvers()

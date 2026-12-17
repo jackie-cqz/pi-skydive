@@ -37,8 +37,8 @@ function classify(frame,a){
 export function createEffects(){
   const secret=randomBytes(32),records=new Map()
   const mac=x=>createHmac('sha256',secret).update(JSON.stringify(x)).digest('hex')
-  function reserve(frame,action){
-    const category=classify(frame,action)
+  function reserve(frame,action,transition){
+    const category=transition?'state:'+mac([transition.op,transition.label,transition.value]):classify(frame,action)
     if(!category)return
     const {bundleId,windowId}=frame.root
     const base=[bundleId,windowId]
@@ -52,6 +52,12 @@ export function createEffects(){
     if(category==='commit')records.set(fence,row)
     return {
       cancelBeforeSend(){if(row.state==='pending'){records.delete(body);if(records.get(fence)===row)records.delete(fence)}},
+      confirmTransition(){
+        check(transition&&row.state==='pending','invalid_reservation')
+        row.state='confirmed'
+        records.delete(body)
+        return true
+      },
       settle(after,receipt){
         if(row.state!=='pending')return false
         const evidence=f=>f.nodes.filter(n=>staticText(n)&&!n.editableAncestor&&n.visible!==false&&content(n).includes(normal(receipt)))

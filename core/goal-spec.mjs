@@ -44,6 +44,13 @@ export function literalValue(word,max=1024){
 }
 
 function parseClause(raw){
+  const toggle=/^(开启|勾选|关闭|取消勾选|打开|启用|check |uncheck |enable |disable |turn on |turn off )(.+)$/iu.exec(raw)
+  if(toggle)return {op:'ensure',label:literalValue(toggle[2],96),value:!/^(关闭|取消勾选|disable|turn off|uncheck)/iu.test(toggle[1])}
+  const enRadio=/^choose (.+?) in (.+)$/iu.exec(raw)
+  const radio=/^(?:把|将)?(.+?)(?:选择|选中|选)(.+)$/u.exec(raw)??(enRadio&&[raw,enRadio[2],enRadio[1]])
+  if(radio)return {op:'choose',label:literalValue(radio[1],96),value:literalValue(radio[2],96)}
+  const wait=/^(?:等待|等到|wait for )(.+?)(?:出现)?$/iu.exec(raw)
+  if(wait)return {op:'expect',label:literalValue(wait[1],96)}
   const copy=/^把(.+?)复制到(.+)$/u.exec(raw)
   if(copy)return {op:'copy',source:literalValue(copy[1],96),label:literalValue(copy[2],96)}
   const pair=/^(?:(?:把|将|填写|填入)\s*)?(.+?)\s*(?:填写为|填写|填成|填为|填入|设为|改为|改成|=|：|:)\s*(.+)$/u.exec(raw)

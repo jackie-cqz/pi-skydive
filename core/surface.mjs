@@ -77,9 +77,10 @@ export function surface(d,root,previous){
     if(n.truncated)partial=true
     const role=n.role.replace(/^AX/,'')
     const label=n.title||n.description||''
-    const can=[n.canPress&&'press',n.canSetValue&&'setText',n.canScroll&&'scroll',n.isTextInput&&'typeText'].filter(Boolean)
+    const disabled=n.enabled===false||n.isEnabled===false||n.disabled===true
+    const can=disabled?[]:[n.canPress&&'press',n.canSetValue&&'setText',n.canScroll&&'scroll',n.isTextInput&&'typeText'].filter(Boolean)
     const ocr=(n.text??[]).filter(t=>valid(t.string)&&t.string).map(t=>({text:t.string,box:rect(t.rect)}))
-    const row={ref:n.ref,role,subrole:n.subrole,parent,label,value:n.value,identifier:n.identifier,box:rect(n.rect),can,
+    const row={ref:n.ref,role,disabled,expanded:n.expanded??n.isExpanded,subrole:n.subrole,parent,label,value:n.value,identifier:n.identifier,box:rect(n.rect),can,
       focus:n.focused===true,selected:n.selected===true||n.isSelected===true,picture:n.pictureOnly===true,ocr}
     nodes.push(row)
     for(let i=n.children.length-1;i>=0;i--)stack.push([n.children[i],n.ref])

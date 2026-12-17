@@ -10,10 +10,10 @@ const grammar=[
   'Terminate EVERY line with LF, including the last line.'
 ].join('\n')
 
-export function planner(ctx,model,input,signal){
+export function planner(ctx,model,input,signal,instructions=grammar){
   check(ctx.model===model&&model&&ctx.modelRegistry?.streamSimple,'missing_model')
   const deepseek=model.provider==='deepseek'
-  const systemPrompt=grammar+(deepseek?'\nAppend <END> on a new line after the final LF.':'')
+  const systemPrompt=instructions+(deepseek?'\nAppend <END> on a new line after the final LF.':'')
   return ctx.modelRegistry.streamSimple(model,{systemPrompt,
     messages:[{role:'user',content:JSON.stringify(input),timestamp:Date.now()}]},{
     signal,maxTokens:1024,timeoutMs:25000,maxRetries:0,
@@ -21,11 +21,11 @@ export function planner(ctx,model,input,signal){
   })
 }
 
-export async function consume({source,signal,trace,mode,view,offer,usage,active,fail}){
+export async function consume({source,signal,trace,mode,view,offer,usage,active,fail,decode}){
   const iterator=source[Symbol.asyncIterator]()
   const start=performance.now()
   let block,body='',tail='',closed=false,terminal,done=false
-  let received=false,disposed=false
+  let lines=0,received=false,disposed=false
   const seen=new Set(),batch=[]
   function arrived(message){
     if(received||disposed)return
@@ -73,8 +73,19 @@ export async function consume({source,signal,trace,mode,view,offer,usage,active,
         const at=tail.indexOf('\n'),line=tail.slice(0,at).replace(/\r$/,'')
         tail=tail.slice(at+1)
         check(!terminal&&!line.includes('\r')&&line.isWellFormed(),'after_terminal')
+        check(++lines<=8,'stream_limit')
         const value=decodeLine(line,1024)
         check(value&&typeof value==='object'&&!Array.isArray(value),'invalid_intent')
+        if(decode){
+          const row=decode(value)
+          if(row.terminal)terminal=row.terminal
+          else{
+            if(lines===1)trace.mark('firstValidLine')
+            if(mode==='stream')await offer(row.intent)
+            else batch.push(row.intent)
+          }
+          continue
+        }
         const {op,target,valueRef}=value
         if(op==='finish'||op==='refresh'){
           check(Object.keys(value).length===1,'invalid_intent')
@@ -97,7 +108,7 @@ export async function consume({source,signal,trace,mode,view,offer,usage,active,
       check(performance.now()-start<25000,'model_timeout')
     }
     check(done,'missing_terminal')
-    for(const target of batch)await offer(target)
+    if(terminal!=='pause')for(const target of batch)await offer(target)
     return terminal
   }finally{
     disposed=true

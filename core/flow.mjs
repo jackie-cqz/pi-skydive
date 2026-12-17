@@ -1,3 +1,5 @@
+import {semanticGoals,semanticGrant} from './planner-view.mjs'
+import {semanticRun} from './semantic-run.mjs'
 import {directItems} from './direct.mjs'
 import {grant,runTask} from './run-task.mjs'
 import {documentScope,independentFields} from './acceleration.mjs'
@@ -151,7 +153,9 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       if(writes)check(previous&&r.frame===previous.token&&normal(app)===normal(previous.app),'stale_frame')
       if(writes)check(previous.turn===start&&previous.message===digest([userEntry,userText])&&
         previous.expires>performance.now(),'stale_frame')
-      const scope=multi?grant(r,previous,userText,config,ctx):null
+      const semantic=multi&&r.mode==='autonomous'
+      const scope=multi?(semantic?semanticGrant:grant)(r,previous,userText,config,ctx):null
+      const writable=writes&&scope?.transport!=='shadow'
       const kind=r.kind??(writes?previous.kind:'window')
       check(['window','dialog','sheet','popover','menu'].includes(kind),'invalid_kind')
       if(op==='watch')check(typeof r.until==='string'&&r.until.trim(),'missing_condition')
@@ -174,11 +178,11 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       const knownRead=op==='observe'&&profile?.title.test(r.windowTitle)
       const doc=writes?previous.frame.root.documentKey:knownRead?digest(r.windowTitle):undefined
       const pageKey=writes?previous.pageKey:undefined
-      const reuse=config.reuse!=='off'&&doc&&(pageKey||knownRead)&&resolved.processStart&&windowId&&!drive&&!visual&&kind==='window'
+      const reuse=!semantic&&config.reuse!=='off'&&doc&&(pageKey||knownRead)&&resolved.processStart&&windowId&&!drive&&!visual&&kind==='window'
       const key=reuse?{turnEpoch:start,build,backendRevision:releaseRevision,helperHash:pinned,
         bundleId:q.bundleId,pid:q.pid,processStart:resolved.processStart,windowId,kind,documentKey:doc,pageKey,
         access:writes?'write':'read',drive,browser:true,images:visual&&images}:null
-      const acquire=()=>manager.acquire({key,signal,flow:true,writes,browser:true,drive,images:visual&&images,trace,
+      const acquire=()=>manager.acquire({key,signal,flow:true,writes:writable,browser:true,drive,images:visual&&images,trace,
         watch:op==='watch',retain:config.reuse==='turn'&&!!key})
       worker=await acquire()
       let executionSignal=signal
@@ -189,7 +193,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         const result=await worker.invoke(name,args,executionSignal)
         if(result.frame){
           attachIdentity(result.frame.root,resolved,profile)
-          if(pageKey&&name==='observe_ui'&&(multi||!stats.attempts))
+          if(!semantic&&pageKey&&name==='observe_ui'&&(multi||!stats.attempts))
             check(documentScope(result.frame)?.key===pageKey,'document_changed')
         }
         active()
@@ -255,7 +259,17 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
             ticket.modes=['direct']
             data.recommendedMode='direct'
             data.eligibleModes=ticket.modes
-          }catch(e){if(!(e instanceof Fault))throw e}
+          }catch(e){
+            if(!(e instanceof Fault))throw e
+            if(['batch','shadow'].includes(config.autonomous)&&ctx?.modelRegistry?.streamSimple){
+              try{
+                semanticGoals(ticket,userText)
+                ticket.modes=['autonomous']
+                data.recommendedMode='autonomous'
+                data.eligibleModes=ticket.modes
+              }catch(err){if(!(err instanceof Fault))throw err}
+            }
+          }
         }
         return finish(state,extra,{state,frame:token,visual,...data},image)
       }
@@ -263,7 +277,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         check(root.documentKey&&scope.initial.root.processStart===resolved.processStart,'scope_required')
         const notify=()=>{
           if(notified)return
-          ctx.ui?.notify?.('多字段规划将向当前模型额外发送字段标签、编号和状态，本次最多 '+scope.rounds+' 次，可能计费。额外请求不附字段值或截图。','info')
+          ctx.ui?.notify?.(semantic?'自主规划将额外发送目标摘要和相关控件标签，最多 '+scope.rounds+' 次请求，可能计费。':'多字段规划将向当前模型额外发送字段标签、编号和状态，本次最多 '+scope.rounds+' 次，可能计费。额外请求不附字段值或截图。','info')
           notified=true
         }
         const fresh=async live=>{
@@ -281,8 +295,9 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
           return engine.observe()
         }
         managed=true
-        const result=await runTask({notify,scope,ctx,active,signal,stats,trace,observe:fresh,guard,update,
-          execute:async(snapshot,action,validate,gate)=>{
+        const result=await (semantic?semanticRun:runTask)({rotate:()=>{rotate=true},notify,scope,ctx,active,signal,stats,trace,observe:fresh,guard,update,
+          execute:async(snapshot,action,validate,gate,transition)=>{
+            check(writable,'read_only')
             // A planning stream can outlive the process captured at entry.
             // Verify its signed launch identity again before each dispatch.
             gate()
@@ -290,7 +305,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
             check(process.pid===resolved.pid&&process.bundleId===resolved.bundleId&&
               process.processStart===resolved.processStart,'target_changed')
             gate()
-            const result=await engine.executeOne(snapshot,action,validate)
+            const result=await engine.executeOne(snapshot,action,validate,transition)
             rotate=rotate||config.reuse==='off'&&stats.attempts<scope.items.length
             return result
           }})

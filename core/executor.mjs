@@ -62,7 +62,7 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
     if(delay)await sleep(delay,undefined,{signal})
     return observe()
   }
-  async function executeOne(snapshot,request,validate=()=>{}){
+  async function executeOne(snapshot,request,validate=()=>{},transition){
     active()
     check(!busy&&current===snapshot,'stale_state')
     const before=current.frame,action=prepare(before,request)
@@ -81,7 +81,9 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
     const key=digest([identity(root),{...action,ref:target&&[target.role,target.identifier,target.label,target.box]}])
     active()
     dispatch(key)
-    const pending=effects.reserve(before,action)
+    if(transition)check(action.action==='press'&&
+      (transition.op==='ensure'&&target.role==='CheckBox'||transition.op==='choose'&&target.role==='RadioButton'),'invalid_transition')
+    const pending=effects.reserve(before,action,transition)
     busy=true
     current=undefined
     stats.attempts++
@@ -107,7 +109,7 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
       const after=next.frame
       active()
       check(same(identity(before.root),identity(after.root)),'target_changed')
-      check(sameSubject(before,after,{allowNew:true}),'subject_changed')
+      if(!transition)check(sameSubject(before,after,{allowNew:true}),'subject_changed')
       if(recovered){
         const expected={...before,nodes:before.nodes.map(n=>n===target?{...n,value:wire.text}:n)}
         check(documentScope(before).key===documentScope(after)?.key&&compatible(afterVisibilityLoss(expected,after),after),'readback_changed')
@@ -123,7 +125,7 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
       validate(next)
       active()
       if(recovered){stats.recovered=(stats.recovered??0)+1;trace.mark('readbackRecovered')}
-      const receipt=pending?.settle(after,before.root.profile?.receipt)
+      const receipt=transition?pending.confirmTransition():pending?.settle(after,before.root.profile?.receipt)
       if(!pending||receipt)stats.unknown--
       if(verified||receipt){stats.verified++;trace.mark('readbackOK')}
       const state=controlState(after)
