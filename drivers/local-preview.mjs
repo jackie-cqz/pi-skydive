@@ -53,3 +53,22 @@ export async function pixelTiles(image,[width,height],signal){
        data.tiles.every(t=>typeof t==='string'&&t.length===44))return data.tiles
   }catch{signal.throwIfAborted()}
 }
+
+// The probe can list geometry for a single PID or analyse in-memory images.
+// It has no input privileges and never requests screen capture itself.
+export async function visualProbe(signal){
+  const base=new URL('../native/.build/vision/',import.meta.url)
+  const path=fileURLToPath(new URL('VisualProbe',base))
+  const expected=(await readFile(new URL('PROBE.SHA256SUMS',base),'utf8')).split(' ')[0]
+  check(createHash('sha256').update(await readFile(path)).digest('hex')===expected,'bad_checksum')
+  await promisify(execFile)('/usr/bin/codesign',['--verify','--strict',path],{signal,timeout:3000})
+  return (args,input)=>new Promise((resolve,reject)=>{
+    signal.throwIfAborted()
+    const child=execFile(path,args,{signal,timeout:args[0]==='ocr'?18000:3500,maxBuffer:512*1024},(err,out)=>{
+      if(err)return reject(Error(args[0]+'_failed'))
+      try{resolve(JSON.parse(out))}catch(e){reject(e)}
+    })
+    child.stdin.on('error',()=>{})
+    child.stdin.end(input)
+  })
+}

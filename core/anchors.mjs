@@ -1,3 +1,4 @@
+import {sameCaret} from './visual.mjs'
 import {digest,identity} from './surface.mjs'
 
 const same=(a,b)=>digest(a)===digest(b)
@@ -69,7 +70,7 @@ export function rebind(before,now,ref,afterText=false){
 
 // Pixel-only commands are bound to the same screenshot scale, underlying AX
 // controls, and every tile in the neighbourhood. Drag covers the bounding box.
-export function localPixels(before,now,action){
+export function localPixels(before,now,action,report={}){
   const a=before.tiles,b=now.tiles
   if(!a||!b||!same(before.frame.size,now.frame.size))return false
   const [w,h]=now.frame.size
@@ -85,10 +86,16 @@ export function localPixels(before,now,action){
     return x<=right&&x+width>=left&&y<=bottom&&y+height>=top
   }).map(shape)
   if(!same(nearby(before.frame),nearby(now.frame)))return false
+  const blink=sameCaret(before.frame,now.frame)&&before.alternate?.length===a.length&&now.alternate?.length===a.length
   for(let y=Math.floor(top/64);y<=Math.floor(bottom/64);y++)
     for(let x=Math.floor(left/64);x<=Math.floor(right/64);x++){
       const i=y*cols+x
-      if(!a[i]||a[i]!==b[i])return false
+      if(!a[i]||!b[i])return false
+      if(a[i]===b[i])continue
+      if(!blink||a[i]!==now.alternate[i]||b[i]!==before.alternate[i])return false
+      report.blink=true
+      const [cx,cy,cw,ch]=now.frame.caret.box
+      if(x*64>cx+cw+16||x*64+64<cx-16||y*64>cy+ch+16||y*64+64<cy-16)return false
     }
   return true
 }

@@ -1,16 +1,16 @@
-import {createHash} from 'node:crypto'
+import {visualAction} from './visual.mjs'
+import {digest,identity} from './frame-id.mjs'
+export {digest,identity} from './frame-id.mjs'
 import {requireThat as check} from './policy.mjs'
 import {normal,rootKey,safeId} from './observe.mjs'
 import {protectedApp} from './daily.mjs'
 
-export const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const clean=(s,n=256)=>String(s??'').replace(/[\p{Cc}\p{Cf}]/gu,' ').slice(0,n)
 const valid=s=>typeof s==='string'&&!s.includes('\0')&&s.length<=65536
 const secret=/securetext|password|passcode|密码|验证码|private key|api[ _-]?key|one.time.code/i
 const rect=r=>r&&[r.x,r.y,r.w,r.h].every(Number.isFinite)?[r.x,r.y,r.w,r.h].map(Math.round):undefined
 
 // @r and native refs belong to one helper. Never carry either across processes.
-export const identity=w=>[w.bundleId,w.pid,w.windowId,w.kind,w.title]
 export function flowRoots(d,q){
   check((q.bundleId||q.app)&&Array.isArray(d.windows)&&d.returned===d.windows.length,'invalid_root')
   const seen=new Set()
@@ -86,6 +86,9 @@ export function page(frame,{query='',offset=0,textOffset=0}={}){
   }
   const next=offset+controls.length
   return {windowId:frame.root.windowId,title:clean(frame.root.title),size:frame.size,
+    visualFocus:frame.caret?{box:frame.caret.box,action:'visualType'}:undefined,
+    popup:frame.popup?{size:frame.popup.size,items:frame.popup.rows}:undefined,
+    overlayBlocked:frame.obstructed||undefined,
     partial:frame.partial,total:items.length,next:next<items.length?next:undefined,controls}
 }
 
@@ -98,11 +101,14 @@ export function focusedEditor(frame,node){
 }
 
 export const needsDrive=action=>['click','moveMouse','scroll','drag'].includes(action)
-export const actions=['press','click','setText','typeText','keypress','scroll','drag','moveMouse']
+export const actions=['visualType','press','click','setText','typeText','keypress','scroll','drag','moveMouse']
 // Reconstruct native arguments from a narrow typed vocabulary, never forward a
 // model-provided stateId, delivery policy, script or backend request.
 export function prepare(frame,a){
   check(a&&actions.includes(a.action),'invalid_action')
+  const visual=visualAction(frame,a)
+  if(visual)return visual
+  check(!frame.popup&&!frame.obstructed,'overlay_present')
   const node=frame.nodes.find(n=>n.ref===a.ref)
   const ref=node?.ref
   if(a.ref!==undefined)check(ref,'missing_target')

@@ -1,0 +1,81 @@
+{
+  "model": "deepseek/deepseek-v4-flash",
+  "reloaded": true,
+  "calls": [
+    {
+      "op": "observe",
+      "ok": true,
+      "version": 3,
+      "vision": true
+    },
+    {
+      "op": "observe",
+      "ok": true,
+      "version": 3,
+      "vision": true
+    },
+    {
+      "op": "act",
+      "action": "click",
+      "ok": true,
+      "version": 3
+    },
+    {
+      "op": "act",
+      "action": "visualType",
+      "ok": true,
+      "version": 3
+    },
+    {
+      "op": "act",
+      "action": "click",
+      "ok": true,
+      "version": 3
+    }
+  ],
+  "results": [
+    {
+      "state": "observed",
+      "attempts": 0,
+      "build": "c2809f9f7cf4",
+      "payload": false
+    },
+    {
+      "state": "observed",
+      "attempts": 0,
+      "build": "c2809f9f7cf4",
+      "payload": false
+    },
+    {
+      "state": "dispatched",
+      "verified": 0,
+      "attempts": 1,
+      "delivery": "hid",
+      "build": "c2809f9f7cf4",
+      "payload": false
+    },
+    {
+      "state": "verified",
+      "verified": 1,
+      "attempts": 1,
+      "delivery": "pid",
+      "visualInput": true,
+      "build": "c2809f9f7cf4",
+      "payload": false
+    },
+    {
+      "state": "dispatched",
+      "verified": 0,
+      "attempts": 1,
+      "delivery": "hid",
+      "popupClick": true,
+      "build": "c2809f9f7cf4",
+      "payload": false
+    }
+  ],
+  "prompts": [],
+  "done": true,
+  "request": "请在已经打开的 SkydiveForm 的 Filter 输入框输入 52727，在弹出的列表里点击名称正好是 PINE 的那项，告诉我最后选中了什么。",
+  "receiverVerified": true,
+  "clicks": 1
+}

@@ -1,5 +1,6 @@
 // Launched by daily.mjs with a private IPC pipe and a blank Pi profile.
 // The local provider issues one fixed call and never sees a desktop payload.
+import {inspectVisual,visualDispatch} from './visual-session.mjs'
 import {VERSION} from '@earendil-works/pi-coding-agent'
 import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
 import {Type} from 'typebox'
@@ -35,7 +36,7 @@ export default function localWorker(pi){
       audit()
       const life=new AbortController()
       const active=AbortSignal.any([life.signal,signal,AbortSignal.timeout(180000)].filter(Boolean))
-      let candidates,frame,lookId,busy=false,seq=0,previewed=false
+      let candidates,frame,lookId,visualSession,busy=false,seq=0,previewed=false
       const stop=()=>life.abort()
       const handle=async({name,args,index,close})=>{
         if(close===true){stop();return}
@@ -68,6 +69,13 @@ export default function localWorker(pi){
           // The public act_ui uses PID delivery for wheel/drag, which AppKit
           // canvases may silently ignore. Choose one physical delivery up front.
           const input=name==='act_ui'?args.actions[0]:undefined
+          if(input?.action==='visualType'||input?.ref?.startsWith('@p')){
+            const {currentPlatformBackend:platform}=await import(platformEntry)
+            const value=await visualDispatch(platform,visualSession,frame,input,active)
+            visualSession=undefined
+            process.send?.({index,value})
+            return
+          }
           if(drive&&input&&!input.ref&&['moveMouse','drag','scroll'].includes(input.action)){
             check(frame.visual&&lookId,'bad_scope')
             const {currentPlatformBackend:platform}=await import(platformEntry)
@@ -112,7 +120,12 @@ export default function localWorker(pi){
             if(visual)check(image?.data?.length&&image.data.length<=16*1024*1024,'no_image')
             const x=d.execution
             const tiles=image?await pixelTiles(image,frame.size,active):undefined
-            process.send?.({index,value:{frame,tiles,visualHash:image?digest(image.data):undefined,
+            visualSession=undefined
+            if(image){
+              const {currentPlatformBackend:platform}=await import(platformEntry)
+              visualSession=await inspectVisual(platform,frame,image,active)
+            }
+            process.send?.({index,value:{frame,tiles,alternate:visualSession?.alternate,visualHash:image?digest(image.data):undefined,
               image:process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
               outcome:x?.outcome,delivery:x?.steps?.[0]?.delivery}})
             return

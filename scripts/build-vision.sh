@@ -11,3 +11,7 @@ swiftc -warnings-as-errors -module-cache-path "$PWD/native/.build/cache" native/
 codesign --force --sign - "$root/LocalPreview"
 codesign --verify --strict "$root/LocalPreview"
 (cd "$root" && shasum -a 256 LocalPreview > LOCAL.SHA256SUMS)
+swiftc -O -warnings-as-errors -module-cache-path "$PWD/native/.build/cache" native/Vision/VisualProbe.swift -o "$root/VisualProbe"
+codesign --force --sign - "$root/VisualProbe"
+codesign --verify --strict "$root/VisualProbe"
+(cd "$root" && shasum -a 256 VisualProbe > PROBE.SHA256SUMS)

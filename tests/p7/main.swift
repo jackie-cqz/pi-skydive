@@ -107,6 +107,15 @@ guard CommandLine.arguments.count==3 else {exit(2)}
 let app=NSApplication.shared
 app.setActivationPolicy(.regular)
 let sample=Probe()
-sample.show()
-DispatchQueue.main.asyncAfter(deadline:.now()+(["flow","source","destination"].contains(sample.scenario) ? 170 : 65)) { NSApp.terminate(nil) }
+if sample.scenario=="visual" {
+    let w=sample.window
+    w.title="SkydiveForm "+sample.marker
+    let form=VisualForm(frame:w.contentView!.bounds)
+    w.contentView=form
+    w.center()
+    w.makeKeyAndOrderFront(nil)
+    app.activate(ignoringOtherApps:true)
+    form.start()
+}else{sample.show()}
+DispatchQueue.main.asyncAfter(deadline:.now()+(["flow","source","destination","visual"].contains(sample.scenario) ? 170 : 65)) { NSApp.terminate(nil) }
 app.run()

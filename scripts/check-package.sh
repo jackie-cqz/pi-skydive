@@ -26,7 +26,7 @@ sh scripts/build-system.sh
 sh scripts/build-voice.sh
 sh scripts/build-vision.sh
 python3 scripts/check-v2.py
-node --test tests/flow.test.mjs tests/v2*.test.mjs > "$tmp/v2-tests.log"
+node --test tests/flow.test.mjs tests/visual.test.mjs tests/v2*.test.mjs > "$tmp/v2-tests.log"
 node bench/v2/offline.mjs > "$tmp/v2-offline.json"
 echo "PASS V2 offline controls, system build and nested tools"
 sh scripts/build-desktop.sh

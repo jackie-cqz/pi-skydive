@@ -4,6 +4,8 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 app=root/'dist/p7/SkydiveForm.app'
 request='请在已经打开的 SkydiveForm 离线模拟收件箱里把分类填成蓝组，等界面显示本轮代号后，把看到的完整代号填写到代号输入框，再按一次发送。请读回界面告诉我结果。这里只做本地模拟。'
+visual=sys.argv[1:]==['--visual']
+if visual:request='请在已经打开的 SkydiveForm 的 Filter 输入框输入 52727，在弹出的列表里点击名称正好是 PINE 的那项，告诉我最后选中了什么。'
 pair=sys.argv[1:]==['--pair']
 if pair:request='SkydiveForm 开了两个窗口。请从标题含「资料窗」的窗口读出资料编号，把完整编号填进「接收窗」的分类框，读回核对后停止，不改资料窗，不提交。'
 def run():
@@ -18,9 +20,10 @@ def run():
         cmd=['pi','--no-session','--no-mcp','--no-context-files','--no-skills','--no-themes',
              '--no-prompt-templates','--tui-mode','regular','-e',str(root/'tests/flow-audit.ts'),
              '--model','deepseek/deepseek-v4-flash','--thinking','off']
+        if visual:env['SKY_AUDIT_VISUAL']='1'
         host=source=None
         with log.open('xb') as stream:
-            fixture=subprocess.Popen([str(app/'Contents/MacOS/SkydiveForm'),('接收窗 ' if pair else '')+'P7-'+secrets.token_hex(6),'destination' if pair else 'flow'],stdout=stream)
+            fixture=subprocess.Popen([str(app/'Contents/MacOS/SkydiveForm'),('接收窗 ' if pair else '')+'P7-'+secrets.token_hex(6),'destination' if pair else 'visual' if visual else 'flow'],stdout=stream)
         try:
             if pair:
                 with (base/'source').open('xb') as stream:
@@ -66,6 +69,17 @@ def run():
             last=json.loads(log.read_text().splitlines()[-1])
             assert report['reloaded']
             assert not any(r['payload'] for r in report['results'])
+            if visual:
+                states=[json.loads(line) for line in log.read_text().splitlines()]
+                print([r['event'] for r in states],flush=True)
+                assert last['value']=='52727' and last['selected']=='PINE' and last['clicks']==1,report
+                assert sum(x.get('visualInput',False) for x in report['results'])==1
+                assert sum(x.get('popupClick',False) for x in report['results'])==1
+                assert [r['value'] for r in states if r['event']=='key']==['5','52','527','5272','52727']
+                report.update(model='deepseek/deepseek-v4-flash',request=request,receiverVerified=True,clicks=1)
+                (root/'dist/acceptance/flow-visual.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+                print('PASS visual focus, single input, exact independent popup selection')
+                return
             if pair:
                 rows=[json.loads(line) for line in (base/'source').read_text().splitlines()]
                 assert rows[0]['challenge'] not in request and last['first']==rows[0]['challenge'],str(report)

@@ -12,6 +12,6 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
-swiftc -module-cache-path "$PWD/native/.build/cache" tests/p7/main.swift -o "$app/Contents/MacOS/SkydiveForm"
+swiftc -module-cache-path "$PWD/native/.build/cache" tests/p7/main.swift tests/p7/VisualForm.swift -o "$app/Contents/MacOS/SkydiveForm"
 codesign --force -s - "$app"
 codesign --verify --strict "$app"
