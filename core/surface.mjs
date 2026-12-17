@@ -89,6 +89,15 @@ export function page(frame,{query='',offset=0,textOffset=0}={}){
     partial:frame.partial,total:items.length,next:next<items.length?next:undefined,controls}
 }
 
+// A focused window is not the focused editor. Do not let the native driver
+// redirect Unicode or editing keys to whichever child happens to receive them.
+export function focusedEditor(frame,node){
+  return !!node?.focus&&!node.picture&&!frame.partial&&node.can.includes('typeText')&&
+    !['Window','Application','Dialog','Sheet'].includes(node.role)&&
+    frame.nodes.filter(n=>n.focus&&n.can.includes('typeText')).length===1
+}
+
+export const needsDrive=action=>['click','moveMouse','scroll','drag'].includes(action)
 export const actions=['press','click','setText','typeText','keypress','scroll','drag','moveMouse']
 // Reconstruct native arguments from a narrow typed vocabulary, never forward a
 // model-provided stateId, delivery policy, script or backend request.
@@ -131,8 +140,18 @@ export function prepare(frame,a){
   check(ref&&!node.picture,'missing_target')
   if(action==='keypress'){
     check(Array.isArray(a.keys)&&a.keys.length&&a.keys.length<=8&&a.keys.every(k=>valid(k)&&k.length&&k.length<=32),'invalid_keys')
+    const keys=a.keys.map(k=>k.trim().toLowerCase())
+    const shortcut=keys.length>1&&['cmd','command','meta','ctrl','control'].some(k=>keys.includes(k))
+    const editing=['a','v','x','z'].includes(keys.at(-1))&&shortcut
+    if(editing||!shortcut||['return','enter','delete','backspace','forwarddelete'].includes(keys.at(-1)))
+      check(node.focus&&!['Window','Application','Dialog','Sheet'].includes(node.role),'need_focused_control')
     return {action,ref,keys:a.keys}
   }
-  check(valid(a.text)&&(action!=='setText'||node.can.includes(action)),'invalid_text')
+  if(action==='typeText'){
+    check(focusedEditor(frame,node),'need_focused_editor')
+    check(a.text?.length,'invalid_text')
+  }
+  check(valid(a.text)&&(action!=='setText'||node.can.includes(action)&&
+    !['Window','Application','Dialog','Sheet'].includes(node.role)),'invalid_text')
   return {action,ref,text:a.text}
 }

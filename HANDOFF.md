@@ -2,7 +2,7 @@
 
 [扩展实机记录](docs/verification/acceptance-live.md)覆盖临时 Chrome 配置、文本编辑、Excel、三窗口对账、停止与故障，以及后端升级回退。[Pi 侧补测](docs/verification/acceptance-resumed.md)覆盖访达、实窗留存、前后台输入、单窗 OCR、应用启动和取消。[逐项状态](docs/verification/v2-checklist.md)区分测试入口与日常可用范围。
 
-更新于 2026-12-17 · 0.6.0 · [日常 Pi 接入](docs/daily.md)及[模型闭环实测](docs/verification/flow.md)
+更新于 2026-12-17 · 0.6.1 · [日常 Pi 接入](docs/daily.md)及[模型闭环实测](docs/verification/flow.md)
 
 ## V3 日常入口
 

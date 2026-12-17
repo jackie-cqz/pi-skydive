@@ -7,9 +7,8 @@ import {diagnose,interlock,releaseRevision} from './pi-computer-use.mjs'
 import {previewWindow} from './local-preview.mjs'
 import {closeOrphan,platformEntry} from './daily.mjs'
 import {assertConsole} from './console.mjs'
-import {requireThat as check} from '../core/policy.mjs'
-import {flowRoots,surface,prepare,digest} from '../core/surface.mjs'
-import {Fault} from '../core/policy.mjs'
+import {Fault,requireThat as check} from '../core/policy.mjs'
+import {flowRoots,surface,prepare,digest,needsDrive} from '../core/surface.mjs'
 import {rootKey,roots,observeFrame,rejectOverlays} from '../core/observe.mjs'
 
 export default function localWorker(pi){
@@ -60,7 +59,7 @@ export default function localWorker(pi){
             const a=args.actions[0]
             if(flow){
               check(writes&&frame&&args.stateId===frame.id&&performance.now()-frame.at<5000&&
-                args.actions.length===1&&(drive||['press','setText'].includes(a.action)),'bad_scope')
+                args.actions.length===1&&drive===needsDrive(a.action),'bad_scope')
               args={stateId:frame.id,actions:[prepare(frame,a)]}
             }else check(writes&&frame?.complete&&args.stateId===frame.id&&performance.now()-frame.at<2000&&
               args.actions.length===1&&['setText','press'].includes(a.action)&&
@@ -94,7 +93,7 @@ export default function localWorker(pi){
             if(name==='act_ui'&&!drive){
               const x=d.execution,step=x?.steps?.[0]
               check(!x?.escalatedToForeground&&!x?.backgroundAttempt&&step?.deliveryPolicy==='ax_only'&&
-                step.delivery==='ax','unexpected_delivery')
+                step.delivery===(flow&&['typeText','keypress'].includes(input.action)?'pid':'ax'),'unexpected_delivery')
             }
             check(rootKey(d.target)===rootKey(chosen),'target_changed')
             if(flow){

@@ -164,6 +164,8 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
       },{additionalProperties:false}))
     }, {additionalProperties:false})]),
     async execute(id, args, signal, onUpdate, ctx) {
+      if(daily&&session.flow.readOnly&&args.version!==3)
+        return {content:[{type:'text',text:'本轮桌面写入已停止，请勿重试。'}],details:{state:'paused',reason:'read_only'}}
       if('version' in args) {
         if(args.version===3)return session.desktopTask({id,raw:args,signal,ctx,...options()})
         // The model can paraphrase goal. Include the original alongside the proposed operation in explicit previews.

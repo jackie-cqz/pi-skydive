@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {createFlow} from '../core/flow.mjs'
+import {createFlow,exactInsertion} from '../core/flow.mjs'
 import {prepare,flowRoots,surface,page} from '../core/surface.mjs'
 const window={kind:'window',windowId:22,windowRef:'@r1',nativeWindowRef:'w',windowTitle:'New',
   bundleId:'org.example.app',app:'Example',pid:42,isOnscreen:true,isMinimized:false}
@@ -17,20 +17,22 @@ function data(children){
 function fixture(){
   const f={writes:[],windows:[window],value:'',hash:'pixels',opens:0,closed:0}
   const read=()=>{
-    const frame=surface(data([node(2,'TextField',{title:'内容',value:f.value,canSetValue:true}),
+    const frame=surface(data([node(2,'TextField',{title:'内容',value:f.value,canSetValue:!f.typeOnly,focused:true,isTextInput:true}),
       node(3,'Button',{title:'发送',canPress:true}),node(4,'Row',{title:'小号',rect:{x:0,y:2,w:40,h:16}})]),root)
     frame.visual=true
     return {frame,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:'image-marker'}}
   }
   const flow=createFlow({
     runningApp:async()=>({bundleId:q.bundleId}),
-    openDaily:async()=>{
+    openDaily:async({drive})=>{
       f.opens++
       return {close:async()=>f.closed++,async invoke(name,args){
         if(name==='find_roots')return {result:{details:roots(f.windows)}}
         if(name==='act_ui'){
           const action=args.actions[0]
           f.writes.push(action)
+          f.drive=drive
+          if(action.action==='typeText')f.value+=action.text.repeat(f.copies??1)
           if(f.lost)throw Error('payload')
           if(action.action==='setText')f.value=action.text
         }
@@ -130,7 +132,9 @@ test('loss after dispatch reports uncertainty and no replay',async()=>{
   assert.equal(result.state,'unverified')
   assert.equal(result.unknown,1)
   assert.doesNotMatch(JSON.stringify(result),/payload/)
-  assert.equal((await act(view,send)).reason,'stale_frame')
+  assert.equal((await act(view,send)).reason,'previous_action_unverified')
+  const fresh=await observe()
+  assert.equal((await act(fresh,send)).reason,'previous_action_unverified')
   assert.equal(f.writes.length,1)
 })
 
@@ -146,7 +150,7 @@ test('filter and page OCR and AX controls, omit hidden descendants, block secure
 })
 
 test('validate key, pointer, scroll, type and drag geometry including out-of-bounds paths',()=>{
-  const frame=surface(data([node(2,'Row',{rect:{x:10,y:10,w:20,h:30}})]),root)
+  const frame=surface(data([node(2,'TextField',{isTextInput:true,focused:true,rect:{x:10,y:10,w:20,h:30}})]),root)
   const ref='@e2'
   assert.throws(()=>prepare(frame,{action:'click',ref}),/need_visual_point/)
   frame.visual=true
@@ -180,4 +184,60 @@ test('read long values in pages and retain ordinary labels mentioning credential
   const [row]=page(frame,{query:'说明'}).controls
   assert.equal(row.nextText,2048)
   assert.equal(page(frame,{query:row.ref,textOffset:row.nextText}).controls[0].value,'第三段')
+})
+
+test('typing needs one focused text editor, never a window, picture, list row or ambiguous focus',()=>{
+  const field=node(2,'TextField',{focused:true,isTextInput:true})
+  const action={action:'typeText',ref:'@e2',text:'xiaohao'}
+  for(const nodes of [[{...field,focused:false}],[{...field,pictureOnly:true}],[{...field,isTextInput:false,role:'AXRow'}],
+    [field,{...field,ref:'@e3'}],[{...field,truncated:true}]]){
+    assert.throws(()=>prepare(surface(data(nodes),root),action))
+  }
+  const frame=surface(data([field]),root)
+  assert.throws(()=>prepare(frame,{...action,ref:'@e1'}),/need_focused_editor/)
+  for(const keys of [['return'],['delete'],['cmd','a'],['cmd','v'],['cmd','return']]){
+    assert.throws(()=>prepare(frame,{action:'keypress',ref:'@e1',keys}),/need_focused_control/)
+  }
+  assert.deepEqual(prepare(frame,action),action)
+  assert.equal(prepare(frame,{action:'keypress',ref:'@e1',keys:['cmd','f']}).ref,'@e1')
+})
+
+test('one verified insertion, no foreground retry or replay after refreshing',async()=>{
+  const {f,observe,act}=fixture()
+  const input={action:'typeText',ref:'@e2',text:'xiaohao'}
+  assert.equal((await act(await observe(),input)).state,'verified')
+  assert.equal(f.drive,false)
+  assert.equal(f.writes[0].action,'setText')
+  assert.equal((await act(await observe(),input)).reason,'already_typed')
+  assert.equal(f.value,'xiaohao')
+  assert.equal(f.writes.length,1)
+})
+
+test('uncertain or duplicated input prevents retries, alternate spelling and cleanup until new turn',async()=>{
+  for(const copies of [0,1,2]){
+    const {f,flow,observe,act}=fixture()
+    f.typeOnly=true
+    f.copies=copies
+    f.lost=copies===1
+    const input={action:'typeText',ref:'@e2',text:'小号'}
+    const failed=await act(await observe(),input)
+    assert.equal(failed.state,'unverified')
+    assert.equal(failed.unknown,1)
+    assert.equal(flow.readOnly,true)
+    for(const a of [input,{...input,text:'xiaohao'},{action:'keypress',ref:'@e2',keys:['delete']},send]){
+      const fresh=await observe()
+      assert.equal(fresh.state,'observed')
+      assert.equal((await act(fresh,a)).reason,'previous_action_unverified')
+    }
+    assert.equal(f.writes.length,1)
+    flow.reset()
+    assert.equal(flow.readOnly,false)
+  }
+})
+
+test('verify exact insertion even inside repeated text, reject replacements and duplicates',()=>{
+  for(const [before,after,text] of [['aaaa','aaaaaa','aa'],['abc','ababc','ab'],['a文','a中中国文','中中国']])
+    assert.equal(exactInsertion(before,after,text),true)
+  for(const [before,after,text] of [['','xxx','x'],['ab','aba','b'],['','', 'x'],['abc','xxabc','xy']])
+    assert.equal(exactInsertion(before,after,text),false)
 })
