@@ -192,9 +192,9 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
         // The model can paraphrase goal. Include the original alongside the proposed operation in explicit previews.
         const entry=daily?ctx.sessionManager.getBranch().findLast(e=>e.type==='message'&&e.message.role==='user'):undefined
         const content=entry?.type==='message'&&entry.message.role==='user'?entry.message.content:undefined
-        const userText=typeof content==='string'?content:content?.filter(c=>c.type==='text').map(c=>c.text).join(' ')
+        const userText=typeof content==='string'?content:content?.length===1&&content[0].type==='text'?content[0].text:undefined
         if(args.version===3){
-          const result=await session.desktopTask({id,raw:args,signal,userText,update:onUpdate,ctx,...options()})
+          const result=await session.desktopTask({id,raw:args,signal,userText,userEntry:entry?.id,update:onUpdate,ctx,...options()})
           if(result.details)result.details.build=build.slice(0,12)
           return result
         }

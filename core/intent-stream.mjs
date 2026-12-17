@@ -78,7 +78,8 @@ export async function consume({source,signal,trace,mode,view,offer,usage,active,
         const {op,target,valueRef}=value
         if(op==='finish'||op==='refresh'){
           check(Object.keys(value).length===1,'invalid_intent')
-          if(op==='finish')check(!view.refreshRequired&&seen.size===view.targets.length,'early_finish')
+          check(seen.size===view.targets.length&&seen.size>0&&((op==='refresh')===view.refreshRequired),
+            op==='finish'?'early_finish':'invalid_refresh')
           terminal=op
           continue
         }

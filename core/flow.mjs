@@ -84,7 +84,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       return view?{...m,content:[...m.content,...view]}:m
     })}
   }
-  async function run({id,raw:r,signal,images=false,stats={attempts:0,unknown:0,verified:0},ctx,userText,update}){
+  async function run({id,raw:r,signal,images=false,stats={attempts:0,unknown:0,verified:0},ctx,userText,userEntry,update}){
     signal=AbortSignal.any([turn.signal,signal].filter(Boolean))
     const trace=createTrace(config.trace==='metrics',sink)
     trace.mark('outerToolStart')
@@ -148,6 +148,8 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       }
       const writes=op==='act'||multi
       if(writes)check(previous&&r.frame===previous.token&&normal(app)===normal(previous.app),'stale_frame')
+      if(writes)check(previous.turn===start&&previous.message===digest([userEntry,userText])&&
+        previous.expires>performance.now(),'stale_frame')
       const scope=multi?grant(r,previous,userText,config,ctx):null
       const kind=r.kind??(writes?previous.kind:'window')
       check(['window','dialog','sheet','popover','menu'].includes(kind),'invalid_kind')
@@ -243,7 +245,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
           }
         }
         const token=randomBytes(6).toString('hex')
-        ticket={app,kind,token,filter:windowFilter,identity:identity(frame.root),frame,pageKey,visual,visualHash,tiles:result.tiles,alternate:result.alternate,
+        ticket={app,kind,token,turn:start,message:digest([userEntry,userText]),expires:performance.now()+30000,filter:windowFilter,identity:identity(frame.root),frame,pageKey,visual,visualHash,tiles:result.tiles,alternate:result.alternate,
           refs:new Set([...data.controls,...(data.popup?.items??[])].map(n=>n.ref))}
         return finish(state,extra,{state,frame:token,visual,...data},image)
       }

@@ -7,49 +7,11 @@ import {totals} from './controller.mjs'
 import {serialWriter} from './serial-writer.mjs'
 import {planner,consume} from './intent-stream.mjs'
 import {complete as noOverlay,documentScope,independentFields} from './acceleration.mjs'
-import {knownBundle} from './application-names.mjs'
+import {authorize} from './goal-spec.mjs'
 
 const exact=(object,keys)=>object&&typeof object==='object'&&!Array.isArray(object)&&Object.keys(object).every(k=>keys.includes(k))
 const same=(a,b)=>digest(a)===digest(b)
 const literal=(s,max)=>typeof s==='string'&&s.trim()&&Buffer.byteLength(s)<=max&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(s)
-
-// Accelerated writes require an explicit statement in the actual user message.
-// Extra instructions, negatives or reordered label/value pairs fail closed.
-// The caller can still use the normal single-step path.
-function authorize(user,app,root,items){
-  check(typeof user==='string'&&user.length<=4096,'scope_required')
-  let text=user.trim().replace(/^(?:请|请帮我|帮我)?(?:在|给)\s*/u,'')
-  const alias=[app,root.app,root.bundleId].filter(Boolean).find(n=>text.startsWith(n))
-  const named=alias??text.match(/^([^，,「」]{1,80}?)(?=\s*(?:中|里|的「))/u)?.[1]
-  check(named&&(alias||knownBundle(named)===root.bundleId),'scope_required')
-  text=text.slice(named.length).trimStart()
-  const window=text.match(/^的?「([^」]+)」(?:窗口|页面|网页)/u)
-  if(window){
-    check(root.title===window[1],'scope_required')
-    text=text.slice(window[0].length)
-  }
-  text=text.replace(/^\s*(?:中|里|上)?[，,：: ]*/u,'')
-  for(const [i,item] of items.entries()){
-    if(i)text=text.replace(/^[，,、;； ]+(?:然后|再|并)?/u,'')
-    if(item.copy){
-      const phrase='把'+item.copy.label+'复制到'+item.label
-      check(text.startsWith(phrase),'scope_required')
-      text=text.slice(phrase.length)
-    }else{
-      text=text.replace(/^(?:(?:把|将|填写|填入)\s*)?/u,'')
-      const name=[item.label,'「'+item.label+'」','“'+item.label+'”'].find(x=>text.startsWith(x))
-      check(name,'scope_required')
-      const rest=text.slice(name.length)
-      const match=/^\s*(?:填写为|填写|填成|填为|填入|设为|改为|改成|=|：|:)\s*/u.exec(rest)
-      check(match,'scope_required')
-      text=rest.slice(match[0].length)
-      const quoted=['「'+item.value+'」','“'+item.value+'”','"'+item.value+'"'].find(v=>text.startsWith(v))
-      check(quoted||text.startsWith(item.value)&&!/[，,、；;。]|然后|之后|并且|再点/u.test(item.value),'scope_required')
-      text=text.slice((quoted??item.value).length)
-    }
-  }
-  check(/^[，, ]*(?:核对后停止|核对后停下|核对|完成后停止)?[。.]?$/u.test(text),'scope_required')
-}
 
 export function grant(r,ticket,user,config,ctx){
   check(config.plan==='stream'||config.plan==='batch','run_disabled')

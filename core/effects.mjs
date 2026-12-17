@@ -23,7 +23,11 @@ function classify(frame,a){
   const node=frame.nodes.find(n=>n.ref===a.ref)
   if(a.action==='drag')return 'drag'
   if(a.ref?.startsWith('@p'))return 'popup'
-  const direct=controls(frame).some(n=>business.test([n.label,n.identifier].join(' ')))
+  // Only a uniquely named navigation control can avoid a window-wide commit
+  // fence. An unclassified button next to Send is still conservative.
+  const safe=node&&a.action==='press'&&/^(预览|preview)$/iu.test(node.label)&&
+    !business.test(node.identifier??'')&&controls(frame).filter(n=>n.label===node.label).length===1
+  const direct=!safe&&controls(frame).some(n=>business.test([n.label,n.identifier].join(' ')))
   const common=direct||business.test(node?.label??'')||keys&&/(return|enter|delete|\+s)$/.test(keys)
   // A press and a shortcut may be two ways to commit the same form. When
   // there is no reliable control identity use the more conservative scope.

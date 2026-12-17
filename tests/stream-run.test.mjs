@@ -101,7 +101,13 @@ test('new backend per write with reuse off, refresh and rounds do not expand bud
   assert.equal(result.state,'verified')
   assert.equal(state.opens,5)
   const refresh=await trial({chunks:()=>['{"op":"refresh"}\n'],args:{limits:{rounds:2}}})
-  assert.equal(refresh.result.rounds,2)
+  assert.equal(refresh.result.rounds,1)
+  assert.equal(refresh.result.reason,'invalid_refresh')
+  for(const chunks of [l=>[l[0],'{"op":"refresh"}\n'],l=>[...l.slice(0,-1),'{"op":"refresh"}\n']]){
+    const partial=await trial({group:'C',chunks})
+    assert.equal(partial.result.reason,'invalid_refresh')
+    assert.equal(partial.state.writes.length,0)
+  }
   assert.equal(refresh.state.writes.length,0)
 })
 test('stop records exactly one redacted history entry during native dispatch and late work cannot overwrite it',async()=>{

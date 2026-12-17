@@ -1,0 +1,93 @@
+import {requireThat as check} from './policy.mjs'
+import {knownBundle} from './application-names.mjs'
+
+const quotes=new Map([['「','」'],['“','”'],['"','"']])
+const invalid=()=>check(false,'scope_required')
+const end=/^(?:核对后停止|核对后停下|核对|完成后停止|不提交|停在草稿|verify(?: both values| all values)? and stop|do not submit)$/iu
+
+// Scan only the original utterance. Neither AX labels nor the planner's
+// proposed values influence boundaries. Keep offsets in UTF-16 for JS slice.
+function split(text,offset){
+  const parts=[]
+  let close,start=0
+  function emit(i){
+    const raw=text.slice(start,i),value=raw.trim()
+    if(!value)invalid()
+    const from=offset+start+raw.indexOf(value)
+    parts.push({value,span:[from,from+value.length]})
+    start=i+1
+  }
+  for(let i=0;i<text.length;i++){
+    const c=text[i]
+    if(close){
+      if(c===close)close=undefined
+      else if(quotes.has(c)||/[」”]/u.test(c))invalid()
+    }else if(quotes.has(c))close=quotes.get(c)
+    else if(/[」”]/u.test(c))invalid()
+    else if(text.slice(i,i+5).toLowerCase()===' and '&&!/^ and stop$/i.test(text.slice(i))){
+      emit(i);i+=4;start=i+1
+    }
+    else if(/[，,、；;。]/u.test(c)||c==='.'&&text[i+1]===' ')emit(i)
+  }
+  if(close)invalid()
+  emit(text.length)
+  return parts
+}
+
+export function literalValue(word,max=1024){
+  const raw=word.trim(),close=quotes.get(raw[0])
+  const value=close?raw.slice(1,-1):raw
+  if(!value.trim()||Buffer.byteLength(value)>max||/[「」“”"\p{Cc}\p{Cf}\p{Cs}]/u.test(value))invalid()
+  if(close){if(!raw.endsWith(close))invalid()}
+  else if(/[\s，,、；;。:=：]|核对|停止|然后|再点|之后|并且|不要|别改|只读|提交|发送|删除|填成|改为|填入|\b(?:and|then|stop|verify|submit|don't)\b/iu.test(value))invalid()
+  return value
+}
+
+function parseClause(raw){
+  const copy=/^把(.+?)复制到(.+)$/u.exec(raw)
+  if(copy)return {op:'copy',source:literalValue(copy[1],96),label:literalValue(copy[2],96)}
+  const pair=/^(?:(?:把|将|填写|填入)\s*)?(.+?)\s*(?:填写为|填写|填成|填为|填入|设为|改为|改成|=|：|:)\s*(.+)$/u.exec(raw)
+    ??/^(?:set\s+)?(.+?)\s+to\s+(.+)$/iu.exec(raw)
+  if(!pair)invalid()
+  return {op:'set',label:literalValue(pair[1],96),value:literalValue(pair[2])}
+}
+
+export function parseUser(message){
+  if(typeof message!=='string'||message.length>4096||/[\p{Cc}\p{Cf}\p{Cs}]/u.test(message))invalid()
+  const text=message.trim().replace(/[。.]$/u,'')
+  const zh=/^(?:请帮我|帮我|请)?(?:在|给)\s*([^，,「」]{1,80}?)(?:\s*的「([^」]+)」(?:窗口|页面|网页))?\s*(?:中|里|上|，|,)/u.exec(text)
+  const en=/^(?:please )?in (?:the )?([^,]{1,80}?)(?: window titled [“"]([^”"]+)[”"])?,/iu.exec(text)
+  const match=zh??en
+  if(!match)invalid()
+  const app=match[1].trim(),title=match[2]
+  const body=text.slice(match[0].length).replace(/^\s*[，,：:]?\s*/u,'')
+  const parts=split(body,message.indexOf(text)+text.length-body.length)
+  while(parts.length&&end.test(parts.at(-1).value))parts.pop()
+  const goals=[]
+  for(const {value,span} of parts){
+    const seq=/^(?:然后|再|接着|then )/iu.test(value)
+    const clause=value.replace(/^(?:先|然后|再|接着|并|then |and )/iu,'')
+    if(/不要|禁止|只读|不许|不要改|^(?:别|不|勿|never |do not )/iu.test(clause))invalid()
+    const goal=parseClause(clause)
+    if(goals.some(g=>g.label.normalize('NFC')===goal.label.normalize('NFC')))invalid()
+    goals.push({...goal,id:'g'+(goals.length+1),span,after:seq?goals.map(g=>g.id):[]})
+  }
+  if(!app||!goals.length||goals.length>6)invalid()
+  return {app,title,goals,forbid:['commit']}
+}
+
+export function scopedGoals(message,app,root){
+  const spec=parseUser(message)
+  check([app,root.app,root.bundleId].includes(spec.app)||
+    !!root.bundleId&&knownBundle(spec.app)===root.bundleId,'scope_required')
+  check(!spec.title||spec.title===root.title,'scope_required')
+  return spec.goals
+}
+
+export function authorize(user,app,root,items){
+  const goals=scopedGoals(user,app,root)
+  check(items.length===goals.length&&items.every((item,i)=>{
+    const g=goals[i]
+    return item.label===g.label&&(item.copy?g.op==='copy'&&item.copy.label===g.source:g.op==='set'&&item.value===g.value)
+  }),'scope_required')
+}
