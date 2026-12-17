@@ -1,0 +1,8 @@
+/native/.build/
+.DS_Store
+node_modules/
+dist/
+*.tgz
+/pilot-*.json
+/dive-bench-*.json
+/pi-dive-*.json

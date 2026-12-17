@@ -1,0 +1,39 @@
+{
+  "finder": [
+    {"AXRole":"AXWindow","AXChildren":[1]},
+    {"AXRole":"AXOutline","AXChildren":[2]},
+    {"AXRole":"AXRow","AXEnabled":true,"AXSelected":false,"set":"AXSelected","AXChildren":[3]},
+    {"AXRole":"AXCell","AXChildren":[4]},
+    {"AXRole":"AXStaticText","AXValue":"项目草稿"}
+  ],
+  "browser": [
+    {"AXRole":"AXWindow","AXChildren":[1,2]},
+    {"AXRole":"AXWebArea","AXURL":"https://example.invalid/catalog","AXChildren":[3,4,5,6]},
+    {"AXRole":"AXTextField","AXTitle":"关键词","AXValue":"outside","AXEnabled":true,"set":"AXValue"},
+    {"AXRole":"AXTextField","AXTitleUIElement":4,"AXEnabled":true,"AXValue":"","set":"AXValue"},
+    {"AXRole":"AXStaticText","AXValue":"关键词"},
+    {"AXRole":"AXCheckBox","AXDescription":"仅本周","AXValue":0,"AXEnabled":true,"press":true},
+    {"AXRole":"AXButton","AXTitle":"筛选","AXEnabled":true,"press":true}
+  ],
+  "document": [
+    {"AXRole":"AXWindow","AXChildren":[1,2]},
+    {"AXRole":"AXButton","AXTitle":"删除","AXEnabled":true,"press":true},
+    {"AXRole":"AXScrollArea","AXChildren":[3]},
+    {"AXRole":"AXTextArea","AXEnabled":true,"AXValue":"标题\n负责人：小李\n尾注","set":"AXValue","AXChildren":[4]},
+    {"AXRole":"AXStaticText","AXValue":"不可以作为外部回执"}
+  ],
+  "sheet": [
+    {"AXRole":"AXWindow","AXChildren":[1]},
+    {"AXRole":"AXTable","AXChildren":[2,3]},
+    {"AXRole":"AXCell","AXColumnIndexRange":1,"AXRowIndexRange":1,"AXValue":"5","AXEnabled":true,"set":"AXValue"},
+    {"AXRole":"AXCell","AXColumnIndexRange":1,"AXRowIndexRange":2,"AXValue":"4","AXEnabled":true,"set":"AXValue"}
+  ],
+  "slides": [
+    {"AXRole":"AXWindow","AXChildren":[1]},
+    {"AXRole":"AXListItem","AXTitle":"第 2 页","AXEnabled":true,"AXSelected":false,"set":"AXSelected"}
+  ],
+  "generic": [
+    {"AXRole":"AXWindow","AXChildren":[1]},
+    {"AXRole":"AXScrollBar","AXOrientation":"AXVerticalOrientation","AXEnabled":true,"AXValue":0.5,"set":"AXValue"}
+  ]
+}

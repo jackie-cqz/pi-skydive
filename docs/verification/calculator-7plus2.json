@@ -1,0 +1,1 @@
+{"state":"verified","reason":null,"mode":"batch","sent":4,"verified":4,"rounds":1,"epoch":1,"native":{},"peakQueue":2,"usage":null,"times":{"snapshot":30.342,"chunk":30.977,"line":31.722,"end":32.014,"dispatch":32.17,"firstChange":74.517,"lastRead":196.637,"finalRead":233.691,"total":233.691,"withCleanup":243.802},"simulated":false}

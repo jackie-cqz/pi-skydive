@@ -1,0 +1,240 @@
+{
+  "source": "swift-memory-form",
+  "batches": [
+    {
+      "beforeLine": {
+        "n": 20,
+        "hostP95ms": 0.146459,
+        "swiftP95ms": 0.158958,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "checked": {
+        "n": 20,
+        "hostP95ms": 0.157083,
+        "swiftP95ms": 0.1615,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "inFlight": {
+        "n": 20,
+        "hostP95ms": 0.216041,
+        "swiftP95ms": 0.159042,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "readback": {
+        "n": 20,
+        "hostP95ms": 0.166375,
+        "swiftP95ms": 0.162708,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "fullQueue": {
+        "n": 20,
+        "hostP95ms": 0.159959,
+        "swiftP95ms": 0.159625,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      }
+    },
+    {
+      "beforeLine": {
+        "n": 20,
+        "hostP95ms": 0.239375,
+        "swiftP95ms": 0.15875,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "checked": {
+        "n": 20,
+        "hostP95ms": 0.159708,
+        "swiftP95ms": 0.15925,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "inFlight": {
+        "n": 20,
+        "hostP95ms": 0.164167,
+        "swiftP95ms": 0.160666,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "readback": {
+        "n": 20,
+        "hostP95ms": 0.169958,
+        "swiftP95ms": 0.160875,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "fullQueue": {
+        "n": 20,
+        "hostP95ms": 0.163541,
+        "swiftP95ms": 0.1625,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      }
+    },
+    {
+      "beforeLine": {
+        "n": 20,
+        "hostP95ms": 0.247166,
+        "swiftP95ms": 0.1615,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "checked": {
+        "n": 20,
+        "hostP95ms": 0.155042,
+        "swiftP95ms": 0.161083,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "inFlight": {
+        "n": 20,
+        "hostP95ms": 0.208084,
+        "swiftP95ms": 0.163292,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "readback": {
+        "n": 20,
+        "hostP95ms": 0.165959,
+        "swiftP95ms": 0.160791,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "fullQueue": {
+        "n": 20,
+        "hostP95ms": 0.165417,
+        "swiftP95ms": 0.160584,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      }
+    },
+    {
+      "beforeLine": {
+        "n": 20,
+        "hostP95ms": 0.269375,
+        "swiftP95ms": 0.160125,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "checked": {
+        "n": 20,
+        "hostP95ms": 0.157,
+        "swiftP95ms": 0.161292,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "inFlight": {
+        "n": 20,
+        "hostP95ms": 0.229,
+        "swiftP95ms": 0.1605,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "readback": {
+        "n": 20,
+        "hostP95ms": 0.1705,
+        "swiftP95ms": 0.161,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "fullQueue": {
+        "n": 20,
+        "hostP95ms": 0.165083,
+        "swiftP95ms": 0.161208,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      }
+    },
+    {
+      "beforeLine": {
+        "n": 20,
+        "hostP95ms": 0.253625,
+        "swiftP95ms": 0.160917,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "checked": {
+        "n": 20,
+        "hostP95ms": 0.154917,
+        "swiftP95ms": 0.16125,
+        "inFlight": 0,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "inFlight": {
+        "n": 20,
+        "hostP95ms": 0.237792,
+        "swiftP95ms": 0.160667,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "readback": {
+        "n": 20,
+        "hostP95ms": 0.199458,
+        "swiftP95ms": 0.163542,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      },
+      "fullQueue": {
+        "n": 20,
+        "hostP95ms": 0.163375,
+        "swiftP95ms": 0.16175,
+        "inFlight": 20,
+        "inTransit": 0,
+        "extra": 0,
+        "other": 0
+      }
+    }
+  ]
+}

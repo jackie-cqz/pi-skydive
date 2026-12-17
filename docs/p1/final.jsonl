@@ -1,0 +1,16 @@
+{"mode":"preview","reason":"notArmed","selected":"-","sent":0,"state":"paused","verified":0,"verifiedMS":[],"writesA":0,"writesB":0}
+{"mode":"normal","reason":"-","selected":"A","sent":2,"state":"verified","verified":2,"verifiedMS":[5.202083382755518,7.712291553616524],"writesA":2,"writesB":0}
+{"mode":"other","reason":"-","selected":"B","sent":2,"state":"verified","verified":2,"verifiedMS":[5.266000051051378,8.798624854534864],"writesA":0,"writesB":2}
+{"mode":"replay","reason":"-","selected":"A","sent":2,"state":"verified","verified":2,"verifiedMS":[7.73700000718236,11.261249892413616],"writesA":2,"writesB":0}
+{"mode":"duplicateField","reason":"ambiguous","selected":"A","sent":1,"state":"unverified","verified":0,"verifiedMS":[],"writesA":1,"writesB":0}
+{"mode":"tamper","reason":"changed","selected":"A","sent":1,"state":"unverified","verified":0,"verifiedMS":[],"writesA":1,"writesB":0}
+{"mode":"close","reason":"lostBinding","selected":"A","sent":1,"state":"unverified","verified":0,"verifiedMS":[],"writesA":1,"writesB":0}
+{"mode":"replace","reason":"lostBinding","selected":"A","sent":1,"state":"unverified","verified":0,"verifiedMS":[],"writesA":1,"writesB":0}
+{"lateMatch":false,"mode":"noReceipt","reason":"timeout","selected":"A","sent":1,"state":"unverified","verified":0,"verifiedMS":[],"writesA":1,"writesB":0}
+{"lateMatch":true,"mode":"stall","reason":"timeout","selected":"A","sent":1,"state":"unverified","verified":0,"verifiedMS":[],"writesA":1,"writesB":0}
+{"mode":"stopBefore","reason":"stopped","selected":"A","sent":0,"sentAtStop":0,"state":"cancelled","stopMS":0.06187520921230316,"verified":0,"verifiedMS":[],"writesA":0,"writesB":0}
+{"mode":"stopDuring","reason":"stopped","selected":"A","sent":1,"sentAtStop":1,"state":"unverified","stopMS":0.055083539336919785,"verified":0,"verifiedMS":[],"writesA":1,"writesB":0}
+{"mode":"stopBetween","reason":"stopped","selected":"A","sent":1,"sentAtStop":1,"state":"cancelled","stopMS":0.05008326843380928,"verified":1,"verifiedMS":[4.390666726976633],"writesA":1,"writesB":0}
+{"mode":"expire","reason":"expired","selected":"A","sent":0,"state":"paused","verified":0,"verifiedMS":[],"writesA":0,"writesB":0}
+{"mode":"disconnect","reason":"disconnected","selected":"A","sent":1,"state":"paused","verified":1,"verifiedMS":[6.513708271086216],"writesA":1,"writesB":0}
+{"mode":"silence","reason":"hostTimeout","selected":"A","sent":1,"state":"paused","verified":1,"verifiedMS":[5.949916783720255],"writesA":1,"writesB":0}

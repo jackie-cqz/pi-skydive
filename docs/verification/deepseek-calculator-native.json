@@ -1,0 +1,40 @@
+{
+  "state": "verified",
+  "reason": null,
+  "mode": "stream",
+  "sent": 4,
+  "verified": 4,
+  "rounds": 1,
+  "epoch": 1,
+  "native": {},
+  "peakQueue": 2,
+  "usage": {
+    "input": 205,
+    "output": 75,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "totalTokens": 280,
+    "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0
+    }
+  },
+  "times": {
+    "snapshot": 29.388,
+    "chunk": 376.135,
+    "line": 444.098,
+    "dispatch": 444.19,
+    "firstChange": 508.263,
+    "lastRead": 624.316,
+    "end": 561.313,
+    "finalRead": 640.124,
+    "total": 640.124,
+    "withCleanup": 647.741,
+    "beforeRun": 26216.347125,
+    "wall": 26864.487500000003
+  },
+  "simulated": false
+}

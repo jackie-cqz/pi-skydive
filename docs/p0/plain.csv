@@ -1,0 +1,11 @@
+i,status,firstChunk,firstText,firstLine,end,lead,chunks,thinking,count,reason,input,output,cacheRead,cacheWrite,total,estimatedUSD
+1,200,212.51,212.51,300.51,421.31,120.8,72,False,4,unterminated_line,168,72,0,0,240,
+2,200,601.28,601.28,689.35,929.1,239.75,72,False,4,unterminated_line,168,72,0,0,240,
+3,200,628.78,628.78,715.83,809.07,93.24,72,False,4,unterminated_line,168,72,0,0,240,
+4,200,459.73,459.73,494.07,605.02,110.95,72,False,4,unterminated_line,168,72,0,0,240,
+5,200,317.24,317.24,381.93,480.29,98.36,72,False,4,unterminated_line,168,72,0,0,240,
+6,200,161.39,161.39,269.47,337.78,68.31,72,False,4,unterminated_line,168,72,0,0,240,
+7,200,646.6,646.6,719.78,823.52,103.74,72,False,4,unterminated_line,168,72,0,0,240,
+8,200,215.35,215.35,309.7,400.24,90.54,72,False,5,,168,72,0,0,240,
+9,200,1011.29,1011.29,1063.19,1289.82,226.63,72,False,5,,168,72,0,0,240,
+10,200,230.02,230.02,283.46,384.25,100.79,72,False,4,unterminated_line,168,72,0,0,240,
