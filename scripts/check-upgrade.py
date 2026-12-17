@@ -4,7 +4,7 @@ import base64, hashlib, json, os, plistlib, shutil, subprocess, tempfile
 
 root=Path(__file__).resolve().parents[1]
 p6=root/'dist/p6'
-pin=json.loads((root/'docs/verification/p6-live.json').read_text())
+pin=json.loads((root/'scripts/backend-pin.json').read_text())
 name='@injaneity/pi-computer-use'
 versions={'0.5.0':('sha512-5uJ6TWnSkWBwRRGWGF1nMvyARlkJEDZsRkMmzTBOGQUNjulWMDztAv99OTdtWIGbSncRpYQQ15VGeFC/vq8hJQ==',
                    'c838d3a2ed6352fd7b4fb3ecd7a4ebd5692e1399','2ecaec4a62ecf1b6ea3446b97c57e810ade7cfa7'),
