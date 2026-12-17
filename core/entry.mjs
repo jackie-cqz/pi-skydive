@@ -1,3 +1,4 @@
+export {stateStatus} from '../drivers/control-state.mjs'
 export {dailyStatus,verifyDaily,build} from '../drivers/daily.mjs'
 export {stepRoles} from './task-v2.mjs'
 export {actions} from './surface.mjs'

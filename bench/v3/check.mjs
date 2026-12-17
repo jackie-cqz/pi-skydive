@@ -61,3 +61,37 @@ if(import.meta.main){
   console.log(JSON.stringify({stream:streamCheck(lines(stream)),resources:resourceCheck(lines(resources)),
     exploration:compareCheck(comparisons),release:compareCheck(comparisons,30)},null,2))
 }
+
+// Evidence to review, never a switch that changes the user's execution mode.
+// Negative-case evidence and stop/fault reports are evaluated separately.
+export function previewCheck(data){
+  const {rows,builds,pairs,groups}=data
+  const sameBuild=builds.length===1&&!!builds[0]
+  const rate=k=>groups[k]?.runs?groups[k].success/groups[k].runs:NaN
+  const pairsReady=key=>{
+    const pair=pairs[key]
+    return sameBuild&&pair?.n>=30&&['firstEffect','verify','answer'].every(metric=>
+      pair[metric].deltaMs?.n===pair.n&&pair[metric].deltaMs.ci50.every(Number.isFinite))
+  }
+  const timing=(key,fast,guard)=>{
+    if(!pairsReady(key))return false
+    const pair=pairs[key]
+    return pair[fast].medianReductionPct>=10&&pair[fast].deltaMs.ci50[0]>0&&
+      pair[guard][key[1]].p95<=1.05*pair[guard][key[0]].p95
+  }
+  const direct=rows.filter(r=>r.group==='F'&&r.n>1&&r.index>0)
+  const observed=direct.filter(r=>r.ok)
+  const zeroInner=observed.length>0&&observed.every(r=>r.inner===0&&r.declaredRequests===0)
+  const directCoverage=[2,4,6].every(n=>pairsReady('CF'+n)&&pairsReady('DF'+n)&&
+    rate('F'+n)>=Math.max(rate('C'+n),rate('D'+n)))
+  const noExtraWrites=observed.length>0&&observed.every(r=>r.matched&&r.ordered&&!r.unknown&&r.received===r.n&&
+    r.dispatched===r.n&&r.writes===r.n&&r.readbacks===r.n)
+  const mixedCoverage=['GH3','GI3','HI3'].every(pairsReady)&&['G','H','I'].every(g=>
+    new Set(rows.filter(r=>r.ok&&r.index>0&&r.group===g).map(r=>r.scenario).filter(Boolean)).size>=2)
+  const success=['H3','I3'].every(k=>rate(k)>=Math.max(.95,rate('G3')))
+  return {sameBuild,zeroInner,noExtraWrites,directCoverage,
+    directTiming:directCoverage&&zeroInner&&noExtraWrites&&[4,6].every(n=>timing('DF'+n,'firstEffect','verify')),
+    mixedCoverage,mixedSuccess:mixedCoverage&&success,
+    streamTiming:mixedCoverage&&success&&groups.I3.receiverEpochOverlap>0&&
+      (timing('HI3','firstEffect','verify')||timing('HI3','verify','firstEffect'))}
+}

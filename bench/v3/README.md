@@ -24,6 +24,15 @@ npm run test:reload
 
 [测试样本](../../tests/fixtures/)只供离线断言使用。读取样本通过的测试不能替代在当前机器上的实机验证。依赖旧 Git 对象或本地日志的历史复算脚本不属于默认测试。
 
+## 扩展回放
+
+```sh
+npm run bench:v3
+npm run test:v3:matrix
+```
+
+F 组用直接规划，单字段保留逐步执行。E 组的重复运行复核同一条消息。混合动作矩阵在模拟接收端比较整批和流式，固定种子变化布局与初值，另做 100 次取消和 80 次故障。该结果不能推算付费模型速度或真实应用的成功率。
+
 ## 本机窗口验证
 
 先按[安装说明](../../docs/setup.md)准备好完整后端。请在已解锁的 Mac 上串行运行，确保测试窗口可见。命令会创建临时窗口，可能改变输入焦点。
@@ -53,6 +62,39 @@ node bench/v3/daily.mjs --native --paid-deepseek
 node bench/v3/daily.mjs --native --draft --paid-deepseek
 ```
 
+## 0.12 日常会话
+
+先用 `sh scripts/build-bench.sh --recovery` 构建未登记专用配置的草稿程序。以下命令中 `--paid-deepseek` 会产生真实模型请求。测试只用临时窗口或独立 Chrome 回环网页，审计扩展只允许对应标题和工具调用。每次结束都检查接收端。只验证后端时，将 accept 的最后一个参数换为 `--native`，或去掉 daily 的付费标志。
+
+```sh
+node bench/v3/daily.mjs --native --direct --paid-deepseek
+node bench/v3/daily.mjs --native --draft --direct --paid-deepseek
+node bench/v3/accept.mjs fold batch --paid-deepseek
+node bench/v3/accept.mjs ready stream --paid-deepseek
+node bench/v3/accept.mjs satisfied batch --paid-deepseek
+node bench/v3/accept.mjs ambiguous batch --paid-deepseek
+node bench/v3/accept.mjs prefs batch --paid-deepseek
+node bench/v3/accept.mjs pair transfer --paid-deepseek
+```
+
+`fold` 初始选项折叠，`ready` 已展开，`satisfied` 全部已满足，`ambiguous` 有两个相同选项，`prefs` 验证关闭提示并选择深色主题，`pair` 使用两个窗口。混合操作需要已授权的数字状态助手。只有在正确核对每个目标后才能判定成功。真实模型流式和整批效果需要另行配对评估。
+
+### 实机配对
+
+以下命令会计费。一次配对用相同构建、模型和目标。先运行两条构建命令，保持测试窗口可用，串行执行。输出只记录动作序号、结果、计数和时间。索引 0 是预热。为新测量选择新的文件名，保留失败样本。
+
+```sh
+npm run build:bench
+sh scripts/build-bench.sh --recovery
+python3 -B bench/v3/paid.py --native --paid-deepseek --groups C,D,F --counts 2,4,6 --start 1 --rounds 1 --output dist/fields.jsonl
+node bench/v3/paired.mjs --paid-deepseek 2 dist/mixed.jsonl
+node bench/v3/report.mjs dist/fields.jsonl dist/mixed.jsonl > dist/comparison.json
+```
+
+C、D、F 比较原整批、原流式和直接执行。G 使用外层模型逐个选择动作，H、I 使用自主整批与自主流式。测量进程加载同一扩展并附加数字计时器。上面的日常会话用例单独检查安装注册和重载。两类测试的结果要分别报告。混合组按奇偶索引交替折叠和展开，按种子打乱执行顺序。每一轮模型结束时间只与同轮首个接收事件比较。无结束事件、无接收事件、计时误差覆盖先后和缺失费用分别保留。
+
+这组小样本只验证执行路径。扩大灰度前还要分别收集每类至少 30 组有效配对，检查错写、漏写和重复操作，核对成功率与置信区间，并验证中位时间改善及 p95 变化。较少的内层请求本身不能证明提速。
+
 ## 资源与退出
 
 ```sh
@@ -67,3 +109,12 @@ python3 -B bench/v3/pi-soak.py --native --local-ocr 100
 ## 打包
 
 `sh scripts/check-package.sh` 需要本地固定版本的后端源码、Pi 和 macOS 开发工具。脚本会在临时目录内测试安装、加载和移除。发行包写入 `dist/v3/`。请勿将整个 `dist/`、原生构建缓存、模型配置或终端日志加入版本库。
+
+### 视觉输入与浮窗
+
+```sh
+npm run build:p7
+python3 -B scripts/check-flow.py --visual-plan --paid-deepseek
+```
+
+此项使用真实前台指针和输入。在自建窗口上识别 Filter，输入测试数字，再从随机排列的相似项中选择 PINE。运行期间请保持自建窗口在前台，暂时不要使用鼠标和键盘。单窗截图留在本机，合成 OCR 文本和候选会交给 DeepSeek，可能计费。

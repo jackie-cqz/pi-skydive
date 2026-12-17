@@ -1,6 +1,9 @@
+import {enrichControls} from '../drivers/control-state.mjs'
 import {visualPlan} from './visual-plan.mjs'
 import {navigation,navigationChoice,navigationEvidence,navigationLedger,transfer,transferEndpoint,recheckSource} from './navigation.mjs'
-import {semanticGoals,semanticGrant} from './planner-view.mjs'
+import {scopedGoals} from './goal-spec.mjs'
+import {stable,transitionCheck} from './transitions.mjs'
+import {semanticGoals,semanticGrant,binding} from './planner-view.mjs'
 import {semanticRun} from './semantic-run.mjs'
 import {directItems} from './direct.mjs'
 import {grant,runTask} from './run-task.mjs'
@@ -23,7 +26,7 @@ import {normal} from './observe.mjs'
 import {Fault,requireThat as check} from './policy.mjs'
 import {flowRoots,page,digest,identity,needsDrive} from './surface.mjs'
 
-const services={verifiedProfile,openDaily,listApps,openNamedApp,runningApp}
+const services={enrichControls,verifiedProfile,openDaily,listApps,openNamedApp,runningApp}
 const labels={observed:'已读取选定窗口',changed:'界面已变化，未执行动作',listed:'已在本机列出匹配项',
   app_active:'已核验应用在前台',preview:'仅预览计划',verified:'界面已核验',dispatched:'已操作并回读，请核对结果',
   paused:'已暂停',unverified:'动作可能已生效，本轮只读。请报告情况，不要重试或清空内容',cancelled:'已停止',select_window:'请选择匹配的窗口'}
@@ -103,7 +106,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         state=stats.unknown?'unverified':'cancelled'
         extra={reason:'cancelled',unknown:stats.unknown,verified:stats.verified}
       }
-      if((state==='unverified'||multi&&stats.attempts>0&&state!=='verified')&&start===epoch){
+      if((state==='unverified'||multi&&(stats.attempts>0||config.autonomous==='shadow'&&r.mode==='autonomous')&&state!=='verified')&&start===epoch){
         readOnly=true
         ticket=undefined
       }
@@ -123,7 +126,10 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         views.set(id,content)
         while(views.size>4)views.delete(views.keys().next().value)
       }
-      const text=detailsText(details)
+      let text=detailsText(details)
+      if(multi)text+=' · 已核验 '+(details.verified??0)+' 项。任务已结束，直接报告结果，禁止继续观察或操作。'
+      else if(data?.nextNavigation)text+=' · 核对下一项目标后，直接复制本次结果顶层 nextNavigation 调用 dive_task。只用 navigate。'
+      else if(data?.nextRun)text+=' · 核对任务后使用本次结果顶层 nextRun。'
       return {content:[{type:'text',text}],details,...(terminate?{terminate:true}:{})}
     }
     try{
@@ -157,6 +163,10 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       if(writes)check(previous&&r.frame===previous.token&&normal(app)===normal(previous.app),'stale_frame')
       if(writes)check(previous.turn===start&&previous.message===digest([userEntry,userText])&&
         previous.expires>performance.now(),'stale_frame')
+      if(op==='act'){
+        check(!previous.modes?.length,'run_required')
+        check(!previous.blocked,previous.blocked)
+      }
       const choice=op==='act'&&r.action.action==='navigate'?navigationChoice(previous,r.action):undefined
       const spec=transfer(userText,app)
       if(spec&&writes)check(choice?.op==='transfer','transfer_required')
@@ -209,6 +219,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         const result=await worker.invoke(name,args,executionSignal)
         if(result.frame){
           attachIdentity(result.frame.root,resolved,profile)
+          if(name==='observe_ui'&&config.plan==='auto')await api.enrichControls?.(result.frame,executionSignal)
           if(!semantic&&pageKey&&name==='observe_ui'&&(multi||!stats.attempts))
             check(documentScope(result.frame)?.key===pageKey,'document_changed')
         }
@@ -247,7 +258,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         await worker.close(false)
         active()
         rotate=true
-        return reconcile({before,manager,api,query,active,signal:executionSignal,trace,count:()=>reads++})
+        return reconcile({before,manager,api,query,enrich:config.plan==='auto'?api.enrichControls:undefined,active,signal:executionSignal,trace,count:()=>reads++})
       }
       const makeEngine=root=>executor({invoke,root,active,visual,signal,insertions,effects,stats,trace,
         recover,dispatch:key=>{dispatched=key},delay:api.delay})
@@ -298,7 +309,16 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
                 ticket.modes=['autonomous']
                 data.recommendedMode='autonomous'
                 data.eligibleModes=ticket.modes
-              }catch(err){if(!(err instanceof Fault))throw err}
+              }catch(err){
+                if(!(err instanceof Fault))throw err
+                try{
+                  const goals=scopedGoals(userText,app,frame.root)
+                  if(goals.some(g=>['ensure','choose'].includes(g.op))){
+                    ticket.blocked=err.message
+                    data.pause=err.message
+                  }
+                }catch(parse){if(!(parse instanceof Fault))throw parse}
+              }
             }
           }
         }
@@ -306,10 +326,19 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
           const proposal=await visualPlan({ticket,image,images,mode:config.visualPlan,ctx,trace,signal,active,stats})
           active()
           check(ticket?.token===token,'stale_frame')
-          if(proposal)data.recommendedNavigation=proposal
+          if(proposal==='pause'){
+            data.pause='planner_paused'
+            ticket.blocked=data.pause
+          }else if(proposal)data.recommendedNavigation=proposal
           extra={...extra,modelRequests:stats.modelRequests??0}
         }
-        return finish(state,extra,{state,frame:token,visual,...data},image)
+        const nextRun=data.recommendedMode?{version:3,op:'run',appHint:app,windowId:frame.root.windowId,
+          frame:token,mode:data.recommendedMode}:undefined
+        const only=ticket.navigation?.length===1&&ticket.navigation[0]
+        const nextNavigation=only&&!nextRun&&!ticket.blocked&&state!=='unverified'?
+          {version:3,op:'act',appHint:app,windowId:frame.root.windowId,frame:token,
+            action:{action:'navigate',choice:only.id}}:undefined
+        return finish(state,extra,{state,frame:token,nextRun,nextNavigation,visual,...data},image)
       }
       if(multi){
         check(root.documentKey&&scope.initial.root.processStart===resolved.processStart,'scope_required')
@@ -365,7 +394,11 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         if(choice&&choice.op!=='transfer'){
           const fresh=navigation({...previous,frame:current.frame,refs:new Set([
             ...current.frame.nodes,...(current.frame.popup?.rows??[])].map(n=>n.ref))},userText,ledger)
-          check(fresh.some(n=>n.op===choice.op&&n.label===choice.label&&same(n.box,choice.box)),'navigation_changed')
+          // A caret, popup ref or AX search field has no OCR box. Compare
+          // the entire semantic target, leaving ephemeral refs to bind().
+          const target=n=>[n.op,n.label,n.container,n.name,n.box,n.action.action,
+            n.action.x,n.action.y,n.action.text,n.action.scrollX,n.action.scrollY]
+          check(fresh.filter(n=>same(target(n),target(choice))).length===1,'navigation_changed')
         }
         action=bind(previous,current,transferAction??choice?.action??r.action,pixels)
       }
@@ -380,9 +413,22 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         check(previous.frame.root.processStart&&process.processStart===previous.frame.root.processStart,'target_changed')
         active()
       }
+      // In single-step mode the outer model picks the ref. Require exactly
+      // the same checkbox/radio proof as the continuous execution path.
+      let stepGoal,goals
+      if(!choice&&config.plan==='auto'&&action.action==='press'&&
+        current.frame.nodes.some(n=>n.ref===action.ref&&['CheckBox','RadioButton'].includes(n.role))){
+        goals=semanticGoals(previous,userText)
+        stable(previous.frame,current.frame)
+        const matches=goals.filter(g=>['ensure','choose'].includes(g.op)&&binding(current.frame,g).node?.ref===action.ref)
+        check(matches.length===1&&!binding(current.frame,matches[0]).done,'invalid_binding')
+        stepGoal=matches[0]
+        check(stepGoal.after.every(id=>binding(current.frame,goals.find(g=>g.id===id)).done),'invalid_order')
+      }
       const proof=choice&&!['transfer','visualType','search'].includes(choice.op)
       const result=await engine.executeOne(current,action,proof?
-        next=>navigationEvidence(choice,current.frame,next.frame,ledger):undefined,proof?choice:undefined)
+        next=>navigationEvidence(choice,current.frame,next.frame,ledger):stepGoal?
+          next=>transitionCheck(current.frame,next.frame,stepGoal,goals):undefined,proof?choice:stepGoal)
       if(result.state==='verified')trace.mark('finalVerify')
       effect=result.effect
       return result.next?await publish(result.next,result.state,result.extra):finish(result.state,result.extra)

@@ -68,7 +68,8 @@ export function mixed(options={}){
   const c=client(flow,form,{ctx,userText:options.text??mixedText})
   const run=async()=>{
     try{
-      await c.call('observe')
+      const first=await c.call('observe')
+      if(!c.view)return {result:first,state,payloads,events}
       const offered=c.view?.recommendedMode
       const result=await c.call('run',{mode:'autonomous',...options.args})
       return {offered,result,state,payloads,events}

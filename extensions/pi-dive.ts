@@ -8,7 +8,7 @@ export default function (pi: ExtensionAPI) {
 }
 
 export async function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any,metricsSink?:Function) {
-  const {settings,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
+  const {settings,stateStatus,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
     testedPi,doctor,backend,backendVersion,diagnose,interlock,tools}=await loadRuntime()
   const currentBuild=()=>{try{return build===fingerprint()}catch{return false}}
   const step=(op:string,fields:Record<string,ReturnType<typeof Type.String>>={})=>Type.Object({
@@ -103,6 +103,7 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
           'V3 · 模型依据窗口控件和 OCR 规划，按最新画面逐次操作',
           '复用 '+session.flow.config.reuse+' · 规划 '+session.flow.config.plan+' · 自主 '+(session.flow.config.autonomous??'off')+' · 统计 '+session.flow.config.trace,
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
+          '可选数字控件状态 · '+({trusted:'已授权',untrusted:'未授权',unavailable:'未安装或校验失败'}[await stateStatus()]),
           '本机 OCR · '+(status.vision?'已安装':'未安装'),
           process.env.PI_SKYDIVE_IMAGES==='1'&&ctx.model?.input?.includes('image')?'当前模型可接收单窗图像':'当前模型接收界面文字，图像仅在本机处理'].join('\n'),ready&&current?'info':'warning')
         return

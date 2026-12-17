@@ -145,7 +145,14 @@ export default function localWorker(pi){
             candidates=flow?flowRoots(d,args):roots(d,args)
           }else{
             if(name==='act_ui'&&!drive){
-              check(expectedDelivery(frame,input,d.execution,flow),'unexpected_delivery')
+              if(!expectedDelivery(frame,input,d.execution,flow)){
+                const step=d.execution?.steps?.[0]
+                if(flow&&input.action==='setText'&&step?.delivery==='pid'){
+                  check(step.outcome==='worked','pid_effect_unconfirmed')
+                  check(step.evidence?.value===input.text,'pid_value_unconfirmed')
+                }
+                throw new Fault('unexpected_delivery')
+              }
             }
             check(rootKey(d.target)===rootKey(chosen),'root_changed')
             if(flow){
@@ -155,7 +162,7 @@ export default function localWorker(pi){
               if(name==='act_ui'&&!drive&&input.action==='setText'&&d.status!=='ok'){
                 check(d.baseStateId===frame.id,'state_changed')
                 check(d.target.windowTitle===chosen.title,'title_changed')
-                check(d.execution.steps[0].delivery==='ax','delivery_changed')
+                check(d.execution.steps[0].delivery==='ax','pid_readback_unavailable')
                 throw new Fault(['target_closed','post_action_observation_failed'].includes(d.status)?d.status:'unexpected_status')
               }
               frame=surface(d,chosen,frame)

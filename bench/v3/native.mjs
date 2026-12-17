@@ -10,7 +10,7 @@ import {verifiedProfile} from '../../drivers/profiles.mjs'
 import {createFlow} from '../../core/flow.mjs'
 
 export async function receiver(count,interruptAt){
-  const recovery=Number.isInteger(interruptAt)
+  const recovery=Number.isInteger(interruptAt)||['fold','ready','satisfied','ambiguous','prefs','pair'].includes(interruptAt)
   const appHint=recovery?'SkydiveDraft':'SkydiveBench'
   const app=fileURLToPath(new URL('../../dist/v3/'+appHint+'.app',import.meta.url))
   execFileSync('/usr/bin/codesign',['--verify','--strict',app])
@@ -31,7 +31,7 @@ export async function receiver(count,interruptAt){
   reader.on('line',s=>rows.push(JSON.parse(s)))
   const close=async()=>{if(child.exitCode===null&&!child.signalCode)child.stdin.end('quit\n');await exit;reader.close()}
   try{
-    const {id:windowId}=await read('ready')
+    const {id:windowId,secondary}=await read('ready')
     await sleep(300)
     const process=await runningApp(appHint,AbortSignal.timeout(8000))
     assert.equal(process.pid,child.pid)
@@ -59,7 +59,7 @@ export async function receiver(count,interruptAt){
       }
       return best
     }
-    return {appHint,title,windowId,rows,sync,read,close}
+    return {appHint,title,windowId,secondary,sourceTitle:'Source '+nonce,rows,sync,read,close}
   }catch(e){await close();throw e}
 }
 

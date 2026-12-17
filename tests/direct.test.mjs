@@ -52,3 +52,19 @@ test('direct stops at the first lost invariant and never overwrites an external 
     assert.equal(state.writes.length,1)
   }
 })
+
+test('recommended runs have one complete argument object and cannot be replaced by act',async()=>{
+  for(const act of [false,true]){
+    const {api,state}=fixture(2)
+    const flow=createFlow(api,{config:configFor('F')})
+    const c=client(flow,form,{userText:request(2),userEntry:'u1'})
+    try{
+      await c.call('observe')
+      const {nextRun,frame}=c.view
+      assert.deepEqual(nextRun,{version:3,appHint:form.appHint,windowId:form.windowId,frame,op:'run',mode:'direct'})
+      const r=act?await c.call('act',{action:{action:'setText',ref:'@e2',text:values[0]}}):await c.call('run',nextRun)
+      assert.equal(act?r.reason:r.state,act?'run_required':'verified')
+      assert.equal(state.writes.length,act?0:2)
+    }finally{await flow.stop()}
+  }
+})

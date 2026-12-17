@@ -15,7 +15,8 @@ import {model} from './fixture.mjs'
 import {receiver,client} from './native.mjs'
 
 const args=process.argv.slice(2)
-assert.ok(args[0]==='--native'&&args.every(x=>['--native','--step','--draft','--cold','--paid-deepseek'].includes(x)))
+assert.ok(args[0]==='--native'&&args.every(x=>['--native','--step','--draft','--cold','--paid-deepseek','--direct'].includes(x)))
+const direct=args.includes('--direct')
 const paid=args.includes('--paid-deepseek'),step=args.includes('--step'),draft=args.includes('--draft')
 const cold=args.includes('--cold')
 assert.ok(!cold||step&&!draft)
@@ -27,27 +28,27 @@ async function exercise({appHint,title,windowId}){
   if(paid){
     const file=fileURLToPath(new URL('daily.py',import.meta.url))
     const {stdout}=await promisify(execFile)('python3',['-B',file,'--paid-deepseek'],{
-      env:{...process.env,SKY_TRIAL:JSON.stringify({appHint,title,windowId,userText,labels,values})},timeout:140000})
+      env:{...process.env,SKY_TRIAL:JSON.stringify({appHint,title,windowId,userText,labels,values,profile:direct?'direct':undefined})},timeout:140000})
     return JSON.parse(stdout)
   }
   const events=[],results=[]
-  const config=settings({PI_SKYDIVE_TRACE:'metrics',...(cold?{PI_SKYDIVE_REUSE:'off'}:{})})
+  const config=settings({...(direct?{PI_SKYDIVE_PLAN:'auto'}:{}),PI_SKYDIVE_TRACE:'metrics',...(cold?{PI_SKYDIVE_REUSE:'off'}:{})})
   const flow=createFlow(undefined,{config,sink:e=>events.push(e)})
   const count=name=>events.filter(e=>e.name===name).length
   const c=client(flow,{title,appHint,windowId},{ctx:model().ctx,userText})
   try{
     results.push(await c.call('observe'))
-    const mode=c.view?.runMode
+    const mode=c.view?.recommendedMode??c.view?.runMode
     const field=i=>c.view.controls.find(n=>n.role==='TextField'&&n.label===labels[i])
     if(c.view&&mode){
       const targets=labels.map((_,i)=>({ref:field(i).ref,value:values[i]}))
-      assert.ok(targets.every(t=>c.view.runFields.includes(t.ref)))
+      if(!direct)assert.ok(targets.every(t=>c.view.runFields.includes(t.ref)))
       if(step){
         for(const [i,text] of values.entries()){
           results.push(await c.call('act',{action:{action:'setText',ref:field(i).ref,text}}))
           if(results.at(-1).state!=='verified')break
         }
-      }else results.push(await c.call('run',{mode,goal:userText,targets}))
+      }else results.push(await c.call('run',direct?{mode}:{mode,goal:userText,targets}))
     }
     return {status:'local',reuse:config.reuse,mode,results,workers:count('workerStart'),hits:count('leaseHit')}
   }finally{await flow.stop()}
@@ -68,7 +69,8 @@ async function check(form,collect){
   if(paid)assert.ok(report.status==='done'&&!report.denied&&report.answered)
   else if(!draft)assert.equal(report.workers,cold?3:2)
   if(step&&!draft)assert.equal(report.hits,cold?0:1)
-  if(!step)assert.ok(report.mode==='stream'&&results[1].rounds===1)
+  if(direct)assert.ok(report.mode==='direct'&&results[1].modelRequests===0)
+  else if(!step)assert.ok(report.mode==='stream'&&results[1].rounds===1)
 }
 
 if(draft){

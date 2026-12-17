@@ -6,7 +6,7 @@ import {processForWindow} from '../drivers/applications.mjs'
 
 // No write capability, activation, focus changes or reuse of the old native
 // reference. Each probe enumerates fresh roots after retiring the writer.
-export async function reconcile({before,manager,api,query,active,signal,trace,count}){
+export async function reconcile({before,manager,api,query,enrich,active,signal,trace,count}){
   const {root}=before
   const timeout=AbortSignal.timeout(5500)
   const live=AbortSignal.any([signal,timeout])
@@ -47,6 +47,7 @@ export async function reconcile({before,manager,api,query,active,signal,trace,co
         const result=await read('observe_ui',{root:window.ref,mode:'semantic'})
         const observed=attachIdentity(result.frame.root,await instance(),profile)
         check(same(observed),'target_changed')
+        await enrich?.(result.frame,live)
         active()
         return result
       }finally{await reader.close(false)}

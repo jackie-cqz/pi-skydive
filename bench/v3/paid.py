@@ -1,5 +1,5 @@
 """Explicit, interleaved Pi trials. Only generated form data. Never save PTY output."""
-import argparse,fcntl,json,os,pty,secrets,select,struct,subprocess,tempfile,termios,time
+import argparse,fcntl,json,os,pty,random,secrets,select,struct,subprocess,tempfile,termios,time
 from pathlib import Path
 
 root=Path(__file__).resolve().parents[2]
@@ -10,7 +10,7 @@ def trial(group,count,index,form,title,wid,channel,command):
         master,slave=pty.openpty()
         fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',60,200,0,0))
         env=dict(HOME=os.environ['HOME'],PATH=os.environ['PATH'],TMPDIR=folder,TERM='xterm-256color',
-            PI_SKYDIVE_PLAN=dict(A='step',B='step',C='batch',D='stream')[group],
+            PI_SKYDIVE_PLAN=dict(A='step',B='step',C='batch',D='stream',F='auto')[group],
             PI_SKYDIVE_REUSE='off' if group=='A' else 'turn',PI_SKYDIVE_TRACE='metrics',
             SKY_COUNT=str(count),SKY_GROUP=group,SKY_WINDOW=str(wid),SKY_TITLE=title)
         host=subprocess.Popen(['pi','--no-session','--no-mcp','--no-extensions','--no-context-files','--no-skills',
@@ -67,6 +67,8 @@ def trial(group,count,index,form,title,wid,channel,command):
                 events.extend(dict(name='receiverEffect',value=r['index']+1,ms=round(r['at']+offset-t0,3)) for r in effects)
                 summary.update(events=sorted(events,key=lambda e:e['ms']),error=error+max([e['value'] for e in events if e['name']=='clockError']+[0]))
             summary['ok']=received and not summary['denied'] and info['status']=='done' and any(e['name']=='outerAnswerEnd' for e in summary.get('events',[])) and bool(summary['results']) and summary['results'][-1]['state']=='verified'
+            if group=='F':
+                summary['ok']=summary['ok'] and summary['results'][-1].get('modelRequests')==0
             return summary
         finally:
             if host.poll() is None:
@@ -108,6 +110,7 @@ if __name__=='__main__':
     args=p.parse_args()
     subprocess.run(['codesign','--verify','--strict',app],check=True)
     groups=args.groups.split(',')
+    assert set(groups)<=set('ABCDF') and len(groups)==len(set(groups))
     seen=set()
     failures=0
     if args.output.exists():
@@ -116,8 +119,9 @@ if __name__=='__main__':
             seen.add((r['count'],r['index'],r['group']))
     for i in range(args.start,args.start+args.rounds):
         for n in map(int,args.counts.split(',')):
-            j=i%len(groups)
-            for g in groups[j:]+groups[:j]:
+            order=groups.copy()
+            random.Random(812+i*10+n).shuffle(order)
+            for g in order:
                 if (n,i,g) in seen:continue
                 row=run(n,args,g,i)
                 failures=0 if row['ok'] else failures+1

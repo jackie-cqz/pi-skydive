@@ -99,15 +99,16 @@ export function navigation(ticket,user,ledger){
         add('openMenu',label,{action:'press',ref:button.ref},{name})
     }
   }
-  const click=/(?:点击|click )[「“"]([^」”"]+)[」”"]/iu.exec(user)
-  if(f.visual&&click&&!select&&!choice&&!dangerous.test(click[1])){
-    const label=click[1]
+  const clicks=[...user.matchAll(/(?:点击|click )[「“"]([^」”"]+)[」”"]/giu)].map(m=>m[1])
+  if(f.visual&&clicks.length&&!select&&!choice){
     if(f.popup){
-      const item=unique(f.popup.rows.filter(n=>n.text===label))
-      if(item)add('popup',label,{action:'click',ref:item.ref})
-    }else{
+      const items=f.popup.rows.filter(n=>clicks.includes(n.text)&&!dangerous.test(n.text))
+      const item=unique(items)
+      if(item)add('popup',item.text,{action:'click',ref:item.ref})
+    }else if(!f.caret){
+      const label=clicks[0]
       const word=exactOCR(f,label)
-      if(word)add('focus',label,{action:'click',...center(word.box)},{box:word.box})
+      if(word&&!dangerous.test(label))add('focus',label,{action:'click',...center(word.box)},{box:word.box})
     }
   }
   if(f.visual&&f.caret&&!f.popup){
@@ -130,7 +131,7 @@ export function navigationEvidence(choice,before,after,ledger){
   if(['scrollPage','selectRow'].includes(op)){
     const key=container??label
     const a=list(before,key),b=list(after,key)
-    check(safe(a)&&safe(b)&&a.identifier===b.identifier&&same(a.box,b.box)&&
+    check(safe(a)&&safe(b)&&a.identifier===b.identifier&&same([a.box],[b.box])&&
       sameSubject(outside(before,a),outside(after,b)),'list_changed')
     if(op==='scrollPage'){
       const old=rowNames(before,a),now=rowNames(after,b)
@@ -154,7 +155,9 @@ export function navigationEvidence(choice,before,after,ledger){
     check(!after.popup&&menu(after,container)?.value===label,'selection_unconfirmed')
     ledger.menu=undefined
   }else if(op==='popup'){
-    check(!after.popup&&exactOCR(after,label)&&!exactOCR(before,label),'selection_unconfirmed')
+    const chosen=frame=>unique(words(frame).filter(w=>w.box&&w.box[2]>0&&w.box[3]>0&&
+      (w.text===label||w.text.replace(/^(?:Selected\s+|已选中[：:\s]*)/iu,'')===label)))
+    check(!after.popup&&chosen(after)&&!chosen(before),'selection_unconfirmed')
   }else if(op==='focus'){
     const [x,y,w,h]=choice.box
     const box=after.caret?.box

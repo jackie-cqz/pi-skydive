@@ -20,7 +20,7 @@ export async function visualPlan({ticket,image,images,mode,ctx,trace,signal,acti
     current()
     stats.modelRequests=1
     trace.mark('requestStart')
-    const source=planner(ctx,model,input,live,instructions,picture)
+    const source=planner(ctx,model,input,live,instructions,picture,true)
     const answer=await consume({source,signal:live,trace,mode:'batch',active:current,
       usage:()=>{},fail:e=>stop.abort(e),decode(value){
         if(value.op==='pause'&&Object.keys(value).length===1)return {terminal:'pause'}

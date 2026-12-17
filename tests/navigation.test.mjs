@@ -111,3 +111,65 @@ test('visual ranking offers exact OCR matches, no implicit image sharing or unkn
     assert.doesNotMatch(JSON.stringify(payloads),/private|Hello/)
   }
 })
+
+test('a visual sequence changes choices as the editor gains focus and its popup appears',()=>{
+  const f=frame(),ledger=navigationLedger()
+  const user='在 Editor 中点击「Filter」，输入「52727」，然后在浮窗中点击「PINE」'
+  f.visual=true
+  f.nodes[0].ocr=[{text:'Filter',box:[55,80,40,24]}]
+  const choices=()=>navigation(ticket(f),user,ledger)
+  assert.deepEqual(choices().map(n=>n.op),['focus'])
+  f.caret={box:[50,80,2,24]}
+  assert.deepEqual(choices().map(n=>n.op),['visualType'])
+  f.popup={rows:[{text:'PINEAPPLE',ref:'@p1'},{text:'PINE',ref:'@p2'}]}
+  const [selection]=choices()
+  assert.equal(selection.action.ref,'@p2')
+  for(const [text,ok] of [['Selected PINE',true],['Selected PINEAPPLE',false],['Not selected PINE',false]]){
+    const next=structuredClone(f)
+    delete next.popup
+    next.nodes[0].ocr=[{text,box:[20,180,120,24]}]
+    if(ok)navigationEvidence(selection,f,next,ledger)
+    else assert.throws(()=>navigationEvidence(selection,f,next,ledger))
+  }
+})
+
+test('live flow rebinds a caret and popup by semantic identity even without OCR target boxes',async()=>{
+  const f=frame(),writes=[]
+  f.visual=true
+  f.nodes.length=1
+  f.caret={box:[90,80,2,24],phases:['on','off']}
+  const api={delay:0,runningApp:async()=>({bundleId:f.root.bundleId,pid:3,processStart:'123'}),
+    openDaily:async opts=>({close:async()=>{},async invoke(op,args){
+      if(op==='find_roots')return {result:{details:{windows:[{...f.root,windowTitle:f.root.title,
+        windowRef:'@r1',isOnscreen:true}],returned:1,hasMore:false}}}
+      if(op==='act_ui'){
+        assert.ok(opts.writes)
+        const a=args.actions[0]
+        writes.push(a)
+        if(a.action==='visualType'){
+          delete f.caret
+          f.nodes[0].ocr=[{text:a.text,box:[90,80,80,24]}]
+          f.popup={scope:{id:5},size:[230,100],hash:'stable',rows:[
+            {text:'PINEAPPLE',ref:'@p1',box:[10,5,100,24]},{text:'PINE',ref:'@p2',box:[10,45,90,24]}]}
+        }else{
+          delete f.popup
+          f.nodes[0].ocr.push({text:'Selected PINE',box:[80,190,144,24]})
+        }
+      }
+      return {frame:structuredClone(f)}
+    }})}
+  const flow=createFlow(api,{config:{plan:'auto',reuse:'turn'}})
+  const userText='在 Editor 中点击「Filter」，输入「52727」，然后在浮窗中点击「PINE」'
+  try{
+    let raw={version:3,appHint:'Editor',op:'observe',vision:true}
+    for(let i=0;i<3;i++){
+      const id='v'+i
+      const reply=await flow.run({id,userText,raw})
+      assert.equal(reply.details.state,i?'verified':'observed',JSON.stringify(reply.details))
+      const line=flow.context([{toolCallId:id,role:'toolResult',toolName:'dive_task',...reply}]).messages[0].content[1].text
+      raw=JSON.parse(line.slice(line.indexOf('{'))).nextNavigation
+    }
+    assert.deepEqual(writes,[{action:'visualType',text:'52727'},{action:'click',ref:'@p2'}])
+    assert.equal(raw,undefined)
+  }finally{await flow.stop()}
+})

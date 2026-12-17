@@ -10,10 +10,10 @@ const grammar=[
   'Terminate EVERY line with LF, including the last line.'
 ].join('\n')
 
-export function planner(ctx,model,input,signal,instructions=grammar,image){
+export function planner(ctx,model,input,signal,instructions=grammar,image,single=false){
   check(ctx.model===model&&model&&ctx.modelRegistry?.streamSimple,'missing_model')
   const deepseek=model.provider==='deepseek'
-  const systemPrompt=instructions+(deepseek?'\nAppend <END> on a new line after the final LF.':'')
+  const systemPrompt=instructions+(!deepseek?'':single?'\nAfter the one JSON line append a separate line containing only <END>.':'\nOutput a mandatory final sentinel line <END> after the JSON lines. Example ending (use refresh instead of finish when required):\n{"op":"finish"}\n<END>')
   return ctx.modelRegistry.streamSimple(model,{systemPrompt,
     messages:[{role:'user',content:image?[{type:'text',text:JSON.stringify(input)},image]:JSON.stringify(input),timestamp:Date.now()}]},{
     signal,maxTokens:1024,timeoutMs:25000,maxRetries:0,
@@ -49,7 +49,8 @@ export async function consume({source,signal,trace,mode,view,offer,usage,active,
         check(e.type==='done'&&e.reason==='stop'&&(!e.message?.stopReason||e.message.stopReason==='stop'),'model_error')
         const parts=e.message?.content?.filter(c=>c.type!=='thinking')
         check(closed&&parts?.length===1&&parts[0].type==='text'&&parts[0].text===body,'prefix_changed')
-        check(terminal&&!tail,'incomplete_stream')
+        check(!tail,'missing_final_lf')
+        check(terminal,'incomplete_stream')
         done=true
         continue
       }
