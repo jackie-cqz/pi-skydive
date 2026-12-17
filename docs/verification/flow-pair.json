@@ -1,0 +1,66 @@
+{
+  "model": "deepseek/deepseek-v4-flash",
+  "calls": [
+    {
+      "op": "windows",
+      "ok": true,
+      "version": 3
+    },
+    {
+      "op": "observe",
+      "ok": true,
+      "version": 3
+    },
+    {
+      "op": "observe",
+      "ok": true,
+      "version": 3
+    },
+    {
+      "op": "act",
+      "action": "setText",
+      "ok": true,
+      "version": 3
+    },
+    {
+      "op": "observe",
+      "ok": true,
+      "version": 3
+    }
+  ],
+  "results": [
+    {
+      "state": "listed",
+      "attempts": 0,
+      "payload": false
+    },
+    {
+      "state": "observed",
+      "attempts": 0,
+      "payload": false
+    },
+    {
+      "state": "observed",
+      "attempts": 0,
+      "payload": false
+    },
+    {
+      "state": "verified",
+      "verified": 1,
+      "attempts": 1,
+      "delivery": "ax",
+      "payload": false
+    },
+    {
+      "state": "observed",
+      "attempts": 0,
+      "payload": false
+    }
+  ],
+  "prompts": [],
+  "done": true,
+  "request": "SkydiveForm 开了两个窗口。请从标题含「资料窗」的窗口读出资料编号，把完整编号填进「接收窗」的分类框，读回核对后停止，不改资料窗，不提交。",
+  "randomValueMatched": true,
+  "sourceUnchanged": true,
+  "clicks": 0
+}

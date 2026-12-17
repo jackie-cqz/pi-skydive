@@ -1,0 +1,42 @@
+{
+  "model": false,
+  "ocr": true,
+  "events": [
+    {
+      "action": "click",
+      "delivery": "hid",
+      "attempts": 1,
+      "received": true
+    },
+    {
+      "action": "moveMouse",
+      "delivery": "hid",
+      "attempts": 1,
+      "received": true
+    },
+    {
+      "action": "drag",
+      "delivery": "hid",
+      "attempts": 1,
+      "received": true
+    },
+    {
+      "action": "scroll",
+      "delivery": "hid",
+      "attempts": 1,
+      "received": true
+    },
+    {
+      "action": "typeText",
+      "delivery": "pid",
+      "attempts": 1,
+      "received": true
+    },
+    {
+      "action": "keypress",
+      "delivery": "pid",
+      "attempts": 1,
+      "received": true
+    }
+  ]
+}

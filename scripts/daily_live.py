@@ -1,4 +1,4 @@
-"""Explicit opt-in real-model cases for check-daily.py. No app content is exported."""
+"""Explicit opt-in real-model cases for check-daily.py. V3 returns synthetic window text and any requested list matches to the selected model."""
 import json, subprocess, time
 from pathlib import Path
 

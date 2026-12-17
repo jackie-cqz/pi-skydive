@@ -5,14 +5,18 @@ import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
 import {Type} from 'typebox'
 import {diagnose,interlock,releaseRevision} from './pi-computer-use.mjs'
 import {previewWindow} from './local-preview.mjs'
-import {closeOrphan} from './daily.mjs'
+import {closeOrphan,platformEntry} from './daily.mjs'
 import {assertConsole} from './console.mjs'
 import {requireThat as check} from '../core/policy.mjs'
+import {flowRoots,surface,prepare,digest} from '../core/surface.mjs'
+import {Fault} from '../core/policy.mjs'
 import {rootKey,roots,observeFrame,rejectOverlays} from '../core/observe.mjs'
 
 export default function localWorker(pi){
+  const drive=process.env.SKY_DAILY_FLOW==='drive'
+  const flow=drive||process.env.SKY_DAILY_FLOW==='flow'
   if(!process.send||!process.connected||VERSION!=='1.4.0'||process.env.PI_OFFLINE!=='1'||
-    process.env.PI_COMPUTER_USE_HEADLESS!=='true'||!process.env.PI_CU_SOCKET_PATH)return
+    process.env.PI_COMPUTER_USE_HEADLESS!==String(!drive)||!process.env.PI_CU_SOCKET_PATH)return
   const writes=process.env.SKY_DAILY_ACCESS==='write'
   const required=['find_roots','observe_ui',...(writes?['act_ui']:[])]
   const gate=interlock()
@@ -32,7 +36,7 @@ export default function localWorker(pi){
       audit()
       const life=new AbortController()
       const active=AbortSignal.any([life.signal,signal,AbortSignal.timeout(180000)].filter(Boolean))
-      let candidates,frame,busy=false,seq=0,previewed=false
+      let candidates,frame,lookId,busy=false,seq=0,previewed=false
       const stop=()=>life.abort()
       const handle=async({name,args,index,close})=>{
         if(close===true){stop();return}
@@ -44,46 +48,81 @@ export default function localWorker(pi){
           const visual=name==='observe_ui'&&args.mode==='visual'
           let chosen=frame?.root
           if(name==='find_roots'){
-            check(!candidates&&args.kind==='window'&&(args.app||args.bundleId),'bad_scope')
+            check(!candidates&&(args.kind==='window'||flow&&['sheet','dialog','popover','menu'].includes(args.kind))&&(args.app||args.bundleId),'bad_scope')
           }else if(name==='observe_ui'){
             chosen??=candidates?.find(w=>w.ref===args.root)
             check(chosen?.available&&args.root===chosen.ref,'bad_scope')
-            if(visual){
+            if(visual&&!flow){
               check(process.env.SKY_DAILY_ACCESS==='vision'&&frame?.complete&&!previewed&&args.readText==='never','bad_scope')
               previewed=true
-            }else check(args.mode==='semantic','bad_scope')
+            }else check(visual||args.mode==='semantic','bad_scope')
           }else{
             const a=args.actions[0]
-            check(writes&&frame?.complete&&args.stateId===frame.id&&performance.now()-frame.at<2000&&
+            if(flow){
+              check(writes&&frame&&args.stateId===frame.id&&performance.now()-frame.at<5000&&
+                args.actions.length===1&&(drive||['press','setText'].includes(a.action)),'bad_scope')
+              args={stateId:frame.id,actions:[prepare(frame,a)]}
+            }else check(writes&&frame?.complete&&args.stateId===frame.id&&performance.now()-frame.at<2000&&
               args.actions.length===1&&['setText','press'].includes(a.action)&&
               frame.nodes.some(n=>n.ref===a.ref&&n.visible&&(a.action==='setText'?n.canSet:n.canPress)),'bad_scope')
+          }
+          // The public act_ui uses PID delivery for wheel/drag, which AppKit
+          // canvases may silently ignore. Choose one physical delivery up front.
+          const input=name==='act_ui'?args.actions[0]:undefined
+          if(drive&&input&&!input.ref&&['moveMouse','drag','scroll'].includes(input.action)){
+            check(frame.visual&&lookId,'bad_scope')
+            const {currentPlatformBackend:platform}=await import(platformEntry)
+            const {action,x,y,...params}=input
+            const pid=frame.root.pid
+            const front=await platform.getFrontmost(active)
+            check(front.pid===pid&&front.windowId===frame.root.windowId,'focus_changed')
+            active.throwIfAborted()
+            const response=await platform.act({action,lookId,pid,policy:'foreground',
+              target:input.path?.[0]??{x,y},params:{...params,delivery:'hid'}},{signal:active,timeoutMs:6000})
+            lookId=undefined
+            check(!response.error&&response.performed?.delivery==='hid','unexpected_delivery')
+            process.send?.({index,value:{frame,outcome:response.outcome,delivery:'hid'}})
+            return
           }
           const reply=await gate.invoke(ctx,id,name,args,active)
           active.throwIfAborted()
           const d=reply.result?.details
           check(!reply.isError&&d?.tool===name,'backend_error')
           if(name==='find_roots'){
-            candidates=roots(d,args)
+            candidates=flow?flowRoots(d,args):roots(d,args)
           }else{
-            if(name==='act_ui'){
+            if(name==='act_ui'&&!drive){
               const x=d.execution,step=x?.steps?.[0]
               check(!x?.escalatedToForeground&&!x?.backgroundAttempt&&step?.deliveryPolicy==='ax_only'&&
                 step.delivery==='ax','unexpected_delivery')
             }
             check(rootKey(d.target)===rootKey(chosen),'target_changed')
-            frame=rejectOverlays(observeFrame(d,chosen,frame))
+            if(flow){
+              frame=surface(d,chosen,frame)
+              frame.visual=visual
+              lookId=d.lookId
+            }else frame=rejectOverlays(observeFrame(d,chosen,frame))
           }
-          if(visual){
+          if(visual&&!flow){
             const count=await previewWindow(reply.result.content,active)
             process.send?.({index,value:{count}})
             return
           }
-          // Do not forward rendered trees, image content or diagnostic text.
+          if(flow&&name!=='find_roots'){
+            const image=visual?reply.result.content.find(c=>c.type==='image'):undefined
+            if(visual)check(image?.data?.length&&image.data.length<=16*1024*1024,'no_image')
+            const x=d.execution
+            process.send?.({index,value:{frame,visualHash:image?digest(image.data):undefined,
+              image:process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
+              outcome:x?.outcome,delivery:x?.steps?.[0]?.delivery}})
+            return
+          }
+          // Never forward backend diagnostic text.
           const keys=name==='find_roots'?['tool','windows','totalMatches','returned','hasMore']:
             ['tool','status','kind','target','capture','view','baseStateId','outline','execution']
           const details=Object.fromEntries(keys.map(k=>[k,d[k]]))
           process.send?.({index,value:{isError:false,result:{details}}})
-        }catch{if(process.connected)process.send?.({index,error:true});stop()}
+        }catch(e){if(process.connected)process.send?.({index,error:e instanceof Fault?e.message:true});stop()}
         finally{busy=false}
       }
       process.once('disconnect',stop)

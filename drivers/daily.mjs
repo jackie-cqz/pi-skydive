@@ -16,6 +16,7 @@ const exec=promisify(execFile)
 const dist=fileURLToPath(new URL('../dist/p6',import.meta.url))
 const bundled=fileURLToPath(new URL('../vendor/pi-computer-use',import.meta.url))
 const backend=existsSync(bundled)?bundled:join(dist,'node_modules/@injaneity/pi-computer-use')
+export const platformEntry=join(backend,'src/platform/index.ts')
 const pinned='1a7f933ff872903e95fca9ce53151f3e68a073d58bfffe8bff25d5c2adf100c1'
 const helper=join(homedir(),'Applications/Pi Skydive/pi-computer-use.app')
 const binary=join(helper,'Contents/MacOS/bridge')
@@ -78,9 +79,9 @@ export async function verifyDaily(signal){
 }
 
 // Start the approved helper only for the lifetime of a scoped window task.
-// A fresh Pi process owns the nested tool calls. Neither desktop observations
-// nor child arguments become part of the daily model's transcript.
-export async function openDaily({signal,writes=false,browser=false,vision=false}){
+// A fresh Pi process owns the nested calls. The host selects model-visible data.
+export async function openDaily({signal,writes=false,browser=false,vision=false,flow=false,drive=false,images=false}){
+  check(!drive||flow&&writes,'bad_scope')
   check(!vision||(!writes&&dailyStatus().vision),'vision_unavailable')
   await verifyDaily(signal)
   assertConsole()
@@ -136,7 +137,8 @@ export async function openDaily({signal,writes=false,browser=false,vision=false}
     const env={HOME:homedir(),PATH:'/usr/bin:/bin:/usr/sbin:/sbin',TMPDIR:tmp,TERM:'xterm-256color',
       PI_OFFLINE:'1',PI_CODING_AGENT_DIR:join(tmp,'agent'),PI_CU_SOCKET_PATH:path,
       PI_COMPUTER_USE_HELPER_APP_PATH:helper,PI_COMPUTER_USE_CURSOR_OVERLAY:'false',
-      PI_COMPUTER_USE_HEADLESS:'true',PI_COMPUTER_USE_BROWSER_USE:String(browser),
+      PI_COMPUTER_USE_HEADLESS:String(!drive),PI_COMPUTER_USE_BROWSER_USE:String(browser),
+      SKY_DAILY_FLOW:flow?drive?'drive':'flow':'',SKY_DAILY_IMAGES:String(flow&&images),
       SKY_DAILY_NONCE:nonce,SKY_DAILY_ACCESS:writes?'write':vision?'vision':'read'}
     worker=spawn(process.execPath,[pi,'--no-session','--no-context-files','--no-extensions','--no-mcp',
       '--no-skills','--no-themes','--no-prompt-templates','--no-builtin-tools',
@@ -149,7 +151,7 @@ export async function openDaily({signal,writes=false,browser=false,vision=false}
       if(!pending||row?.index!==pending.index){void close();return}
       const wait=pending
       pending=null
-      if(row.error)wait.reject(new Fault('backend_error'))
+      if(row.error)wait.reject(new Fault(flow&&typeof row.error==='string'&&/^[a-z_]{1,40}$/.test(row.error)?row.error:'backend_error'))
       else wait.resolve(row.value)
     })
     signal.addEventListener('abort',close,{once:true})

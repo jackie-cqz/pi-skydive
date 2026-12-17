@@ -2,9 +2,13 @@
 
 [扩展实机记录](docs/verification/acceptance-live.md)覆盖临时 Chrome 配置、文本编辑、Excel、三窗口对账、停止与故障，以及后端升级回退。[Pi 侧补测](docs/verification/acceptance-resumed.md)覆盖访达、实窗留存、前后台输入、单窗 OCR、应用启动和取消。[逐项状态](docs/verification/v2-checklist.md)区分测试入口与日常可用范围。
 
-更新于 2026-12-17 · 0.5.0 · [日常 Pi 接入](docs/daily.md)及[日常交互验证](docs/verification/direct-window.md)
+更新于 2026-12-17 · 0.6.0 · [日常 Pi 接入](docs/daily.md)及[模型闭环实测](docs/verification/flow.md)
 
-## V2 接手入口
+## V3 日常入口
+
+普通会话使用 `dive_task` 版本 3。应用别名由 `core/application-names.mjs` 共享。模型使用 `extensions/flow.ts` 中的协议。执行循环由 Pi 驱动，`core/flow.mjs` 在当前会话内绑定画面并注入临时上下文，`core/surface.mjs` 处理控件、OCR、分页和动作，`drivers/pi-worker.ts` 持有隔离的后端连接。勿将截图或原始控件内容写入诊断报告。模型收到的界面文字会经过所选服务，工具参数和回复仍可能保存在会话。等待、按键、视觉和发送的旧版限制不代表 V3 行为。
+
+## V2 兼容入口与历史结果
 
 先阅读 [V2 范围与证据](docs/v2.md)及[方案](Pi-Skydive-v2.html)。`npm run demo:v2` 演示合成任务，`npm run test:v2` 复核控制器、故障注入和隔离 Pi 终端。新接口沿用唯一模型工具 `dive_task`，version 2 的 open、apps、windows、observe、watch、act、apply 和 task 由模型选择。固定句式仅用于显式本地命令、离线预览和测试。普通会话直接打开匹配的应用，控件读写采用唯一可用窗口或准确标题，不弹出确认，日常任务使用终端停止键，无悬浮窗。[P6 实机记录](docs/verification/p6-live.json)已验证固定版、本地构建助手、授权归属和跨进程只读回读。复查用 `npm run test:p6`，不要重新签名或覆盖现有助手。[P7 实机记录](docs/verification/p7-live.md)覆盖自建窗口、真实模型流和异常停止。P6 观察入口仍只读，真实写入由日常入口单独核对。异步网页已验证。补测已核对访达唯一选择、实窗留存与后台干扰。当前保留 DSH 对照，麦克风未开启。混合文字逐键输入仍有偏差。拖拽与滚动仅在独立原生前台试验通过。
 

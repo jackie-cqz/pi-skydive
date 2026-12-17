@@ -108,3 +108,16 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false}) {
     return report(attempts>verified?'unverified':reason==='cancelled'?'cancelled':'paused',reason)
   }
 }
+
+// Resolve localized names with the same signed catalog as launch. Scope
+// observations to the running process, never to a fuzzy application match.
+export async function runningApp(query,signal,call=systemTool){
+  const rows=await call({operation:'find',query},signal)
+  requireThat(Array.isArray(rows)&&rows.length,'app_missing')
+  const running=rows.filter(r=>Number.isSafeInteger(r.pid)&&r.pid>0)
+  requireThat(running.length,'app_not_running')
+  const [a]=running
+  requireThat(running.every(r=>r.bundle===a.bundle),'ambiguous_app')
+  requireThat(!protectedApp(a.name,a.bundle),'protected_app')
+  return {bundleId:a.bundle,...(running.length===1?{pid:a.pid}:{})}
+}

@@ -21,7 +21,7 @@ export default function audit(pi){
   })
   pi.on('tool_call',e=>{
     const x=e.input
-    let ok=++calls===1 && e.toolName==='dive_task' && x.version===2 && expected.ops.includes(x.op)
+    let ok=++calls===1 && e.toolName==='dive_task' && [2,3].includes(x.version) && expected.ops.includes(x.op)
     if(ok){
       try{
         const q=selector(x.appHint)
@@ -29,7 +29,7 @@ export default function audit(pi){
       }catch{ok=false}
     }
     if(ok&&x.steps)save('shape',x.steps.map(s=>({op:s.op,role:s.role,fields:Object.keys(s)})))
-    save('call',{ok,tool:e.toolName,op:x.op,appHint:ok?x.appHint:undefined,verbatim:x.goal===expected.request,
+    save('call',{ok,tool:e.toolName,version:x.version,op:x.op,appHint:ok?x.appHint:undefined,verbatim:x.goal===expected.request,
       steps:ok?x.steps?.map(s=>s.op):undefined})
     if(!ok)return {block:true,reason:'outside_live_case'}
   })

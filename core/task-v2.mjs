@@ -1,4 +1,4 @@
-import { profiles } from './desktop.mjs'
+import {knownBundle} from './application-names.mjs'
 import { normal } from './observe.mjs'
 import { requireThat } from './policy.mjs'
 
@@ -21,15 +21,10 @@ function shape(value,keys) {
   requireThat(value && typeof value==='object' && !Array.isArray(value) &&
     Object.keys(value).every(k=>keys.includes(k)),'invalid_request')
 }
-const applications=[
-  ...profiles.filter(p=>p.bundle),
-  {id:'wechat',name:'微信',bundle:'com.tencent.xinWeChat'},
-  {id:'calculator',name:'计算器',bundle:'com.apple.calculator'}
-]
 export function selector(app) {
   const key=normal(safe(app))
-  const p=applications.find(p=>[p.id,p.bundle,p.name].some(a=>normal(a)===key))
-  if(p) return {kind:'window',bundleId:p.bundle}
+  const bundleId=knownBundle(app)
+  if(bundleId)return {kind:'window',bundleId}
   requireThat(!/^\.*$/.test(key) && /^[\p{L}\p{N} ._-]{1,80}$/u.test(app) && !/系统设置|钥匙串|system settings|keychain|iterm/i.test(key),'invalid_app')
   if(/^[a-z][\w-]*(?:\.[a-z][\w-]*){2,}$/i.test(app))return {kind:'window',bundleId:app}
   return {kind:'window',app:app.trim()}

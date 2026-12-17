@@ -12,6 +12,7 @@ final class Probe: NSObject {
     var preview:NSButton?
     var receipt=NSTextField()
     var clicks=0
+    let challenge="TEST-"+String(Int.random(in:100000...999999))
     var revealed=false
     var previous=["",""]
     var poll:Timer?
@@ -21,7 +22,9 @@ final class Probe: NSObject {
         let state:[String:Any]=["event":event,"ms":Int((ProcessInfo.processInfo.systemUptime-origin)*1000),
             "first":first.stringValue,"second":second?.stringValue ?? "", "revealed":revealed,
             "clicks":clicks,"receipt":receipt.stringValue]
-        let data=try! JSONSerialization.data(withJSONObject:state)
+        var entry=state
+        if ["flow","source"].contains(scenario) {entry["challenge"]=challenge}
+        let data=try! JSONSerialization.data(withJSONObject:entry)
         FileHandle.standardOutput.write(data+Data([10]))
     }
     @discardableResult func label(_ title:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat=14)->NSTextField {
@@ -44,8 +47,9 @@ final class Probe: NSObject {
     func show() {
         window.title="SkydiveForm "+marker
         label("动态表单验证",30,249,23)
-        label("本地测试 · 预览不会提交数据",30,218,13).textColor = .secondaryLabelColor
+        label(scenario=="flow" ? "离线模拟收件箱 · 仅本机，无网络" : "本地测试 · 预览不会提交数据",30,218,13).textColor = .secondaryLabelColor
         first=field("分类","sky-group",177)
+        if scenario=="source" { label("资料编号 "+challenge,30,109,16) }
         receipt=label("",30,19,15)
         receipt.textColor = .systemGreen
         window.center()
@@ -72,7 +76,8 @@ final class Probe: NSObject {
         second=field("代号","sky-code",127)
         if scenario=="duplicate" { _=field("代号","sky-duplicate",83) }
         if scenario=="changed" { first.stringValue="外部变更"; sample() }
-        let b=NSButton(title:"预览",target:self,action:#selector(showPreview))
+        if scenario=="flow" { label("本轮代号 "+challenge,30,87,16) }
+        let b=NSButton(title:scenario=="flow" ? "发送" : "预览",target:self,action:#selector(showPreview))
         b.frame=NSRect(x:337,y:44,width:111,height:36)
         b.bezelStyle = .rounded
         b.setAccessibilityIdentifier("sky-preview")
@@ -85,7 +90,7 @@ final class Probe: NSObject {
         sample()
         clicks+=1
         if !first.stringValue.isEmpty && !(second?.stringValue ?? "").isEmpty {
-            receipt.stringValue="预览完成"
+            receipt.stringValue=scenario=="flow" ? (second?.stringValue==challenge ? "本地模拟已发送" : "代号错误") : "预览完成"
         }
         record("click")
     }
@@ -95,5 +100,5 @@ let app=NSApplication.shared
 app.setActivationPolicy(.regular)
 let sample=Probe()
 sample.show()
-DispatchQueue.main.asyncAfter(deadline:.now()+65) { NSApp.terminate(nil) }
+DispatchQueue.main.asyncAfter(deadline:.now()+(["flow","source","destination"].contains(sample.scenario) ? 170 : 65)) { NSApp.terminate(nil) }
 app.run()

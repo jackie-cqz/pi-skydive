@@ -189,4 +189,4 @@ for mode in sys.argv[1:] or modes:
 if [r['mode'] for r in results]==modes:
     folder=root/'dist/acceptance'
     folder.mkdir(parents=True,exist_ok=True)
-    (folder/'daily.json').write_text(json.dumps(dict(version='0.5.0',pi='1.4.0',backend='0.5.1',provider='offline',results=results),indent=2)+'\n')
+    (folder/'daily.json').write_text(json.dumps(dict(version=json.loads((root/'package.json').read_text())['version'],pi='1.4.0',backend='0.5.1',provider='offline',results=results),indent=2)+'\n')

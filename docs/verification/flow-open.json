@@ -1,0 +1,33 @@
+{
+  "model": "deepseek/deepseek-v4-flash",
+  "request": "帮我把 Mac 自带的那个用来做加减乘除的小程序调到前台，只打开程序就好",
+  "call": {
+    "ok": true,
+    "tool": "dive_task",
+    "version": 3,
+    "op": "open",
+    "appHint": "Calculator",
+    "verbatim": false
+  },
+  "result": {
+    "state": "app_active",
+    "reason": null,
+    "attempts": 2,
+    "verified": 2,
+    "unknown": 0,
+    "leaked": false
+  },
+  "prompts": [],
+  "before": {
+    "running": false,
+    "front": false,
+    "hidden": false
+  },
+  "after": {
+    "running": true,
+    "front": true,
+    "hidden": false
+  },
+  "passed": true,
+  "stopPanelDetected": false
+}

@@ -1,0 +1,32 @@
+// Test-only scope guard. No model, prompt, tool registration or action plan.
+import {writeFileSync} from 'node:fs'
+export default function audit(pi){
+  const calls=[],results=[],prompts=[]
+  let model=false
+  const save=(done=false)=>writeFileSync('flow-check.json',JSON.stringify({model,calls,results,prompts,done}),{mode:0o600})
+  pi.on('session_start',(_,ctx)=>{
+    model=ctx.model?.provider==='deepseek'&&ctx.model.id==='deepseek-v4-flash'&&
+      new URL(ctx.model.baseUrl).origin==='https://api.deepseek.com'
+    save()
+  })
+  pi.on('ui_prompt_start',e=>{prompts.push(e.kind);save()})
+  pi.on('tool_call',e=>{
+    const x=e.input
+    const op=x?.op
+    const action=x?.action?.action
+    const ok=model&&e.toolName==='dive_task'&&x.version===3&&
+      ['SkydiveForm','local.pi.skydive.form'].includes(x.appHint)&&
+      ['observe','task','watch','act','windows'].includes(op)&&calls.length<18&&
+      (op!=='act'||['setText','press'].includes(action))
+    calls.push({op,action,ok,version:x.version,vision:x.vision})
+    save()
+    if(!ok)return {block:true,reason:'outside_test'}
+  })
+  pi.on('tool_result',e=>{
+    const {state,reason,verified,attempts,delivery}=e.details??{}
+    const payload=/TEST-|P7-|本地模拟已发送|@e\d|sky-group|data:image/.test(JSON.stringify([e.content,e.details]))
+    results.push({state,reason,verified,attempts,delivery,payload})
+    save()
+  })
+  pi.on('agent_end',()=>save(true))
+}
