@@ -99,7 +99,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         state=stats.unknown?'unverified':'cancelled'
         extra={reason:'cancelled',unknown:stats.unknown,verified:stats.verified}
       }
-      if(state==='unverified'&&start===epoch){
+      if((state==='unverified'||multi&&stats.attempts>0&&state!=='verified')&&start===epoch){
         readOnly=true
         ticket=undefined
       }
@@ -261,7 +261,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
             data.eligibleModes=ticket.modes
           }catch(e){
             if(!(e instanceof Fault))throw e
-            if(['batch','shadow'].includes(config.autonomous)&&ctx?.modelRegistry?.streamSimple){
+            if(['batch','shadow','stream'].includes(config.autonomous)&&ctx?.modelRegistry?.streamSimple){
               try{
                 semanticGoals(ticket,userText)
                 ticket.modes=['autonomous']

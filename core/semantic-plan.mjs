@@ -9,7 +9,7 @@ const grammar=[
   'If blocked, ambiguous or unsupported, end with {"op":"pause","reason":"blocked"}. No explanation.'
 ].join('\n')
 
-export async function plan({ctx,scope,projection,signal,trace,active,offer,usage,fail}){
+export async function plan({ctx,scope,projection,signal,trace,active,offer,usage,fail,pause}){
   const {aliases,view}=projection
   const seen=new Set(view.verified)
   const source=planner(ctx,scope.model,view,signal,grammar)
@@ -19,6 +19,7 @@ export async function plan({ctx,scope,projection,signal,trace,active,offer,usage
       const keys=Object.keys(value).length
       if(op==='pause'){
         check(keys===2&&['blocked','ambiguous','unsupported'].includes(reason),'invalid_pause')
+        if(scope.transport==='stream')pause()
         return {terminal:'pause'}
       }
       if(op==='refresh'||op==='finish'){

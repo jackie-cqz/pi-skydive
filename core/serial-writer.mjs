@@ -5,7 +5,8 @@ import {requireThat as check} from './policy.mjs'
 // behind it. Cancellation wakes a blocked offer even if a driver never replies.
 export function serialWriter({step,signal,fail,trace}){
   let running,candidate,error,closed=false,peak=0
-  const stop=()=>{closed=true;candidate=undefined}
+  const frozen=Promise.withResolvers()
+  const stop=()=>{closed=true;candidate=undefined;frozen.resolve()}
   signal.addEventListener('abort',stop,{once:true})
   function pump(item){
     running=Promise.resolve().then(()=>{
@@ -29,8 +30,9 @@ export function serialWriter({step,signal,fail,trace}){
     signal.throwIfAborted()
   }
   return {
+    discardPending:stop,
     async offer(item){
-      while(candidate)await wait()
+      while(candidate)await Promise.race([wait(),frozen.promise])
       signal.throwIfAborted()
       check(!closed,'cancelled')
       trace.mark('admitted')
