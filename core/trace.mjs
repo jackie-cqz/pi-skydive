@@ -5,7 +5,7 @@ const names=new Set(('clockError turnStart outerToolStart leaseAcquire packageCh
 export function settings(env=process.env){
   const reuse=env.PI_SKYDIVE_REUSE??'turn',plan=env.PI_SKYDIVE_PLAN??'stream'
   const trace=env.PI_SKYDIVE_TRACE==='metrics'?'metrics':'off'
-  const valid=['off','task','turn'].includes(reuse)&&['step','batch','stream'].includes(plan)
+  const valid=['off','task','turn'].includes(reuse)&&['step','batch','stream','auto'].includes(plan)
   return Object.freeze(valid?{reuse,plan,trace}:{reuse:'off',plan:'step',trace})
 }
 

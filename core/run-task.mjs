@@ -1,7 +1,8 @@
 import {setTimeout as sleep} from 'node:timers/promises'
 import {identity,digest} from './frame-id.mjs'
 import {sameSubject,rebind,compatible,afterVisibilityLoss,afterWebEdit} from './anchors.mjs'
-import {controlState} from './progress.mjs'
+import {runKernel,limitsFor} from './run-kernel.mjs'
+import {direct,directGrant} from './direct.mjs'
 import {Fault,requireThat as check} from './policy.mjs'
 import {totals} from './controller.mjs'
 import {serialWriter} from './serial-writer.mjs'
@@ -14,15 +15,13 @@ const same=(a,b)=>digest(a)===digest(b)
 const literal=(s,max)=>typeof s==='string'&&s.trim()&&Buffer.byteLength(s)<=max&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(s)
 
 export function grant(r,ticket,user,config,ctx){
+  if(r.mode==='direct')return directGrant(r,ticket,user,config,ctx)
   check(config.plan==='stream'||config.plan==='batch','run_disabled')
   check(exact(r,['version','op','appHint','windowId','frame','goal','mode','targets','limits'])&&
     ['stream','batch'].includes(r.mode)&&literal(r.goal,1024)&&r.windowId===ticket.identity[2]&&
     Array.isArray(r.targets)&&r.targets.length>=2&&r.targets.length<=6,'invalid_request')
   check(config.plan==='stream'||r.mode==='batch','mode_disabled')
-  const limits=r.limits??{}
-  const writes=limits.writes??6,rounds=limits.rounds??3
-  check(exact(limits,['writes','rounds'])&&Number.isInteger(writes)&&writes>=r.targets.length&&writes<=6&&
-    Number.isInteger(rounds)&&rounds>0&&rounds<=3,'invalid_limits')
+  const {writes,rounds}=limitsFor(r,r.targets.length)
   const initial=ticket.frame,profile=initial.root.profile
   const page=documentScope(initial)
   check(!ticket.visual&&page,'scope_required')
@@ -42,7 +41,7 @@ export function grant(r,ticket,user,config,ctx){
     return {node,label:node.label,copy:copying?profile.copy:undefined,value:t.value,done:false}
   })
   authorize(user,r.appHint,initial.root,items)
-  return {initial,pageKey:page.key,items,writes,rounds,expires:performance.now()+30000,model:ctx.model,mode:r.mode}
+  return {initial,pageKey:page.key,items,writes,rounds,expires:ticket.expires,model:ctx.model,mode:r.mode}
 }
 
 function source(frame,item){
@@ -56,23 +55,14 @@ function source(frame,item){
   return n.value.slice(prefix.length)
 }
 
-export async function runTask({scope,ctx,active,signal,stats,trace,observe,execute,guard,update}){
-  const {initial,items,model,mode,expires}=scope
-  const start=performance.now(),usages=[],stop=new AbortController()
-  const timer=setTimeout(()=>stop.abort(new Fault('grant_expired')),Math.max(0,expires-start))
-  const live=AbortSignal.any([stop.signal,signal])
-  let epoch=0,latest,peak=0,early=false,reason
+export async function runTask(options){
+  const {scope,ctx,signal,stats,trace,guard,notify}=options
+  const {initial,items,model,mode}=scope
+  const start=performance.now(),usages=[]
+  const {live,current:checkActive,fresh,dispatchOne,close}=runKernel(options)
+  let epoch=0,latest,peak=0,early=false,reason,skipped=0
   const copy=items.find(i=>i.copy)
   let baseline=initial
-  const checkActive=()=>{
-    active();live.throwIfAborted()
-    check(model===ctx.model,'model_changed')
-    check(performance.now()<expires,'grant_expired')
-    check(!guard.halted,'no_progress')
-  }
-  const record=(state,effect,action)=>{
-    check(!guard.record(state,{op:action?'act':'run',windowId:initial.root.windowId},effect,action),'no_progress')
-  }
   function validate(result,changing){
     const f=result.frame
     check(noOverlay(f)&&same(identity(initial.root),identity(f.root))&&same(initial.size,f.size),'target_changed')
@@ -93,13 +83,14 @@ export async function runTask({scope,ctx,active,signal,stats,trace,observe,execu
     if(copy?.value)check(source(f,copy)===copy.value,'source_changed')
     latest=result
   }
-  async function read(s=live){
-    checkActive()
-    const result=await observe(s)
-    checkActive()
-    validate(result)
-    record('observed')
-    return result
+  const read=s=>fresh(validate,s)
+  async function dispatch(item,s=live,current=checkActive){
+    const snapshot=await read(s)
+    current()
+    check(!item.done,'duplicate_target')
+    await dispatchOne(snapshot,{action:'setText',ref:item.fresh.ref,text:item.value},
+      result=>validate(result,item),current)
+    item.done=true
   }
   const complete=()=>items.every(i=>i.done)
   const usage=()=>{
@@ -113,7 +104,9 @@ export async function runTask({scope,ctx,active,signal,stats,trace,observe,execu
   try{
     checkActive()
     await read()
-    for(const item of items)if(item.value===item.node.value){item.done=true;stats.verified++}
+    for(const item of items)if(item.value===item.node.value){item.done=true;skipped++;stats.verified++}
+    if(mode==='direct')await direct(items,dispatch,read)
+    else if(complete())await read()
     while(!complete()){
       checkActive()
       check(epoch<scope.rounds,'round_limit')
@@ -138,17 +131,7 @@ export async function runTask({scope,ctx,active,signal,stats,trace,observe,execu
       const writer=serialWriter({signal:roundSignal,trace,fail:e=>round.abort(e),async step(id){
         current()
         const item=remaining[view.targets.findIndex(t=>t.id===id)]
-        const snapshot=await read(roundSignal)
-        current()
-        check(!item.done&&stats.attempts<scope.writes,'write_limit')
-        const out=await execute(snapshot,{action:'setText',ref:item.fresh.ref,text:item.value},result=>{
-          current();validate(result,item)
-        },current)
-        current()
-        check(out.state==='verified',out.extra.reason??'unverified_action')
-        item.done=true
-        record('verified',out.effect??controlState(out.next.frame),digest([item.node.identifier,item.value]))
-        update?.({content:[{type:'text',text:'已核验 '+stats.verified+' 项'}],details:{verified:stats.verified,attempts:stats.attempts}})
+        await dispatch(item,roundSignal,current)
         if(mode==='stream'&&!finished&&complete()){
           await read(roundSignal)
           current()
@@ -159,6 +142,7 @@ export async function runTask({scope,ctx,active,signal,stats,trace,observe,execu
       let control
       try{
         current()
+        notify?.()
         trace.mark('requestStart')
         const stream=planner(ctx,model,view,planSignal)
         control=await consume({source:stream,signal:planSignal,trace,mode,view,offer:writer.offer,
@@ -185,9 +169,9 @@ export async function runTask({scope,ctx,active,signal,stats,trace,observe,execu
   }catch(e){
     reason=signal.aborted?'cancelled':e instanceof Fault?e.message:'runtime_error'
     if(!signal.aborted)guard.record('paused',{op:'run'})
-  }finally{clearTimeout(timer);stop.abort()}
+  }finally{close()}
   const state=stats.unknown?'unverified':reason==='cancelled'?'cancelled':reason?'paused':'verified'
-  return {state,latest:state==='verified'?latest:undefined,extra:{reason,stopReason:reason??(early?'goal_met_early':'finish'),
+  return {state,latest:state==='verified'?latest:undefined,extra:{mode,skipped,reason,stopReason:reason??(early?'goal_met_early':'finish'),
     attempts:stats.attempts,verified:stats.verified,unknown:stats.unknown,rounds:epoch,modelRequests:epoch,
-    usage:usage(),usageKnown:!!usage(),peakQueue:peak,times:{total:performance.now()-start}}}
+    usage:epoch?usage():null,usageKnown:epoch?!!usage():null,peakQueue:peak,times:{total:performance.now()-start}}}
 }

@@ -1,3 +1,4 @@
+import {directItems} from './direct.mjs'
 import {grant,runTask} from './run-task.mjs'
 import {documentScope,independentFields} from './acceleration.mjs'
 import {reconcile} from './recovery.mjs'
@@ -89,7 +90,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
     const trace=createTrace(config.trace==='metrics',sink)
     trace.mark('outerToolStart')
     const start=epoch,op=r.op,pixels={},multi=op==='run'
-    let effect,dispatched,worker,reads=0,current,healthy=false
+    let managed=false,effect,dispatched,worker,reads=0,current,healthy=false
     const active=()=>{signal.throwIfAborted();check(start===epoch&&!stopped,'cancelled')}
     const finish=(state,extra={},data,image)=>{
       if(start!==epoch||signal.aborted){
@@ -104,7 +105,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         if(extra.reason||extra.windowIssue)lastFailure=extra.reason??extra.windowIssue
         else if(effect||state==='observed'||(op==='windows'&&extra.available>0&&lastFailure==='window_unavailable'))lastFailure=undefined
       }
-      const terminate=start===epoch&&(multi&&stats.modelRequests?guard.halted:guard.record(state,r,effect,dispatched))
+      const terminate=start===epoch&&(managed?guard.halted:guard.record(state,r,effect,dispatched))
       if(terminate)ticket=undefined
       healthy=['observed','verified','dispatched'].includes(state)&&!terminate
       const details={version:3,op,state,reads,attempts:stats.attempts,...extra,
@@ -237,7 +238,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         active()
         const data=page(frame,writes?{}:r)
         const pageKey=visual?undefined:documentScope(frame)?.key
-        if(config.plan!=='step'&&pageKey&&ctx?.modelRegistry?.streamSimple&&!readOnly){
+        if(['batch','stream'].includes(config.plan)&&pageKey&&ctx?.modelRegistry?.streamSimple&&!readOnly){
           const fields=independentFields(frame).filter(n=>data.controls.some(row=>row.ref===n.ref))
           if(fields.length>=2){
             data.runMode=config.plan==='stream'&&['deepseek','daily-check','skydive-replay'].includes(ctx.model?.provider)?'stream':'batch'
@@ -247,11 +248,21 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         const token=randomBytes(6).toString('hex')
         ticket={app,kind,token,turn:start,message:digest([userEntry,userText]),expires:performance.now()+30000,filter:windowFilter,identity:identity(frame.root),frame,pageKey,visual,visualHash,tiles:result.tiles,alternate:result.alternate,
           refs:new Set([...data.controls,...(data.popup?.items??[])].map(n=>n.ref))}
+        if(config.plan==='auto'&&!readOnly&&!writes&&op!=='watch'&&pageKey){
+          ticket.policy=config
+          try{
+            directItems(ticket,userText)
+            ticket.modes=['direct']
+            data.recommendedMode='direct'
+            data.eligibleModes=ticket.modes
+          }catch(e){if(!(e instanceof Fault))throw e}
+        }
         return finish(state,extra,{state,frame:token,visual,...data},image)
       }
       if(multi){
         check(root.documentKey&&scope.initial.root.processStart===resolved.processStart,'scope_required')
-        if(!notified){
+        const notify=()=>{
+          if(notified)return
           ctx.ui?.notify?.('多字段规划将向当前模型额外发送字段标签、编号和状态，本次最多 '+scope.rounds+' 次，可能计费。额外请求不附字段值或截图。','info')
           notified=true
         }
@@ -269,7 +280,8 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
           }
           return engine.observe()
         }
-        const result=await runTask({scope,ctx,active,signal,stats,trace,observe:fresh,guard,update,
+        managed=true
+        const result=await runTask({notify,scope,ctx,active,signal,stats,trace,observe:fresh,guard,update,
           execute:async(snapshot,action,validate,gate)=>{
             // A planning stream can outlive the process captured at entry.
             // Verify its signed launch identity again before each dispatch.

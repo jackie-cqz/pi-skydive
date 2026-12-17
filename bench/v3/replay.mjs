@@ -19,14 +19,14 @@ export async function replay(group,count,seed=812,segments=1){
     const i=Math.floor(rng()*l.length)
     return [l.slice(0,i),l.slice(i,-1),'\n']
   })})
-  const segment=count/segments
+  // A second run may recheck the original goal, never substitute a new user message.
+  const segment=count
   const opts={ctx,userText:request(segment)}
   const c=client(flow,form,opts)
   const results=[]
   try{
     assert.equal((await c.call('observe')).state,'observed')
     for(let j=0;j<segments;j++){
-      opts.userText=request(segment,false,j*segment)
       if(config.plan==='step'||count===1){
         for(let i=0;i<segment;i++){
           const [item]=targets(c.view,1,false,i+j*segment)
@@ -36,8 +36,9 @@ export async function replay(group,count,seed=812,segments=1){
           results.push(result)
         }
       }else{
-        const result=await c.call('run',{mode:config.plan,goal:opts.userText,targets:targets(c.view,segment,false,j*segment)})
+        const result=await c.call('run',group==='F'?{mode:'direct'}:{mode:config.plan,goal:opts.userText,targets:targets(c.view,segment)})
         assert.equal(result.state,'verified',JSON.stringify(result))
+        if(j)assert.equal(result.attempts,0)
         results.push(result)
       }
     }

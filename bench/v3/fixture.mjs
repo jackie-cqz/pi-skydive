@@ -7,7 +7,7 @@ import {Fault} from '../../core/policy.mjs'
 export const labels=Object.values(benchProfile.fields)
 export const values=labels.map((_,i)=>'VAL-'+(i+1))
 export const form={appHint:'SkydiveBench',windowId:42,title:'SkydiveBench 1234567890abcdef'}
-export const configs={A:['off','step'],B:['turn','step'],C:['turn','batch'],D:['turn','stream'],E:['task','stream']}
+export const configs={A:['off','step'],B:['turn','step'],C:['turn','batch'],D:['turn','stream'],E:['task','stream'],F:['turn','auto']}
 export const configFor=group=>({reuse:configs[group][0],plan:configs[group][1],trace:'metrics'})
 export function request(n,dynamic=false,offset=0){
   return '在 SkydiveBench 中'+labels.slice(offset,n+offset).map((label,i)=>dynamic&&i===1?'把本轮代号复制到'+label:label+'填成'+values[i+offset]).join('，')+'，核对后停止'
