@@ -4,13 +4,19 @@ from pathlib import Path
 
 if sys.argv[1:]!=['--paid-deepseek']:raise SystemExit('Requires --paid-deepseek')
 spec=json.loads(os.environ['SKY_TRIAL'])
-audit=Path(__file__).with_name('daily-audit.ts').resolve()
+measure=spec.get('measure',False)
+audit=Path(__file__).with_name('paired.ts' if measure else 'daily-audit.ts').resolve()
 with tempfile.TemporaryDirectory(dir='/private/tmp',prefix='sky-tui-') as tmp:
     master,slave=pty.openpty()
     fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',60,200,0,0))
     env={k:os.environ[k] for k in ('PATH','HOME','SKY_TRIAL')}
     env.update(TMPDIR=tmp,TERM='xterm-256color')
-    host=subprocess.Popen(['pi','--no-session','--no-mcp','--no-context-files','--no-skills',
+    if spec.get('profile') in ('direct','batch','stream','shadow','transfer','step'):
+        mode=spec['profile']
+        env.update(PI_SKYDIVE_PLAN='auto',
+                   PI_SKYDIVE_AUTONOMOUS=mode if mode in ('batch','stream','shadow') else 'off')
+    if measure:env.update(PI_SKYDIVE_TRACE='metrics')
+    host=subprocess.Popen(['pi',*(['--no-extensions'] if measure else []),'--no-session','--no-mcp','--no-context-files','--no-skills',
         '--no-prompt-templates','--no-themes','--no-builtin-tools','--tui-mode','regular',
         '-e',str(audit),'--model','deepseek/deepseek-v4-flash','--thinking','off'],
         env=env,cwd=tmp,stdin=slave,stdout=slave,stderr=slave)

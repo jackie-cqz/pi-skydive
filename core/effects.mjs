@@ -23,7 +23,11 @@ function classify(frame,a){
   const node=frame.nodes.find(n=>n.ref===a.ref)
   if(a.action==='drag')return 'drag'
   if(a.ref?.startsWith('@p'))return 'popup'
-  const direct=controls(frame).some(n=>business.test([n.label,n.identifier].join(' ')))
+  // Only a uniquely named navigation control can avoid a window-wide commit
+  // fence. An unclassified button next to Send is still conservative.
+  const safe=node&&a.action==='press'&&/^(预览|preview)$/iu.test(node.label)&&
+    !business.test(node.identifier??'')&&controls(frame).filter(n=>n.label===node.label).length===1
+  const direct=!safe&&controls(frame).some(n=>business.test([n.label,n.identifier].join(' ')))
   const common=direct||business.test(node?.label??'')||keys&&/(return|enter|delete|\+s)$/.test(keys)
   // A press and a shortcut may be two ways to commit the same form. When
   // there is no reliable control identity use the more conservative scope.
@@ -33,8 +37,8 @@ function classify(frame,a){
 export function createEffects(){
   const secret=randomBytes(32),records=new Map()
   const mac=x=>createHmac('sha256',secret).update(JSON.stringify(x)).digest('hex')
-  function reserve(frame,action){
-    const category=classify(frame,action)
+  function reserve(frame,action,transition){
+    const category=transition?'state:'+mac([transition.op,transition.label,transition.value]):classify(frame,action)
     if(!category)return
     const {bundleId,windowId}=frame.root
     const base=[bundleId,windowId]
@@ -48,6 +52,12 @@ export function createEffects(){
     if(category==='commit')records.set(fence,row)
     return {
       cancelBeforeSend(){if(row.state==='pending'){records.delete(body);if(records.get(fence)===row)records.delete(fence)}},
+      confirmTransition(){
+        check(transition&&row.state==='pending','invalid_reservation')
+        row.state='confirmed'
+        records.delete(body)
+        return true
+      },
       settle(after,receipt){
         if(row.state!=='pending')return false
         const evidence=f=>f.nodes.filter(n=>staticText(n)&&!n.editableAncestor&&n.visible!==false&&content(n).includes(normal(receipt)))

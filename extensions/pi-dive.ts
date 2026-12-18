@@ -1,4 +1,4 @@
-import {flowSchema,flowDescription,flowPrompt,runSchema,runPrompt} from './flow.ts'
+import {flowSchema,flowDescription,flowPrompt,ticketSchema,ticketPrompt,runSchema,runPrompt} from './flow.ts'
 import {loadRuntime,fingerprint} from '../core/bootstrap.mjs'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
@@ -8,7 +8,7 @@ export default function (pi: ExtensionAPI) {
 }
 
 export async function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any,metricsSink?:Function) {
-  const {settings,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
+  const {settings,stateStatus,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
     testedPi,doctor,backend,backendVersion,diagnose,interlock,tools}=await loadRuntime()
   const currentBuild=()=>{try{return build===fingerprint()}catch{return false}}
   const step=(op:string,fields:Record<string,ReturnType<typeof Type.String>>={})=>Type.Object({
@@ -54,13 +54,14 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
     pi.on('before_agent_start',(event,ctx)=>{
       session.flow.reset()
       if(ctx.mode==='tui'&&pi.getActiveTools().includes('dive_task'))
-        event.systemPromptOptions.appendSystemPrompt+=flowPrompt
+        event.systemPromptOptions.appendSystemPrompt+=flowPrompt+(session.flow.config.plan==='auto'?ticketPrompt:'')
     })
     pi.on('tool_call',e=>{
       if(e.toolName==='dive_task'&&session.flow.halted)
         return {block:true,terminate:true,reason:'no_progress'}
     })
     pi.on('context',({messages})=>session.flow.context(messages))
+    pi.on('before_provider_request',({payload})=>session.flow.answerRequest(payload))
     pi.on('agent_end',async()=>{await session.flow.reset()})
     pi.on('model_select',async()=>{await session.stop()})
   }
@@ -101,8 +102,9 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
           '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
           'V3 · 模型依据窗口控件和 OCR 规划，按最新画面逐次操作',
-          '复用 '+session.flow.config.reuse+' · 规划 '+session.flow.config.plan+' · 统计 '+session.flow.config.trace,
+          '复用 '+session.flow.config.reuse+' · 规划 '+session.flow.config.plan+' · 自主 '+(session.flow.config.autonomous??'off')+' · 统计 '+session.flow.config.trace,
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
+          '可选数字控件状态 · '+({trusted:'已授权',untrusted:'未授权',unavailable:'未安装或校验失败'}[await stateStatus()]),
           '本机 OCR · '+(status.vision?'已安装':'未安装'),
           process.env.PI_SKYDIVE_IMAGES==='1'&&ctx.model?.input?.includes('image')?'当前模型可接收单窗图像':'当前模型接收界面文字，图像仅在本机处理'].join('\n'),ready&&current?'info':'warning')
         return
@@ -149,7 +151,7 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
   pi.on('session_shutdown',async()=>{await session.shutdown();gate.shutdown()})
   pi.registerTool({
     name:'dive_task', label:'Pi Dive',
-    description:daily?flowDescription+(acceleration?runPrompt:''):`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
+    description:daily?flowDescription+(acceleration?(config.plan==='auto'?ticketPrompt:runPrompt):''):`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
 open = launch, show or bring ONE named app to foreground (including 打开、唤起、切换、调出来). No steps, constraints or until. apps = list installed apps locally, optional appHint filter. windows = list windows ONLY when explicitly requested. For control inspection call observe directly. For a literal text wait call watch with until directly. No preliminary windows call.
 act = ordered steps, apply = independent fields, task = steps with barriers. Translate natural language into explicit steps. set field/search/document always requires old (old="" for a blank field) and value. toggle check uses 0/1 strings. wait uses role and label. press button last needs a new visible text receipt. Use only user-specified labels, values and conditions. Without steps task can only preview. Never guess missing evidence. No shell, credentials, destructive operations or sending. Open and list directly without asking for confirmation, including translated names and aliases. Window operations run directly on the unique eligible window. Use windowTitle only for an exact title supplied by the user. Never guess a title or request confirmation. Set preview=true for a requested preview. Stop on pause, denial or preview. app_active verifies foreground only.
 Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with desktop.app and desktop.steps for explicit P5.`,
@@ -157,7 +159,7 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
     exposure:'model-only', executionMode:'sequential',
     reachesTools:args=>args.version!==2?[]:simulation?tools:formProbe?['find_roots','observe_ui','act_ui']:
       enabled && process.env.PI_SKYDIVE_V2==='observe' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
-    parameters:Type.Union([...(daily?[flowSchema(actions)]:[]),...(acceleration?[runSchema]:[]),Type.Object({
+    parameters:Type.Union([...(daily?[flowSchema(actions)]:[]),...(acceleration?[config.plan==='auto'?ticketSchema:runSchema]:[]),Type.Object({
       version:Type.Literal(2),op:Type.Union(['open','apps','windows','task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
       windowTitle:Type.Optional(Type.String({minLength:1,maxLength:512,description:'Exact user-supplied full window title for observe, watch, act, apply or task. Otherwise omit.'})),
       preview:Type.Optional(Type.Boolean({description:'Set true only to preview without desktop access.'})),
@@ -192,9 +194,9 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
         // The model can paraphrase goal. Include the original alongside the proposed operation in explicit previews.
         const entry=daily?ctx.sessionManager.getBranch().findLast(e=>e.type==='message'&&e.message.role==='user'):undefined
         const content=entry?.type==='message'&&entry.message.role==='user'?entry.message.content:undefined
-        const userText=typeof content==='string'?content:content?.filter(c=>c.type==='text').map(c=>c.text).join(' ')
+        const userText=typeof content==='string'?content:content?.length===1&&content[0].type==='text'?content[0].text:undefined
         if(args.version===3){
-          const result=await session.desktopTask({id,raw:args,signal,userText,update:onUpdate,ctx,...options()})
+          const result=await session.desktopTask({id,raw:args,signal,userText,userEntry:entry?.id,update:onUpdate,ctx,...options()})
           if(result.details)result.details.build=build.slice(0,12)
           return result
         }

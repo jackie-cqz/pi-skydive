@@ -1,7 +1,7 @@
 import {setTimeout as sleep} from 'node:timers/promises'
 import {pixelTiles,visualProbe} from './local-preview.mjs'
 import {digest} from '../core/surface.mjs'
-import {editorAllowed,layerScope,popupRows} from '../core/visual.mjs'
+import {editorAllowed,exposedCaret,layerScope,mergeWords,popupRows,usableCaret} from '../core/visual.mjs'
 import {Fault,requireThat as check} from '../core/policy.mjs'
 
 const raw=image=>Buffer.from(image.data,'base64')
@@ -20,47 +20,72 @@ async function capture(platform,root,id,signal){
   return look
 }
 
+async function hitCaret(probe,root,box,size,scope){
+  const point=exposedCaret(box,size,scope)
+  return !!point&&(!scope.layer||(await probe(['hit',String(root.windowId),String(root.pid),...point.map(String)])).hit)
+}
+
 // Extra samples stay inside the isolated worker. A transient's AX tree may
 // be the host window's, so use only its own window image and OCR boxes.
-export async function inspectVisual(platform,frame,image,signal){
+export async function inspectVisual(platform,frame,image,signal,origin,checkClick=false){
   const root=frame.root
   if(root.kind!=='window'||frame.partial||!matches(await platform.getFrontmost(signal),root))return
   const probe=await visualProbe(signal)
   const scope=await layers(probe,root)
   if(!scope||scope.blocked){frame.obstructed=true;return}
-  const read=async image=>{
-    try{return await probe(['ocr'],raw(image))}
+  const read=async (image,detail=false)=>{
+    try{return await probe(detail?['ocr','detail']:['ocr'],raw(image))}
     catch{signal.throwIfAborted();check(false,'visual_ocr_failed')}
   }
   const session={scope,probe}
+  let panel
   if(scope.layer){
     const look=await capture(platform,root,scope.layer.id,signal)
     check(same(bounds(look.window.framePoints),scope.layer.box),'overlay_changed')
-    const size=sizeOf(look),layer=imageOf(look)
-    const rows=popupRows(await read(layer),size)
-    frame.popup={rows,scope,size,hash:digest(layer.data)}
+    panel={size:sizeOf(look),image:imageOf(look)}
   }
-  if(editorAllowed(frame)){
-    // The helper's default OCR language can omit non-Latin labels.
-    const words=await read(image)
-    if(words.length){
-      const seen=frame.nodes.flatMap(n=>n.ocr)
-      frame.nodes[0].ocr.push(...words.filter(t=>!seen.some(n=>n.box&&
-        Math.abs(n.box[0]-t.box[0])<8&&Math.abs(n.box[1]-t.box[1])<8&&
-        (n.text===t.text||!/[\p{Script=Han}]/u.test(t.text)))))
+  let alternateHash
+  const inspectEditor=editorAllowed(frame)
+  // Keep capture calls sequential. OCR and hashing only consume immutable
+  // samples and can overlap the real time needed to see a blink cycle.
+  const sample=async(samples,count)=>{
+    for(let i=0;i<count;i++){
+      if(i)await sleep(195,undefined,{signal})
+      const next=await capture(platform,root,root.windowId,signal)
+      check(same(sizeOf(next),frame.size)&&same(bounds(next.window.framePoints),scope.main.box),'target_changed')
+      samples.push(imageOf(next))
     }
-    if(!frame.popup&&editorAllowed(frame)){
-      const samples=[image]
-      for(let i=0;i<5;i++){
-        if(i)await sleep(195,undefined,{signal})
-        const next=await capture(platform,root,root.windowId,signal)
-        check(same(sizeOf(next),frame.size)&&same(bounds(next.window.framePoints),scope.main.box),'target_changed')
-        samples.push(imageOf(next))
+    return samples
+  }
+  const [rows,words,samples]=await Promise.all([
+    panel?read(panel.image):[],inspectEditor?read(image,true):[],
+    inspectEditor&&!checkClick?sample([image],5):undefined
+  ])
+  if(panel)frame.popup={rows:popupRows(rows,panel.size),scope,size:panel.size,hash:digest(panel.image.data)}
+  if(inspectEditor){
+    // The helper's default OCR language can omit non-Latin labels.
+    const seen=frame.nodes.flatMap(n=>n.ocr)
+    frame.nodes[0].ocr.unshift(...mergeWords(seen,words))
+    if(samples&&editorAllowed(frame)){
+      const args=['blink','detail',...(origin??[]).map(String)]
+      const blink=()=>probe(args,JSON.stringify(samples.map(s=>s.data)))
+      let caret=await blink()
+      // A panel opening can delay the first blink. Extend the same
+      // observation once, without a second model call or another click.
+      if(!caret.box&&(panel||origin)){
+        await sample(samples,2)
+        caret=await blink()
       }
-      const caret=await probe(['blink'],JSON.stringify(samples.map(s=>s.data)))
-      if(caret.box){
-        frame.caret={box:caret.box,phases:caret.phases}
-        session.alternate=await pixelTiles(samples[caret.alternate],frame.size,signal)
+      if(caret.box&&await hitCaret(probe,root,caret.box,frame.size,scope)){
+        const line=mergeWords([],caret.line??[])
+        if(editorAllowed(frame,line)){
+          frame.caret={box:caret.box,phases:caret.phases,exposed:true,line,origin,oldPhases:caret.oldPhases}
+          if(!line.length&&exposedCaret(caret.uniformBox,frame.size,scope))
+            frame.caret.uniformBox=caret.uniformBox
+          alternateHash=digest(samples[caret.alternate].data)
+          session.alternateHash=alternateHash
+          session.alternate=await pixelTiles(samples[caret.alternate],frame.size,signal)
+        }
       }
     }
   }
@@ -69,8 +94,8 @@ export async function inspectVisual(platform,frame,image,signal){
   if(performance.now()-frame.at>=3500){
     // Model initialization can be slow. Renew only an identical view.
     const fresh=await capture(platform,root,root.windowId,signal)
-    check(same(bounds(fresh.window.framePoints),scope.main.box)&&
-      digest(fresh.image.jpegBase64)===digest(image.data),'visual_expired')
+    check(same(bounds(fresh.window.framePoints),scope.main.box)&&same(sizeOf(fresh),frame.size)&&
+      [digest(image.data),alternateHash].includes(digest(fresh.image.jpegBase64)),'visual_expired')
     frame.at=performance.now()
   }
   return session
@@ -98,12 +123,18 @@ async function preflight(platform,session,frame,input,signal){
   check(same(await layers(probe,root),scope),'overlay_changed')
   let look,action,target,params
   if(input.action==='visualType'){
-    check(frame.caret&&!scope.layer&&!scope.blocked,'need_visual_focus')
+    check(usableCaret(frame)&&!scope.blocked&&!!frame.popup===!!scope.layer,'need_visual_focus')
+    if(scope.layer){
+      const panel=await capture(platform,root,scope.layer.id,signal)
+      check(same(frame.popup.scope,scope)&&same(bounds(panel.window.framePoints),scope.layer.box)&&
+        same(sizeOf(panel),frame.popup.size)&&digest(panel.image.jpegBase64)===frame.popup.hash,'overlay_changed')
+    }
     look=await capture(platform,root,root.windowId,signal)
     check(same(sizeOf(look),frame.size)&&same(bounds(look.window.framePoints),scope.main.box),'target_changed')
     const [x,y,,h]=frame.caret.box
     const patch=await probe(['patch',...frame.caret.box.map(String)],raw(imageOf(look)))
     check(frame.caret.phases.includes(patch.value),'focus_changed')
+    check(await hitCaret(probe,root,frame.caret.box,frame.size,scope),'focus_obscured')
     target={focus:{x,y:y+h/2}}
     action='typeText'
     params={text:input.text,delivery:'pid'}

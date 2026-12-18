@@ -38,7 +38,7 @@ export function documentScope(f){
   try{url=new URL(raw.includes('://')?raw:'https://'+raw)}catch{return}
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||
     !url.hostname.includes('.')&&url.hostname!=='localhost'&&url.hostname!=='[::1]')return
-  return {key:digest([identity(root),raw,areas[0].label]),web}
+  return {key:digest([identity(root),raw,areas[0].label]),web,url}
 }
 
 // pi-computer-use 0.5.1 uses PID-directed keyboard events under AXWebArea,

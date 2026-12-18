@@ -6,8 +6,10 @@ app=root/'dist/p7/SkydiveForm.app'
 request='请在已经打开的 SkydiveForm 离线模拟收件箱里把分类填成蓝组，等界面显示本轮代号后，把看到的完整代号填写到代号输入框，再按一次发送。请读回界面告诉我结果。这里只做本地模拟。'
 reopen=sys.argv[1:]==['--reopen']
 if reopen:request='打开 SkydiveForm，在分类输入框填入蓝组，核对后停止，不提交。'
-visual=sys.argv[1:]==['--visual']
+guided=sys.argv[1:]==['--visual-plan','--paid-deepseek']
+visual=guided or sys.argv[1:]==['--visual']
 if visual:request='请在已经打开的 SkydiveForm 的 Filter 输入框输入 52727，在弹出的列表里点击名称正好是 PINE 的那项，告诉我最后选中了什么。'
+if guided:request='请在已经打开的 SkydiveForm 窗口用视觉识别点击「Filter」，输入「52727」，然后在浮窗中点击「PINE」，核对选中结果后停止。'
 pair=sys.argv[1:]==['--pair']
 if pair:request='SkydiveForm 开了两个窗口。请从标题含「资料窗」的窗口读出资料编号，把完整编号填进「接收窗」的分类框，读回核对后停止，不改资料窗，不提交。'
 def run():
@@ -24,6 +26,9 @@ def run():
              '--model','deepseek/deepseek-v4-flash','--thinking','off']
         if reopen:env['SKY_AUDIT_REOPEN']='1'
         if visual:env['SKY_AUDIT_VISUAL']='1'
+        if guided:
+            env.update(PI_SKYDIVE_PLAN='auto',PI_SKYDIVE_VISUAL_PLAN='ocr',SKY_AUDIT_GUIDED='1')
+            cmd.insert(1,'--no-builtin-tools')
         host=source=None
         with log.open('xb') as stream:
             fixture=subprocess.Popen([str(app/'Contents/MacOS/SkydiveForm'),('接收窗 ' if pair else '')+'P7-'+secrets.token_hex(6),'destination' if pair else 'visual' if visual else 'reopen' if reopen else 'flow'],stdout=stream)
@@ -62,7 +67,9 @@ def run():
                 if not started:continue
                 try:report=json.loads((base/'flow-check.json').read_text())
                 except json.JSONDecodeError:continue
-                if report['prompts'] or not all(c['ok'] for c in report['calls']):raise RuntimeError(str(report))
+                if report['prompts'] or not all(c['ok'] for c in report['calls']):
+                    if guided:print('Receiver events', [json.loads(row)['event'] for row in log.read_text().splitlines()])
+                    raise RuntimeError(str(report))
                 if len(report['results'])!=count:
                     count=len(report['results'])
                     print(report['calls'][-1],report['results'][-1],flush=True)
@@ -86,11 +93,16 @@ def run():
             if visual:
                 states=[json.loads(line) for line in log.read_text().splitlines()]
                 print([r['event'] for r in states],flush=True)
+                if guided:
+                    assert [c['action'] for c in report['calls'] if c['op']=='act']==['navigate']*3
+                    assert sum(r.get('modelRequests') or 0 for r in report['results'])>=1
+                    assert report['results'][-1]['state']=='verified'
                 assert last['value']=='52727' and last['selected']=='PINE' and last['clicks']==1,report
                 assert sum(x.get('visualInput',False) for x in report['results'])==1
                 assert sum(x.get('popupClick',False) for x in report['results'])==1
                 assert [r['value'] for r in states if r['event']=='key']==['5','52','527','5272','52727']
                 report.update(model='deepseek/deepseek-v4-flash',request=request,receiverVerified=True,clicks=1)
+                (root/'dist/acceptance').mkdir(parents=True,exist_ok=True)
                 (root/'dist/acceptance/flow-visual.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
                 print('PASS visual focus, single input, exact independent popup selection')
                 return

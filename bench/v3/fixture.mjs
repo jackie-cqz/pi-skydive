@@ -7,7 +7,7 @@ import {Fault} from '../../core/policy.mjs'
 export const labels=Object.values(benchProfile.fields)
 export const values=labels.map((_,i)=>'VAL-'+(i+1))
 export const form={appHint:'SkydiveBench',windowId:42,title:'SkydiveBench 1234567890abcdef'}
-export const configs={A:['off','step'],B:['turn','step'],C:['turn','batch'],D:['turn','stream'],E:['task','stream']}
+export const configs={A:['off','step'],B:['turn','step'],C:['turn','batch'],D:['turn','stream'],E:['task','stream'],F:['turn','auto']}
 export const configFor=group=>({reuse:configs[group][0],plan:configs[group][1],trace:'metrics'})
 export function request(n,dynamic=false,offset=0){
   return '在 SkydiveBench 中'+labels.slice(offset,n+offset).map((label,i)=>dynamic&&i===1?'把本轮代号复制到'+label:label+'填成'+values[i+offset]).join('，')+'，核对后停止'
@@ -25,7 +25,7 @@ export function model(options={}){
   const ctx={model:{provider:'skydive-replay',id:'fixture'},modelRegistry:{streamSimple(m,p,o){
     const input=JSON.parse(p.messages[0].content)
     payloads.push(p)
-    const lines=input.targets.map(t=>JSON.stringify({op:'set',target:t.id,valueRef:t.valueRef})+'\n')
+    const lines=(input.targets??[]).map(t=>JSON.stringify({op:'set',target:t.id,valueRef:t.valueRef})+'\n')
     lines.push(JSON.stringify({op:input.refreshRequired?'refresh':'finish'})+'\n')
     const chunks=options.chunks?.(lines,input)??lines
     const events=[],result=Promise.withResolvers()

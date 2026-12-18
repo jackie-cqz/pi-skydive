@@ -20,15 +20,20 @@ cd "$tmp/staged/package"
 export PI_OFFLINE=1 PI_CODING_AGENT_DIR="$tmp/pi"
 test ! -d native/.build
 test ! -e .git
+test -f README_cn.md
+test -f core/semantic-run.mjs
+test -f core/navigation.mjs
 node scripts/check-pi.mjs
 python3 scripts/check-tui.py
 sh scripts/build-system.sh
 sh scripts/build-voice.sh
 sh scripts/build-vision.sh
+sh scripts/build-state.sh
 python3 scripts/check-v2.py
-node --test tests/acceleration.test.mjs tests/flow.test.mjs tests/visual.test.mjs tests/stream-run.test.mjs tests/lease.test.mjs tests/v3-bench.test.mjs tests/v2*.test.mjs > "$tmp/v2-tests.log"
+node --test tests/*.test.mjs > "$tmp/v2-tests.log"
 node bench/v2/offline.mjs > "$tmp/v2-offline.json"
-node bench/v3/replay.mjs --groups A,B,C,D,E --seed 812 > "$tmp/replay.json"
+node bench/v3/replay.mjs --groups A,B,C,D,E,F --seed 812 > "$tmp/replay.json"
+node bench/v3/matrix.mjs > "$tmp/matrix.json"
 node bench/v3/faults.mjs --stop 100 --fault 80 > "$tmp/faults.json"
 python3 scripts/check-reload.py > "$tmp/reload.log"
 echo "PASS V2/V3 offline controls, system build, nested tools, replay, fault injection and reload"

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {streamCheck,compareCheck,resourceCheck} from '../bench/v3/check.mjs'
+import {previewCheck,streamCheck,compareCheck,resourceCheck} from '../bench/v3/check.mjs'
 import {report} from '../bench/v3/report.mjs'
 
 test('missing builds, unpaired observations, failed receipts and repeated trial IDs never qualify',()=>{
@@ -45,4 +45,29 @@ test('paired timing preserves the distinction between dispatch and receipt, dedu
   assert.equal(r.totalTokens,50)
   assert.equal(report([{...trial,order:[0,0]}]).rows[0].ordered,false)
   assert.equal(report([{...trial,error:1}]).rows[0].receiverOrder,'uncertain')
+})
+
+test('mixed comparisons require unique same-build pairs and timing is local to an epoch',()=>{
+  const trial={build:'b',scenario:'fold',count:3,index:1,group:'I',ok:true,error:0.1,
+    events:['requestStart','receiverEffect','requestStart','receiverEffect','modelDone']
+      .map((name,ms)=>({name,ms,value:1}))}
+  const h={...trial,group:'H'}
+  const r=report([trial,h])
+  assert.equal(r.pairs.HI3.n,1)
+  assert.equal(r.groups.I3.receiverEpochOverlap,1)
+  assert.equal(r.groups.I3.missingCompletion,1)
+  assert.equal(r.rows[0].receiverLead,null)
+  assert.equal(report([trial,h,h]).pairs.HI3.n,0)
+  assert.equal(report([trial,{...h,build:'other'}]).pairs.HI3.n,0)
+  assert.equal(report([trial,{...h,scenario:'ready'}]).pairs.HI3.n,0)
+})
+
+test('one successful direct trial proves neither timing gains nor mixed coverage',()=>{
+  const row={build:'a',group:'F',count:4,index:1,ok:true,results:[{modelRequests:0}]}
+  const gate=previewCheck(report([row]))
+  assert.equal(gate.zeroInner,true)
+  assert.equal(gate.directTiming,false)
+  assert.equal(gate.mixedCoverage,false)
+  assert.equal(gate.streamTiming,false)
+  assert.equal(previewCheck(report([{...row,results:[]}])).zeroInner,false)
 })

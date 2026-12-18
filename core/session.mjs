@@ -26,7 +26,7 @@ export function createSession(version, services = {doctor, openNative, openDeskt
   function remember(report,exported=report) {
     last=JSON.stringify(exported,null,2)+'\n'
     history.unshift({operationId:report.operationId,attempts:report.attempts??report.sent??0,
-      recovered:report.recovered??0,
+      skipped:report.skipped??0,recovered:report.recovered??0,
       requests:report.modelRequests??report.rounds??0,usage:report.usage??null,state:report.state,verified:report.verified??0,unknown:report.unknown??(report.state==='unverified'?1:0),
       ms:Math.round(report.times?.total??0),reason:report.reason??report.stopReason??null})
     if(history.length>20) history.pop()

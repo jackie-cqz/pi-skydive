@@ -10,22 +10,22 @@ const grammar=[
   'Terminate EVERY line with LF, including the last line.'
 ].join('\n')
 
-export function planner(ctx,model,input,signal){
+export function planner(ctx,model,input,signal,instructions=grammar,image,single=false){
   check(ctx.model===model&&model&&ctx.modelRegistry?.streamSimple,'missing_model')
   const deepseek=model.provider==='deepseek'
-  const systemPrompt=grammar+(deepseek?'\nAppend <END> on a new line after the final LF.':'')
+  const systemPrompt=instructions+(!deepseek?'':single?'\nAfter the one JSON line append a separate line containing only <END>.':'\nOutput a mandatory final sentinel line <END> after the JSON lines. Example ending (use refresh instead of finish when required):\n{"op":"finish"}\n<END>')
   return ctx.modelRegistry.streamSimple(model,{systemPrompt,
-    messages:[{role:'user',content:JSON.stringify(input),timestamp:Date.now()}]},{
+    messages:[{role:'user',content:image?[{type:'text',text:JSON.stringify(input)},image]:JSON.stringify(input),timestamp:Date.now()}]},{
     signal,maxTokens:1024,timeoutMs:25000,maxRetries:0,
     ...(deepseek?{onPayload:p=>({...p,thinking:{type:'disabled'},stop:['<END>']})}:{})
   })
 }
 
-export async function consume({source,signal,trace,mode,view,offer,usage,active,fail}){
+export async function consume({source,signal,trace,mode,view,offer,usage,active,fail,decode}){
   const iterator=source[Symbol.asyncIterator]()
   const start=performance.now()
   let block,body='',tail='',closed=false,terminal,done=false
-  let received=false,disposed=false
+  let lines=0,received=false,disposed=false
   const seen=new Set(),batch=[]
   function arrived(message){
     if(received||disposed)return
@@ -49,7 +49,8 @@ export async function consume({source,signal,trace,mode,view,offer,usage,active,
         check(e.type==='done'&&e.reason==='stop'&&(!e.message?.stopReason||e.message.stopReason==='stop'),'model_error')
         const parts=e.message?.content?.filter(c=>c.type!=='thinking')
         check(closed&&parts?.length===1&&parts[0].type==='text'&&parts[0].text===body,'prefix_changed')
-        check(terminal&&!tail,'incomplete_stream')
+        check(!tail,'missing_final_lf')
+        check(terminal,'incomplete_stream')
         done=true
         continue
       }
@@ -73,12 +74,24 @@ export async function consume({source,signal,trace,mode,view,offer,usage,active,
         const at=tail.indexOf('\n'),line=tail.slice(0,at).replace(/\r$/,'')
         tail=tail.slice(at+1)
         check(!terminal&&!line.includes('\r')&&line.isWellFormed(),'after_terminal')
+        check(++lines<=8,'stream_limit')
         const value=decodeLine(line,1024)
         check(value&&typeof value==='object'&&!Array.isArray(value),'invalid_intent')
+        if(decode){
+          const row=decode(value)
+          if(row.terminal)terminal=row.terminal
+          else{
+            if(lines===1)trace.mark('firstValidLine')
+            if(mode==='stream')await offer(row.intent)
+            else batch.push(row.intent)
+          }
+          continue
+        }
         const {op,target,valueRef}=value
         if(op==='finish'||op==='refresh'){
           check(Object.keys(value).length===1,'invalid_intent')
-          if(op==='finish')check(!view.refreshRequired&&seen.size===view.targets.length,'early_finish')
+          check(seen.size===view.targets.length&&seen.size>0&&((op==='refresh')===view.refreshRequired),
+            op==='finish'?'early_finish':'invalid_refresh')
           terminal=op
           continue
         }
@@ -96,7 +109,7 @@ export async function consume({source,signal,trace,mode,view,offer,usage,active,
       check(performance.now()-start<25000,'model_timeout')
     }
     check(done,'missing_terminal')
-    for(const target of batch)await offer(target)
+    if(terminal!=='pause')for(const target of batch)await offer(target)
     return terminal
   }finally{
     disposed=true

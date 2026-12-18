@@ -14,7 +14,7 @@ function data(children){
   return {status:'ok',view:'full',capture:{stateId:'A',width:640,height:480},target:window,
     outline:{root:node(1,'Window',{children})}}
 }
-function fixture(){
+function fixture(userText){
   const f={writes:[],windows:[window],value:'',hash:'pixels',opens:0,closed:0}
   const read=()=>{
     const tree=data([node(2,'TextField',{title:'内容',value:f.value,canSetValue:!f.typeOnly,focused:true,isTextInput:true}),
@@ -22,6 +22,7 @@ function fixture(){
     f.mutate?.(tree.outline.root.children,tree)
     const frame=surface(tree,root)
     frame.visual=true
+    f.decorate?.(frame)
     return {frame,tiles:f.tiles,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:'image-marker'}}
   }
   const flow=createFlow({
@@ -30,6 +31,7 @@ function fixture(){
       f.opens++
       return {close:async()=>f.closed++,async invoke(name,args){
         if(name==='find_roots')return {result:{details:roots(f.windows)}}
+        if(name==='observe_ui')f.observations?.push(args)
         if(name==='act_ui'){
           const action=args.actions[0]
           f.writes.push(action)
@@ -46,7 +48,7 @@ function fixture(){
   const signal=new AbortController().signal
   const invoke=async(raw,images=false)=>{
     const id='call-'+(++i)
-    const r=await flow.run({id,raw:{version:3,appHint:'Example',...raw},signal,images})
+    const r=await flow.run({id,raw:{version:3,appHint:'Example',...raw},signal,images,userText})
     const m={role:'toolResult',toolName:'dive_task',toolCallId:id,...r}
     const content=flow.context([m])?.messages[0].content
     const line=content?.[1]?.text
@@ -57,6 +59,130 @@ function fixture(){
     act:(v,action,params)=>invoke({op:'act',frame:v.data.frame,action,...params})}
 }
 const send={action:'press',ref:'@e3'}
+
+async function openedCatalog(userText){
+  const {f,act,observe,flow}=fixture(userText)
+  f.mutate=nodes=>nodes.splice(0)
+  f.decorate=frame=>{
+    const text='Catalog'
+    if(f.writes.length===1){
+      frame.caret={box:[99,15,2,18],exposed:true,line:[{text,box:[40,15,60,18]}]}
+      frame.popup={scope:{main:{box:[0,0,640,480]},layer:{box:[20,48,140,110]}},
+        hash:'panel',size:[140,110],rows:[{text,ref:'@p1',box:[4,6,60,18]}]}
+    }else{
+      frame.caret={box:[208,300,2,18],phases:['on','off'],line:[],uniformBox:[195,300,180,18]}
+      frame.nodes[0].ocr=[{text,box:[200,10,60,18]},{text,box:[40,70,60,18]},{text:'Search',box:[40,15,60,18]}]
+    }
+  }
+  const view=()=>observe({vision:true})
+  const opened=await act(await view(),{action:'click',x:45,y:20})
+  assert.equal(opened.data.queryMatch,'@p1')
+  const clicked=await act(opened,{action:'click',ref:'@p1'})
+  assert.equal(clicked.data.popupClosed,true)
+  assert.deepEqual(clicked.data.popupReadback.alignedAbove,[200,10,60,18])
+  assert.doesNotMatch(JSON.stringify(clicked.raw),/Catalog/)
+  const again=await view()
+  assert.equal(again.data.popupReadback.observations,2)
+  return {again,act,f,flow}
+}
+
+test('a terminal check can only switch its own single result to an answer',async()=>{
+  const {again,flow}=await openedCatalog('搜索「Catalog」，检查编辑器是否有内容，禁止修改。')
+  const id=again.m.toolCallId,call={id,function:{name:'dive_task'}}
+  const tool={role:'tool',tool_call_id:id},request={role:'assistant',tool_calls:[call]}
+  const payload={messages:[request,tool],tools:[{type:'function',function:{name:'dive_task'}}]}
+  assert.equal(flow.answerRequest(payload).tool_choice,'none')
+  assert.equal(payload.tool_choice,undefined)
+  for(const messages of [[request,{...tool,tool_call_id:'other'}],[{...request,tool_calls:[call,call]},tool],
+    [...payload.messages,{role:'user'}]])assert.equal(flow.answerRequest({...payload,messages}),undefined)
+  await flow.reset()
+  assert.equal(flow.answerRequest(payload),undefined)
+})
+
+test('rechecking an alternate result entry samples the same destination without a second click',async()=>{
+  const {again,act,f}=await openedCatalog()
+  f.observations=[]
+  const recheck=await act(again,{action:'click',x:70,y:79})
+  assert.equal(recheck.state,'observed')
+  assert.equal(recheck.routeRechecked,true)
+  assert.equal(recheck.attempts,0)
+  assert.equal(recheck.data.popupReadback.observations,3)
+  assert.deepEqual(f.observations.map(a=>!!a.checkClick),[false])
+  const blocked=await act(recheck,{action:'click',x:75,y:120})
+  assert.equal(blocked.reason,'duplicate_effect')
+  assert.equal(blocked.attempts,0)
+  assert.equal(f.writes.length,2)
+})
+
+test('returning to the original query after a matched result rechecks the active editor',async()=>{
+  const {again,act,f}=await openedCatalog()
+  assert.equal(again.data.searchFocus.ref,'@t1')
+  const result=await act(again,{action:'click',ref:'@t1'})
+  assert.equal(result.routeRechecked,true)
+  assert.equal(result.attempts,0)
+  assert.equal(f.writes.length,2)
+})
+
+test('stale destination evidence never authorizes a click or a successful recheck',async()=>{
+  const {again,act,f}=await openedCatalog()
+  const decorate=f.decorate
+  f.decorate=frame=>{decorate(frame);frame.caret.box[0]++}
+  const changed=await act(again,{action:'click',x:70,y:79})
+  assert.equal(changed.state,'changed')
+  assert.equal(changed.routeRechecked,undefined)
+  assert.equal(f.writes.length,2)
+})
+
+test('a read refresh inherits the bound window, rotates the token and has no write authority',async()=>{
+  const {f,observe,act}=fixture()
+  f.observations=[]
+  const a=await observe({vision:true})
+  const b=await observe({frame:a.data.frame})
+  assert.equal(b.state,'observed')
+  assert.notEqual(a.data.frame,b.data.frame)
+  assert.equal(b.data.visual,true)
+  assert.deepEqual(f.observations.map(x=>x.mode),['visual','visual'])
+  const c=await observe({frame:b.data.frame,vision:false})
+  assert.equal(c.data.visual,false)
+  assert.equal((await observe({frame:c.data.frame,windowId:99})).reason,'target_changed')
+  assert.equal((await act(c,send)).reason,'stale_frame')
+  assert.equal((await observe({frame:a.data.frame})).reason,'stale_frame')
+  assert.equal(f.writes.length,0)
+})
+
+test('visual press resolves once before drive selection, with no alternate delivery',async()=>{
+  const {f,act,observe}=fixture()
+  f.mutate=nodes=>{nodes[2].text=[{string:'Filter',rect:{x:30,y:30,w:50,h:22}}]}
+  const press={action:'press',ref:'@t1'}
+  const view=()=>observe({vision:true})
+  assert.equal((await act(await view(),{...press,x:3})).reason,'invalid_action')
+  assert.equal((await act(await view(),{...press,ref:'@p1'})).reason,'unseen_target')
+  assert.equal((await act(await view(),press)).state,'dispatched')
+  assert.equal(f.drive,true)
+  assert.deepEqual(f.writes,[{action:'click',x:55,y:41,button:'left',clickCount:1}])
+})
+
+test('a visual label click is page scoped, rechecks geometry and samples the full readback',async()=>{
+  const {f,act,observe}=fixture()
+  const word={string:'Catalog',rect:{x:110,y:18,w:77,h:21}}
+  f.observations=[]
+  f.mutate=nodes=>{nodes[2].text=[word]}
+  let v=await observe({vision:true,query:'内容'})
+  assert.equal((await act(v,{action:'click',ref:'@t1'})).reason,'unseen_target')
+  v=await observe({vision:true})
+  const ref=v.data.controls.at(-1).ocr[0].ref
+  assert.equal(ref,'@t1')
+  word.rect.x++
+  assert.equal((await act(v,{action:'click',ref})).reason,'target_changed')
+  assert.equal(f.writes.length,0)
+  assert.equal(f.observations.at(-1).checkClick,undefined)
+  v=await observe({vision:true})
+  f.observations.length=0
+  const result=await act(v,{action:'click',ref})
+  assert.equal(result.state,'dispatched')
+  assert.deepEqual(f.writes,[{action:'click',x:149,y:28,button:'left',clickCount:1}])
+  assert.deepEqual(f.observations.map(r=>!!r.checkClick),[true,false])
+})
 
 test('only active model context sees controls, action arguments are rebuilt, frame is single use',async()=>{
   const {flow,f,observe,act}=fixture()
@@ -436,7 +562,9 @@ test('unknown submission stays fenced across a new request, ref, key, click or p
   f.mutate=nodes=>{nodes[1].ref='@e19'}
   for(const a of [{action:'keypress',keys:['return'],ref:'@e2'},{action:'click',x:40,y:70},{action:'press',ref:'@e19'}]){
     flow.reset()
-    assert.equal((await act(await observe({vision:true}),a)).reason,'duplicate_effect')
+    const blocked=await act(await observe({vision:true}),a)
+    assert.equal(blocked.reason,'duplicate_effect')
+    assert.match(blocked.content[0].text,/派发前拦截/)
   }
   assert.equal(f.writes.length,1)
 })
@@ -447,4 +575,33 @@ test('unquoted compound command never becomes a replacement value',async()=>{
   assert.ok(parse('终稿，然后点预览').previewOnly)
   for(const q of ['「终稿，然后点预览」','“终稿，然后点预览”','"终稿，然后点预览"'])
     assert.equal(parse(q).rules[0].value,'终稿，然后点预览')
+})
+
+test('repeat visual reads report unchanged pixels only after an actual fresh observation',async()=>{
+  const {f,observe}=fixture()
+  const view=()=>observe({vision:true})
+  assert.equal((await view()).data.sameWindowPixels,undefined)
+  const duplicate=await view()
+  assert.equal(duplicate.data.sameWindowPixels,true)
+  assert.equal(duplicate.data.repeatRead,2)
+  assert.match(duplicate.content[0].text,/窗口画面与上次相同/)
+  f.hash='new pixels'
+  assert.equal((await view()).data.sameWindowPixels,undefined)
+  assert.equal(f.opens,3)
+})
+
+test('visual readback counts matching pages, never a different filter, changed AX value or previous turn',async()=>{
+  const {f,observe,act,flow}=fixture()
+  const view=(query)=>observe({vision:true,query})
+  const result=await act(await view(),{action:'click',x:80,y:70})
+  assert.equal(result.state,'dispatched')
+  assert.equal(result.data.repeatRead,undefined)
+  assert.equal((await view()).data.repeatRead,2)
+  assert.equal((await view()).data.repeatRead,3)
+  f.value='different'
+  assert.equal((await view()).data.repeatRead,undefined)
+  assert.equal((await view('内容')).data.repeatRead,undefined)
+  assert.equal((await view('内容')).data.repeatRead,2)
+  await flow.reset()
+  assert.equal((await view('内容')).data.repeatRead,undefined)
 })

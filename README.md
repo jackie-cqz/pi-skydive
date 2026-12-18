@@ -35,6 +35,20 @@ The preview prints the steps Pi would take to find Calculator, bring it to the f
 
 Pi runs desktop actions without asking for confirmation at each step. **Press Ctrl+Shift+X or enter `/dive-stop`** in Pi to stop the task. Stopping cannot undo actions already sent to an app.
 
+## Try the 0.12 preview modes
+
+The default remains the 0.9 streaming planner. To try local field planning and UI-based decisions in a new Pi terminal, run
+
+```sh
+PI_SKYDIVE_PLAN=auto PI_SKYDIVE_AUTONOMOUS=batch pi
+```
+
+For native numeric checkbox and radio states, run `npm run build:state` on upgrade, then add `native/.build/Pi Skydive State.app` in System Settings → Privacy & Security → Accessibility. This optional helper has system-wide Accessibility permission. Its code only reads control states in the specified window. No microphone or additional screen recording permission is needed. Check it with `/dive-doctor v3`.
+
+Direct mode uses no additional model calls for two to six explicit, independent fields. The outer Pi session still uses your model. For mixed tasks, the optional planner can work with text, checkboxes, radio groups, and visible conditions. It may send labels and goal summaries to the model up to three times. Use `shadow` to inspect a plan without executing that plan, or `stream` to try pipelining. Shadow mode only applies to the autonomous planner.
+
+Try `In Editor, set Group to “Blue” and City to “Hangzhou”. Verify both values and stop.` Replace the names with exact labels. For an unambiguous boundary, quote each value. Bulk web operations in these modes are limited to loopback pages. Use a disposable draft. Navigation, menu actions, OCR and window transfers require a fresh observation at each step. See [mode details and limits](docs/daily.md).
+
 ## Useful commands
 
 Some local commands use Chinese keywords. You can copy them exactly as shown.

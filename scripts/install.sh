@@ -8,6 +8,7 @@ case ${1:-} in
     (cd native/.build/runtime && shasum -a 256 -c SHA256SUMS && codesign --verify --strict "Pi Skydive.app")
     sh scripts/build-system.sh
     sh scripts/build-vision.sh
+    sh scripts/build-state.sh
     pi install "$PWD"
     ;;
   remove) pi remove "$PWD" ;;

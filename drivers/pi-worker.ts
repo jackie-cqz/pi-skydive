@@ -41,9 +41,9 @@ export default function localWorker(pi){
       const active=AbortSignal.any([life.signal,signal,AbortSignal.timeout(180000)].filter(Boolean))
       const leaseId=process.env.SKY_LEASE_ID,capability=capabilities(process.env)
       const connection=requestGate(leaseId,capability)
-      let candidates,frame,lookId,visualSession,checkMain,scope,previewed=false
+      let candidates,frame,lookId,visualSession,checkMain,scope,readbackOrigin,previewed=false
       const scrub=()=>{
-        candidates=frame=lookId=visualSession=checkMain=scope=undefined
+        candidates=frame=lookId=visualSession=checkMain=scope=readbackOrigin=undefined
         previewed=false
       }
       const stop=()=>{connection.revoke();life.abort()}
@@ -74,6 +74,12 @@ export default function localWorker(pi){
           }
           check(required.includes(name),'unexpected_tool')
           const visual=name==='observe_ui'&&args.mode==='visual'
+          const checkClick=visual&&args.checkClick===true
+          if(checkClick){
+            check(flow&&drive&&writes&&!frame,'bad_scope')
+            // This hint is private to the worker, never a backend argument.
+            args={root:args.root,mode:args.mode}
+          }
           let chosen=frame?.root
           if(name==='find_roots'){
             if(scope)check(args.pid===scope.pid&&args.bundleId===scope.bundleId&&args.kind===scope.kind,'lease_scope')
@@ -105,6 +111,7 @@ export default function localWorker(pi){
           if(input?.action==='visualType'||input?.ref?.startsWith('@p')){
             const {currentPlatformBackend:platform}=await import(platformEntry)
             const value=await visualDispatch(platform,visualSession,frame,input,active)
+            if(!value.blocked&&input.action==='visualType')readbackOrigin=frame.caret.box
             visualSession=undefined
             replyToParent({value})
             return
@@ -145,7 +152,14 @@ export default function localWorker(pi){
             candidates=flow?flowRoots(d,args):roots(d,args)
           }else{
             if(name==='act_ui'&&!drive){
-              check(expectedDelivery(frame,input,d.execution,flow),'unexpected_delivery')
+              if(!expectedDelivery(frame,input,d.execution,flow)){
+                const step=d.execution?.steps?.[0]
+                if(flow&&input.action==='setText'&&step?.delivery==='pid'){
+                  check(step.outcome==='worked','pid_effect_unconfirmed')
+                  check(step.evidence?.value===input.text,'pid_value_unconfirmed')
+                }
+                throw new Fault('unexpected_delivery')
+              }
             }
             check(rootKey(d.target)===rootKey(chosen),'root_changed')
             if(flow){
@@ -155,7 +169,7 @@ export default function localWorker(pi){
               if(name==='act_ui'&&!drive&&input.action==='setText'&&d.status!=='ok'){
                 check(d.baseStateId===frame.id,'state_changed')
                 check(d.target.windowTitle===chosen.title,'title_changed')
-                check(d.execution.steps[0].delivery==='ax','delivery_changed')
+                check(d.execution.steps[0].delivery==='ax','pid_readback_unavailable')
                 throw new Fault(['target_closed','post_action_observation_failed'].includes(d.status)?d.status:'unexpected_status')
               }
               frame=surface(d,chosen,frame)
@@ -177,13 +191,19 @@ export default function localWorker(pi){
             const image=visual?reply.result.content.find(c=>c.type==='image'):undefined
             if(visual)check(image?.data?.length&&image.data.length<=16*1024*1024,'no_image')
             const x=d.execution
-            const tiles=image?await pixelTiles(image,frame.size,active):undefined
+            let tiles
             visualSession=undefined
             if(image){
               const {currentPlatformBackend:platform}=await import(platformEntry)
-              visualSession=await inspectVisual(platform,frame,image,active)
+              const results=await Promise.all([
+                pixelTiles(image,frame.size,active),
+                inspectVisual(platform,frame,image,active,readbackOrigin,checkClick)
+              ])
+              tiles=results[0]
+              visualSession=results[1]
+              readbackOrigin=undefined
             }
-            replyToParent({value:{frame,tiles,alternate:visualSession?.alternate,visualHash:image?digest(image.data):undefined,
+            replyToParent({value:{frame,tiles,alternate:visualSession?.alternate,alternateHash:visualSession?.alternateHash,visualHash:image?digest(image.data):undefined,
               image:process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
               outcome:x?.outcome,delivery:x?.steps?.[0]?.delivery}})
             return

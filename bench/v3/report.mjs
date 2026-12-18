@@ -44,13 +44,24 @@ function metrics(row){
   const usage=[...requests.values()]
   const unfinished=Math.max(0,all('before_provider_request').length-(row.outer?.length??0))
   const readUse=key=>!unfinished&&usage.length&&usage.every(u=>finite(u?.[key]))?usage.reduce((s,u)=>s+u[key],0):null
-  const lead=first('modelDone')-first('workerDispatch')
-  const receiverLead=first('modelDone')-first('receiverEffect')
+  const firstDone=first('modelDone')< (all('requestStart')[1]?.ms??Infinity)?first('modelDone'):undefined
+  const lead=firstDone-first('workerDispatch')
+  const receiverLead=firstDone-first('receiverEffect')
   const ordering=ms=>!finite(ms)||!finite(row.error)?null:Math.abs(ms)<=row.error?'uncertain':ms>0?'overlap':'after'
+  // Never use a later epoch's model completion as evidence for an earlier
+  // write. Missing completion (including early cancellation) stays unknown.
+  const starts=all('requestStart')
+  const epochs=starts.map(({ms},i)=>{
+    const end=starts[i+1]?.ms??Infinity
+    const at=name=>all(name).find(e=>e.ms>=ms&&e.ms<end)?.ms
+    const received=at('receiverEffect'),done=at('modelDone')
+    return {epoch:i+1,received:finite(received),finished:finite(done),lead:round(done-received),
+      order:ordering(done-received)}
+  })
   const gap=(end,start)=>round(first(end)-first(start))
   const order=row.order??[]
-  return {group:row.group,n:row.count,index:row.index,ok:row.ok,
-    started:finite(first('turnStart')),visible:row.visible,sameWindow:row.sameWindow,
+  return {build:row.build,scenario:row.scenario,group:row.group,n:row.count,index:row.index,ok:row.ok,
+    epochs,declaredRequests:row.results?.at(-1)?.modelRequests,skipped:row.results?.at(-1)?.skipped,started:finite(first('turnStart')),visible:row.visible,sameWindow:row.sameWindow,
     firstEffect:first('receiverEffect'),verify:last('finalVerify'),answer:last('outerAnswerEnd'),
     leaseToReady:gap('helperReady','leaseAcquire'),readyToHello:gap('workerHello','helperReady'),
     helloToView:gap('observeReady','workerHello'),validToIPC:gap('ipcSend','firstValidLine'),
@@ -70,8 +81,11 @@ function metrics(row){
 const fields=['firstEffect','verify','answer','leaseToReady','readyToHello','helloToView','validToIPC','dispatchLead','receiverLead','helper','worker','hits',
   'ipcBytes','reads','writes','rss','outer','inner','input','output','cacheRead','cacheWrite','totalTokens']
 function compare(entries,a,b){
-  const pairs=entries.filter(r=>r.ok&&r.group===a)
-    .map(x=>[x,entries.find(y=>y.ok&&y.index===x.index&&y.group===b)]).filter(([,y])=>y)
+  const key=r=>JSON.stringify([r.build,r.scenario,r.index,r.group])
+  const unique=new Map()
+  for(const r of entries)unique.set(key(r),unique.has(key(r))?null:r)
+  const eligible=[...unique.values()].filter(r=>r?.ok&&r.build)
+  const pairs=eligible.filter(r=>r.group===a).map(x=>[x,unique.get(key({...x,group:b}))]).filter(([,y])=>y?.ok)
   const stages=['firstEffect','verify','answer']
   return {n:pairs.length,...Object.fromEntries(stages.map(key=>{
     const x=distribution(pairs.map(([x])=>x[key])),y=distribution(pairs.map(([,y])=>y[key]))
@@ -82,13 +96,21 @@ function compare(entries,a,b){
 export function report(input){
   const rows=input.map(metrics)
   const groups={},pairs={}
-  for(const n of [1,2,4,6]){
+  for(const n of [1,2,3,4,6]){
     const entries=rows.filter(x=>x.n===n&&x.index>0)
     if(!entries.length)continue
-    for(const name of 'ABCD'){
+    for(const name of 'ABCDFGHI'){
       const group=entries.filter(x=>x.group===name),good=group.filter(x=>x.ok)
       if(!group.length)continue
-      groups[name+n]={runs:group.length,started:group.filter(r=>r.started).length,success:good.length,
+      const epochs=good.flatMap(x=>x.epochs)
+      groups[name+n]={receiverEpochs:epochs.filter(e=>e.order).length,
+        receiverEpochOverlap:epochs.filter(e=>e.order==='overlap').length,
+        receiverEpochUncertain:epochs.filter(e=>e.order==='uncertain').length,
+        missingCompletion:epochs.filter(e=>!e.finished).length,
+        missingReceipt:epochs.filter(e=>!e.received).length,
+        noWrites:good.filter(x=>x.skipped===n).length,
+        unknownCost:group.filter(x=>x.reportedCost===null).length,
+        runs:group.length,started:group.filter(r=>r.started).length,success:good.length,
         success95:successInterval(good.length,group.length),fail:group.length-good.length,
         overlap:good.filter(x=>x.order==='overlap').length,
         uncertain:good.filter(x=>x.order==='uncertain').length,
@@ -96,7 +118,7 @@ export function report(input){
         receiverUncertain:good.filter(x=>x.receiverOrder==='uncertain').length,
         ...Object.fromEntries(fields.map(key=>[key,distribution(good.map(x=>x[key]))]))}
     }
-    for(const pair of ['AB','BC','CD','AD','AC'])pairs[pair+n]=compare(entries,...pair)
+    for(const pair of ['AB','BC','CD','AD','AC','CF','DF','GH','GI','HI'])pairs[pair+n]=compare(entries,...pair)
   }
   return {builds:[...new Set(input.map(x=>x.build))],preheat:rows.filter(r=>!r.index).length,
     failures:input.filter(x=>!x.ok).map(r=>({group:r.group,n:r.count,index:r.index,status:r.status,denied:r.denied,
