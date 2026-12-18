@@ -7,6 +7,30 @@ import {prepare,digest,identity} from './surface.mjs'
 import {documentScope} from './acceleration.mjs'
 
 const same=(a,b)=>digest(a)===digest(b)
+// A click outside the old caret's neighbouring tiles does not need a
+// blinking cursor to bind. Text writes and the readback still sample it.
+export function clickCheck(previous,action){
+  if(!previous?.visual||action?.action!=='click')return false
+  if(action.ref?.startsWith('@p'))return true
+  const point=action.ref?previous.words?.get(action.ref)?.center:action
+  if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y))return false
+  const box=previous.frame.caret?.box
+  if(!box)return true
+  const [x,y,w,h]=box,margin=32+64+16
+  return point.x<x-margin||point.x>x+w+margin||point.y<y-margin||point.y>y+h+margin
+}
+
+function wordClick(previous,frame,request){
+  const word=previous.words?.get(request.ref)
+  check(word,'unseen_target')
+  check(request.action==='click'&&request.x===undefined&&request.y===undefined&&
+    (request.clickCount??1)===1&&(request.button??'left')==='left','invalid_action')
+  const hits=frame.nodes.flatMap(n=>n.ocr).filter(t=>t.text===word.text)
+  check(frame.visual&&!frame.partial&&!frame.popup&&!frame.obstructed&&hits.length===1&&
+    same(hits[0].box,word.box)&&same(frame.size,previous.frame.size),'target_changed')
+  return {action:'click',...word.center}
+}
+
 export function exactInsertion(before,after,text){
   if(!text||after.length!==before.length+text.length)return false
   let prefix=0,suffix=0
@@ -17,6 +41,7 @@ export function exactInsertion(before,after,text){
 }
 
 export function bind(previous,current,requested,metrics={}){
+  if(requested.ref?.startsWith('@t'))requested=wordClick(previous,current.frame,requested)
   if(requested.ref!==undefined)check(previous.refs.has(requested.ref),'unseen_target')
   const a=previous.frame,b=current.frame
   check(same(identity(a.root),identity(b.root)),'target_changed')
@@ -48,9 +73,10 @@ export function bind(previous,current,requested,metrics={}){
 
 export function executor({invoke,root,visual,active,signal,insertions,effects,stats,trace,dispatch,recover,delay=180}){
   let current,busy=false
-  async function observe(){
+  async function observe(checkClick=false){
     active()
-    const value=await invoke('observe_ui',{root:root.ref,mode:visual?'visual':'semantic'})
+    const value=await invoke('observe_ui',{root:root.ref,mode:visual?'visual':'semantic',
+      ...(checkClick===true&&visual?{checkClick:true}:{})})
     active()
     check(same(identity(root),identity(value.frame.root)),'target_changed')
     root=value.frame.root

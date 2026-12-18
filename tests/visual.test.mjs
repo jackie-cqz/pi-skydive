@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {editorAllowed,layerScope,popupRows,popupTarget,sameCaret,visualReceipt} from '../core/visual.mjs'
 import {localPixels} from '../core/anchors.mjs'
-import {page,prepare} from '../core/surface.mjs'
+import {page,prepare,identity} from '../core/surface.mjs'
+import {destinationPoint,popupReadback} from '../core/visual.mjs'
+import {bind,clickCheck} from '../core/executor.mjs'
 const root={pid:7,bundleId:'test.app',windowId:5,title:'A',kind:'window'}
 const main={id:5,layer:0,box:[10,10,640,480]}
 const layer={id:9,layer:3,box:[120,140,260,170]}
@@ -10,6 +12,63 @@ const focus={box:[110,101,3,18],phases:['on','off']}
 const frame=()=>({root,visual:true,caret:focus,size:[640,480],partial:false,nodes:[
   {ref:'@e1',role:'Window',can:[],label:'A',identifier:'',value:'',box:[0,0,640,480],ocr:[]}]})
 const type={action:'visualType',text:'52727'}
+
+test('one search label can be distinguished from a separate focused editor',()=>{
+  const f=frame()
+  f.nodes[0].ocr=[{text:'Search',box:[110,15,50,20]}]
+  assert.equal(page(f).searchFocus.position,'elsewhere')
+  assert.equal(page(f).searchFocus.ref,'@t1')
+  f.caret={...focus,box:[108,16,2,18]}
+  assert.equal(page(f).searchFocus.position,'near')
+  delete f.caret
+  assert.equal(page(f).searchFocus.position,'unknown')
+  f.nodes[0].ocr.push({text:'查找',box:[30,310,40,16]})
+  assert.equal(page(f).searchFocus,undefined)
+})
+
+test('only a plain single click on one separate result under the query can reuse a destination',()=>{
+  const title=[12,10,52,20],item=[360,120,52,20]
+  const proof={sourceBox:[400,38,2,20],matches:[title,item],alignedAbove:title}
+  const hit=(params={},changes={})=>destinationPoint({popupReadback:{...proof,...changes}},
+    {action:'click',x:390,y:130,...params})
+  assert.equal(hit(),true)
+  for(const p of [{action:'drag'},{action:'press'},{button:'right'},{clickCount:2},{ref:'@e1'},{x:412},{y:119}])
+    assert.equal(hit(p),false)
+  for(const change of [{matches:[title,item,item]},{alignedAbove:undefined},{sourceBox:[410,130,2,20]},
+    {sourceBox:[200,38,2,20]},{matches:[title]}])
+    assert.equal(hit({},change),false)
+})
+
+test('popup evidence follows only a matching visible label and a distinct editor row',()=>{
+  const before=frame(),after=frame()
+  const word={text:'Catalog',box:[50,101,60,18]}
+  before.popup={scope:{main,layer},rows:[{...word,ref:'@p1'}]}
+  before.caret={...focus,line:[word],exposed:true}
+  const previous={frame:before,visual:true,identity:identity(root)}
+  after.nodes[0].ocr=[{...word,box:[205,12,60,18]}]
+  const check=()=>popupReadback(previous,after,page(after),'@p1')
+  assert.equal(check(),undefined)
+  after.caret={...focus,box:[200,300,2,18]}
+  const proof=check()
+  assert.deepEqual(proof,{label:'Catalog',sourceBox:focus.box,matches:[[205,12,60,18]],closed:true,focusMoved:true,observations:1})
+  const words=after.nodes[0].ocr
+  words.push({...word,box:[155,10,60,18]})
+  assert.deepEqual(check().alignedAbove,words[1].box)
+  words.push({...word,box:[152,35,60,18]})
+  assert.equal(check().alignedAbove,undefined)
+  words.splice(1)
+  const current={...previous,frame:structuredClone(after),popupReadback:proof}
+  const again=()=>popupReadback(current,after,{...page(after),sameWindowPixels:true})
+  assert.equal(popupReadback(current,after,page(after)),undefined)
+  assert.equal(again().observations,2)
+  after.caret.box[0]++
+  assert.equal(again(),undefined)
+  before.caret.line=[]
+  assert.equal(check(),undefined)
+  before.caret.line=[word]
+  after.nodes[0].ocr[0].text='Catalog II'
+  assert.equal(check(),undefined)
+})
 
 test('only a stable visual caret can receive single-line input, not a window or arbitrary point',()=>{
   assert.deepEqual(prepare(frame(),type),type)
@@ -56,6 +115,7 @@ test('popup is scoped to the front window, exact layer, geometry and unique obse
   const size=[520,340],words=[{text:'PINE',box:[20,20,70,22]},{text:'PINEAPPLE',box:[20,68,140,22]}]
   const a={...frame(),caret:undefined,popup:{scope,size,hash:'private',rows:popupRows(words,size)}}
   assert.equal(popupTarget(a,a,'@p1').text,'PINE')
+  assert.deepEqual(page(a).popup.items[0],{ref:'@p1',text:'PINE',action:'click'})
   assert.deepEqual(prepare(a,{action:'click',ref:'@p1'}),{action:'click',ref:'@p1'})
   assert.throws(()=>prepare(a,{action:'click',ref:'@p4'}))
   assert.throws(()=>prepare(a,{action:'click',x:5,y:2}))
@@ -116,4 +176,131 @@ test('last-moment focus loss, changed patch and occlusion block before the first
   visible=true
   assert.equal((await run(click)).delivery,'hid')
   assert.equal(calls,1)
+})
+
+import {exposedCaret,mergeWords} from '../core/visual.mjs'
+test('a suggestion panel must leave the entire scaled caret exposed and remain identical',()=>{
+  const a=frame()
+  a.size=[1280,960]
+  a.caret={...focus,box:[230,218,4,20],exposed:true}
+  a.popup={scope:{main,layer},hash:'panel',rows:[]}
+  assert.deepEqual(exposedCaret(a.caret.box,a.size,a.popup.scope),[126,124])
+  assert.deepEqual(prepare(a,type),type)
+  assert.equal(sameCaret(a,structuredClone(a)),true)
+  for(const change of [f=>f.caret.exposed=false,f=>f.popup.scope.blocked=true,
+    f=>f.popup.scope.layer.box[1]=128,f=>f.popup.rows.push({text:'password'}),
+    f=>f.caret.box[0]=-1]){
+    const b=structuredClone(a)
+    change(b)
+    assert.throws(()=>prepare(b,type))
+  }
+  for(const change of [f=>delete f.popup,f=>f.popup.hash='other',f=>f.popup.scope.layer.id++]){
+    const b=structuredClone(a);change(b)
+    assert.equal(sameCaret(a,b),false)
+  }
+  assert.throws(()=>prepare(a,{action:'click',x:126,y:124}))
+})
+
+test('magnified OCR merges overlapping samples but preserves disjoint identical labels',()=>{
+  const word={text:'Find',box:[23,40,32,16]}
+  assert.deepEqual(mergeWords([word],[{text:'Find',box:[24,40,31,16]}]),[])
+  assert.deepEqual(mergeWords([{...word,text:'Find All'}],[word]),[])
+  assert.deepEqual(mergeWords([word],[{...word,box:[24,90,32,16]}]).length,1)
+})
+
+test('local receipts require fresh text, independent changed pixels and plausible same-line movement',()=>{
+  const a=frame(),b=frame()
+  const glyph={text:'7',box:[112,102,8,16]}
+  b.caret={box:[120,101,2,18],line:[glyph],origin:focus.box,oldPhases:['new','changed']}
+  assert.equal(visualReceipt(a,b,'7'),true)
+  assert.deepEqual(page(b).visualFocus.line,[glyph])
+  assert.doesNotMatch(JSON.stringify(page(b)),/oldPhases|origin|changed/)
+  for(const change of [f=>f.caret.line=[],f=>f.caret.line[0].text='77',f=>f.caret.line[0].text='1',
+    f=>f.caret.box[0]=110,f=>f.caret.box[1]+=20,f=>f.caret.box[0]+=55,f=>f.caret.oldPhases[0]='off',
+    f=>f.caret.origin[0]++,f=>f.caret.line.push(glyph),f=>f.caret.line[0].box[1]+=40,
+    f=>f.nodes[0].ocr.push({...glyph,text:'77'}),f=>f.partial=true,f=>f.obstructed=true]){
+    const c=structuredClone(b);change(c)
+    assert.equal(visualReceipt(a,c,'7'),false,String(change))
+  }
+  assert.equal(visualReceipt({...a,caret:{...focus,line:[glyph]}},b,'7'),false)
+})
+
+test('dispatch checks the panel hash and real main window hit before sending once',async()=>{
+  const f=frame(),signal=new AbortController().signal
+  const scope={main,layer:{...layer,box:[120,180,260,170]}}
+  f.caret={...focus,exposed:true}
+  f.popup={scope,size:[260,170],hash:digest('YQ=='),rows:[]}
+  let hit=false,hash='Yg==',sent=0
+  const platform={getFrontmost:async()=>root,observe:async({target})=>{
+    const host=target.windowId===main.id
+    const [x,y,w,h]=(host?main:scope.layer).box
+    return {window:{windowId:target.windowId,framePoints:{x,y,w,h}},lookId:target.windowId,
+      image:{width:w,height:h,jpegBase64:host?'YQ==':hash}}
+  },act:async request=>{
+    assert.equal(request.lookId,main.id)
+    assert.equal(request.params.text,type.text)
+    sent++
+    return {performed:{delivery:'pid'}}
+  }}
+  const probe=async([op,id])=>{
+    if(op==='layers')return [scope.layer,main]
+    if(op==='patch')return {value:'on'}
+    assert.equal(id,String(root.windowId))
+    return {hit}
+  }
+  const run=()=>visualDispatch(platform,{scope,probe},f,type,signal)
+  assert.equal((await run()).blocked,'overlay_changed')
+  hash='YQ=='
+  assert.equal((await run()).blocked,'focus_obscured')
+  assert.equal(sent,0)
+  hit=true
+  assert.equal((await run()).delivery,'pid')
+  assert.equal(sent,1)
+})
+
+test('an exact draft at the insertion point is protected even in a fresh session',()=>{
+  const existing={text:'7',box:[100,102,9,16]}
+  const write={action:'visualType',text:'7'}
+  const f=frame()
+  f.caret={...focus,line:[existing]}
+  assert.throws(()=>prepare(f,write),/already_typed/)
+  delete f.caret.line
+  f.nodes[0].ocr=[existing]
+  assert.throws(()=>prepare(f,write),/already_typed/)
+  f.nodes[0].ocr=[{...existing,box:[100,180,9,16]}]
+  assert.deepEqual(prepare(f,write),write)
+})
+
+test('OCR centres stay inside the original screenshot box even for one-pixel runs',()=>{
+  const f=frame()
+  f.nodes[0].ocr=[{text:'Tools',box:[60,13,21,12]},{text:'I',box:[230,48,1,1]},{text:'unknown'}]
+  assert.deepEqual(page(f).controls[0].ocr.map(t=>t.center),[{x:70,y:19},{x:230,y:48},undefined])
+})
+
+test('the fast click check excludes typing, AX refs and nearby cursor tiles',()=>{
+  const old={visual:true,frame:frame()}
+  const click={action:'click',x:460,y:36}
+  assert.ok(clickCheck(old,click))
+  assert.ok(clickCheck(old,{action:'click',ref:'@p3'}))
+  for(const action of [type,{action:'click',ref:'@e1'},{...click,x:128},{...click,action:'drag'}])
+    assert.equal(clickCheck(old,action),false)
+})
+
+test('OCR refs reject changed pixels, conflicts, unsupported actions and occlusion',()=>{
+  const f=frame(),word={text:'Tools',box:[450,28,60,18]}
+  f.nodes[0].ocr.push(word)
+  const t=page(f).controls[0].ocr[0]
+  const old={visual:true,frame:f,words:new Map([[t.ref,t]]),visualHash:'a'}
+  const click={action:'click',ref:t.ref}
+  assert.ok(clickCheck(old,click))
+  for(const extra of [{action:'press'},{x:100,y:120},{clickCount:2},{button:'right'}])
+    assert.throws(()=>bind(old,old,{...click,...extra}),/invalid_action/)
+  assert.throws(()=>bind(old,{...old,visualHash:'b'},click),/pixels_changed/)
+  for(const change of [b=>b.popup={rows:[]},b=>b.obstructed=true,b=>b.partial=true,
+    b=>b.nodes[0].ocr.push({...word,box:[320,185,60,18]})]){
+    const b=structuredClone(f)
+    change(b)
+    assert.equal(page(b).controls[0].ocr[0].ref,undefined)
+    assert.throws(()=>bind(old,{...old,frame:b},click),/target_changed/)
+  }
 })

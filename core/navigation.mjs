@@ -4,6 +4,7 @@ import {sameSubject,compatible} from './anchors.mjs'
 import {independentFields,documentScope} from './acceleration.mjs'
 import {localDocument} from './direct.mjs'
 import {unique} from './planner-view.mjs'
+import {atCaret,usableCaret} from './visual.mjs'
 
 const dangerous=/password|secret|token|pay(?:ment)?|submit|send|login|delete|publish|buy|confirm|save|allow|发送|确认|提交|删除|支付|购买|授权|登录|密码|验证码|保存|发布/iu
 const passive=/不要操作|不要点击|仅查看|只读|只看|预览计划|不操作|don't|do not|read.only|preview only/iu
@@ -111,9 +112,10 @@ export function navigation(ticket,user,ledger){
       if(word&&!dangerous.test(label))add('focus',label,{action:'click',...center(word.box)},{box:word.box})
     }
   }
-  if(f.visual&&f.caret&&!f.popup){
+  if(f.visual&&usableCaret(f)&&!candidates.length){
     const type=/(?:输入|type )[「“"]([^」”"]{1,256})[」”"]/iu.exec(user)
-    if(type&&!dangerous.test(type[1]))add('visualType','focused editor',{action:'visualType',text:type[1]})
+    if(type&&!dangerous.test(type[1])&&!atCaret(f,type[1])&&(!search||search[1]===type[1]))
+      add('visualType','focused editor',{action:'visualType',text:type[1]})
   }
   return candidates.map((c,i)=>({...c,id:'n'+(i+1)}))
 }

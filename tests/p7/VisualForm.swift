@@ -21,6 +21,7 @@ private final class Choices:NSView {
     }
 }
 final class VisualForm:NSView {
+    var suggestOnFocus=false
     var focused=false,blink=false
     var value="",selected=""
     var clicks=0
@@ -61,13 +62,14 @@ final class VisualForm:NSView {
         blink=true
         needsDisplay=true
         record(focused ? "focus":"miss")
+        if focused && suggestOnFocus && panel==nil {showResults()}
     }
     override func keyDown(with event:NSEvent){
         guard focused,let text=event.characters,!text.isEmpty else {return}
         value+=text
         needsDisplay=true
         record("key")
-        if value.count==5 {showResults()}
+        if value.count==5 && panel==nil {showResults()}
     }
     func showResults(){
         guard let window else{return}

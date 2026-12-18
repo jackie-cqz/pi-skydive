@@ -1,7 +1,20 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseUser,authorize} from '../core/goal-spec.mjs'
+import {parseUser,authorize,editorReport} from '../core/goal-spec.mjs'
 import {createEffects} from '../core/effects.mjs'
+
+test('only explicit final editor inspections with matching visible evidence can request an answer',()=>{
+  const view={popupReadback:{label:'Orchid',alignedAbove:[30,12,70,20],closed:true,focusMoved:true},
+    visualFocus:{line:[{text:'A'}]}}
+  const zh='在目录中搜索「Orchid」，进入结果，检查文本框是否包含 A，保留现有内容。'
+  assert.equal(editorReport(zh,view),true)
+  assert.equal(editorReport('Search for "Orchid", check whether the editor contains A, do not edit.',view),true)
+  for(const t of [zh+'然后打开下一项',zh.replace('Orchid','Other'),zh.replace('保留现有内容','等待变化'),
+    zh.replace('是否包含 A','是否包含 A 并点击下一页'),zh.replace('，保留现有内容','')])
+    assert.equal(editorReport(t,view),false)
+  for(const extra of [{partial:true},{overlayBlocked:true},{visualFocus:{line:[]}},{popupReadback:{}}])
+    assert.equal(editorReport(zh,{...view,...extra}),false)
+})
 
 test('a model cannot choose how far the literal runs into the stop condition',()=>{
   for(const value of ['小王','小王 核对后停止']){

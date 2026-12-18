@@ -19,14 +19,64 @@ export function layerScope(rows,root){
   return {main,layer}
 }
 
-export function editorAllowed(frame){
-  return frame.visual&&!frame.partial&&!frame.nodes.some(n=>n.can.includes('typeText')||
+export function editorAllowed(frame,line=[]){
+  if(line.some(t=>secure.test(t.text)))return false
+  return frame.visual&&!frame.partial&&!frame.popup?.rows?.some(t=>secure.test(t.text))&&!frame.nodes.some(n=>n.can.includes('typeText')||
     n.can.includes('setText')||[n.label,n.value,...n.ocr.map(t=>t.text)].some(t=>secure.test(t)))
+}
+// Project the whole caret, not only its centre. The worker also checks the
+// actual window at the point immediately before sending any input.
+export function exposedCaret(box,size,scope){
+  if(!rect(box)||!rect(scope?.main?.box)||scope.blocked||!size?.every(n=>Number.isFinite(n)&&n>0))return
+  const [x,y,w,h]=box,[width,height]=size,[a,b,c,d]=scope.main.box
+  if(size.length!==2||x<0||y<0||x+w>width||y+h>height)return
+  const screen=[a+x*c/width,b+y*d/height,w*c/width,h*d/height]
+  if(scope.layer&&(!rect(scope.layer.box)||overlaps(screen,scope.layer.box)))return
+  return [screen[0]+screen[2]/2,screen[1]+screen[3]/2]
+}
+export function usableCaret(frame){
+  const p=frame.popup
+  return !!frame.caret&&(!p||!!(frame.caret.exposed&&p.scope?.layer&&
+    exposedCaret(frame.caret.box,frame.size,p.scope)))
+}
+
+// Only annotate an observed placeholder. A caret elsewhere in this
+// window is not evidence of focus in the search control.
+export function searchFocus(frame,controls){
+  if(!frame.visual||frame.partial||frame.obstructed)return
+  const labels=controls.flatMap(n=>n.ocr??[]).filter(t=>rect(t.box)&&
+    /^(?:search|find|filter|搜索|查找|筛选)(?:…|\.\.\.)?$/iu.test(t.text.trim()))
+  if(labels.length!==1)return
+  const [{box,ref}]=labels
+  if(!usableCaret(frame))return {box,ref,position:'unknown'}
+  const [x,y,,h]=frame.caret.box,[a,b,w,d]=box
+  const onLine=Math.abs(y+h/2-b-d/2)<=Math.max(h,d)/2
+  return {box,ref,position:onLine&&x>=a-h&&x<=a+w+h?'near':'elsewhere'}
 }
 export function sameCaret(before,now){
   const a=before.caret,b=now.caret
-  return !!(a&&b&&rect(a.box)&&same(a.box,b.box)&&a.phases?.length===2&&a.phases[0]!==a.phases[1]&&
+  return !!(usableCaret(before)&&usableCaret(now)&&same(before.popup?.scope??null,now.popup?.scope??null)&&
+    before.popup?.hash===now.popup?.hash&&rect(a.box)&&same(a.box,b.box)&&a.phases?.length===2&&a.phases[0]!==a.phases[1]&&
     same(a.phases,b.phases)&&same(before.size,now.size)&&same(identity(before.root),identity(now.root)))
+}
+
+// Merge repeat observations of one glyph run without collapsing distinct
+// controls with the same label or treating a substring as a new target.
+export function mergeWords(existing,words){
+  const seen=[...existing],added=[]
+  for(const word of words){
+    if(!rect(word.box)||!word.text?.trim())continue
+    const [x,y,w,h]=word.box
+    const repeats=seen.some(n=>{
+      if(!rect(n.box))return false
+      const [a,b,c,d]=n.box
+      const overlap=(Math.min(x+w,a+c)-Math.max(x,a))*(Math.min(y+h,b+d)-Math.max(y,b))
+      if(!overlaps(word.box,n.box)||overlap<.55*Math.min(w*h,c*d))return false
+      return n.text===word.text||n.text.includes(word.text)
+    })
+    if(!repeats){added.push(word);seen.push(word)}
+  }
+  return added
 }
 
 export function popupRows(words,[width,height]){
@@ -44,11 +94,80 @@ export function popupTarget(previous,current,ref){
   return target
 }
 
+export function queryMatch(frame){
+  if(!frame.popup||frame.obstructed||frame.partial||!usableCaret(frame))return
+  const hits=frame.popup.rows.filter(r=>atCaret(frame,r.text))
+  if(hits.length===1)return hits[0].ref
+}
+
+// Evidence for the planner, never an authorization or a submission receipt.
+// A label can already have been visible before the click, e.g. in a sidebar.
+export function popupReadback(previous,frame,data,ref){
+  if(!previous?.visual||!frame.visual||frame.popup||frame.obstructed||frame.partial||
+    !data.visualFocus||!same(previous.identity,identity(frame.root))||!same(previous.frame.size,frame.size))return
+  let label,sourceBox
+  if(ref){
+    const before=previous.frame
+    const row=before.popup?.rows.find(r=>r.ref===ref)
+    if(!row||queryMatch(before)!==ref)return
+    const [,y,,h]=before.caret.box,[,nextY,,height]=frame.caret.box
+    if(nextY<y+h&&y<nextY+height)return
+    label=row.text
+    sourceBox=before.caret.box
+  }else{
+    if(!data.sameWindowPixels||!previous.popupReadback||
+      !same(previous.frame.caret.box,frame.caret.box))return
+    label=previous.popupReadback.label
+    sourceBox=previous.popupReadback.sourceBox
+  }
+  const matches=data.controls.flatMap(n=>n.ocr??[]).filter(t=>t.text===label&&rect(t.box)&&
+    frame.nodes.some(n=>n.ocr.some(w=>w.text===label&&same(w.box,t.box)))).map(t=>t.box)
+  if(!matches.length)return
+  const [x,y,w]=frame.caret.box
+  const above=matches.filter(([left,top,width,height])=>top+height<=y&&x<left+width&&x+w>left)
+  return {label,matches,sourceBox,focusMoved:true,closed:true,observations:ref?1:previous.popupReadback.observations+1,
+    ...(above.length===1?{alignedAbove:above[0]}:{})}
+}
+
+// This is a request to recheck a destination, never permission to dispatch
+// a click. Require a separate result column below the original query and
+// exactly one matching caption above the destination editor.
+export function destinationPoint(ticket,action){
+  const proof=ticket?.popupReadback
+  if(!proof?.alignedAbove||!proof.sourceBox||proof.matches.length!==2||
+    action?.action!=='click'||(action.button??'left')!=='left'||(action.clickCount??1)!==1)return false
+  const point=action.ref?ticket.words?.get(action.ref)?.center:action
+  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.y))return false
+  const [x,y,w,h]=proof.sourceBox
+  const [left,,width]=proof.alignedAbove
+  const alt=proof.matches.find(b=>!same(b,proof.alignedAbove))
+  if(!alt)return false
+  const [a,b,c,d]=alt
+  if(b<y+h||a>=x+w||a+c<=x||a+c>left&&a<left+width)return false
+  const inside=([i,j,s,t])=>point.x>=i&&point.x<i+s&&point.y>=j&&point.y<j+t
+  if(!action.ref&&inside(alt))return true
+  // Returning to the same search field after the verified selection
+  // should not restart that query. Other search fields are unrelated.
+  const field=ticket.searchFocus
+  if(!field?.ref||field.position!=='elsewhere'||!inside(field.box))return false
+  const [u,v,l,k]=field.box
+  return x>=u-h&&x<=u+l+h&&y<v+k&&v<y+h
+}
+
+export function recheckDestination(ticket,current,action){
+  if(!destinationPoint(ticket,action)||!current.visualHash||
+    ![ticket.visualHash,ticket.alternateHash].includes(current.visualHash)||
+    !sameCaret(ticket.frame,current.frame)||current.frame.partial||current.frame.obstructed)return false
+  const matches=f=>f.nodes.flatMap(n=>n.ocr).filter(t=>t.text===ticket.popupReadback.label).map(t=>t.box)
+  return [ticket.frame,current.frame].every(f=>same(matches(f),ticket.popupReadback.matches))
+}
+
 export function visualAction(frame,a){
   if(a.action==='visualType'){
-    check(frame.visual&&frame.caret&&editorAllowed(frame)&&!frame.obstructed&&!frame.popup,'need_visual_focus')
+    check(usableCaret(frame)&&editorAllowed(frame)&&!frame.obstructed,'need_visual_focus')
     check(a.ref===undefined&&a.x===undefined&&a.y===undefined&&typeof a.text==='string'&&
       !!a.text.trim()&&a.text.length<=256&&!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(a.text),'invalid_text')
+    check(!atCaret(frame,a.text),'already_typed')
     return {action:'visualType',text:a.text}
   }
   if(a.action==='click'&&a.ref?.startsWith('@p')){
@@ -58,14 +177,37 @@ export function visualAction(frame,a){
   }
 }
 
+// Avoid appending a second copy when the task opens an existing draft.
+export function atCaret(frame,text){
+  if(!frame.caret)return false
+  const [x,y,,h]=frame.caret.box
+  return [...(frame.caret.line??[]),...frame.nodes.flatMap(n=>n.ocr)].some(t=>
+    t.text===text&&rect(t.box)&&t.box[0]<x&&Math.abs(t.box[0]+t.box[2]-x)<=Math.max(5,h*.35)&&
+    Math.abs(t.box[1]+t.box[3]/2-y-h/2)<=h*.45)
+}
+
 // Require a newly visible, exact word on the original caret line. A match
 // elsewhere (for example in the results panel) cannot verify an insertion.
 export function visualReceipt(before,after,text){
-  if(!before.caret||!same(identity(before.root),identity(after.root))||!same(before.size,after.size))return false
+  if(!before.caret||after.obstructed||after.partial||!same(identity(before.root),identity(after.root))||!same(before.size,after.size))return false
   const [x,y,,h]=before.caret.box
-  const near=frame=>frame.nodes.flatMap(n=>n.ocr).filter(t=>rect(t.box)&&
+  const near=words=>words.filter(t=>rect(t.box)&&
     Math.abs(t.box[1]+t.box[3]/2-y-h/2)<=Math.max(6,h*.6)&&
     Math.abs(t.box[0]-x)<=Math.max(10,h*.65))
-  const visible=near(after)
-  return !near(before).some(t=>t.text===text)&&visible.length===1&&visible[0].text===text
+  const whole=frame=>near(frame.nodes.flatMap(n=>n.ocr))
+  if([...whole(before),...near(before.caret.line??[])].some(t=>t.text===text))return false
+  const visible=whole(after)
+  if(visible.length===1&&visible[0].text===text)return true
+  // Local recovery needs an exact reading AND independent motion and
+  // pixel evidence. Never infer text from a cursor displacement alone.
+  const caret=after.caret
+  if(!usableCaret(after)||!same(caret.origin??null,before.caret.box)||caret.oldPhases?.length!==2||
+    caret.oldPhases.some(p=>!p||before.caret.phases.includes(p)))return false
+  const [end,top,,height]=caret.box
+  if(Math.abs(top-y)>3||Math.abs(height-h)>3||end<=x||end-x>h*1.65*Array.from(text).length)return false
+  const local=near(caret.line??[])
+  if(local.length!==1||local[0].text!==text)return false
+  const [left,,width]=local[0].box
+  return Math.abs(left+width-end)<=Math.max(5,h*.4)&&
+    !visible.some(t=>t.text!==text&&t.text.includes(text))
 }

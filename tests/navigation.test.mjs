@@ -133,6 +133,24 @@ test('a visual sequence changes choices as the editor gains focus and its popup 
   }
 })
 
+test('an exposed editor retains a typing choice beside suggestions, never for a later draft',()=>{
+  const f=frame()
+  f.nodes.length=1
+  f.visual=true
+  f.caret={box:[120,40,2,20],exposed:true,line:[]}
+  f.popup={scope:{main:{box:[100,100,600,500]},layer:{box:[180,165,280,200]}},
+    rows:[{text:'Orange',ref:'@p1'}]}
+  const choices=text=>navigation(ticket(f),text,navigationLedger())
+  const query='在 Editor 输入「Green」'
+  assert.deepEqual(choices(query).map(n=>n.op),['visualType'])
+  assert.deepEqual(choices('在 Editor 搜索「Green」，输入「其他」'),[])
+  f.caret.line=[{text:'Green',box:[64,41,54,18]}]
+  assert.deepEqual(choices(query),[])
+  f.caret.line=[]
+  f.popup.scope.layer.box[1]=145
+  assert.deepEqual(choices(query),[])
+})
+
 test('live flow rebinds a caret and popup by semantic identity even without OCR target boxes',async()=>{
   const f=frame(),writes=[]
   f.visual=true

@@ -1,4 +1,4 @@
-import {visualAction} from './visual.mjs'
+import {usableCaret,visualAction,searchFocus,queryMatch} from './visual.mjs'
 import {digest,identity} from './frame-id.mjs'
 export {digest,identity} from './frame-id.mjs'
 import {requireThat as check} from './policy.mjs'
@@ -9,6 +9,11 @@ const clean=(s,n=256)=>String(s??'').replace(/[\p{Cc}\p{Cf}]/gu,' ').slice(0,n)
 const valid=s=>typeof s==='string'&&!s.includes('\0')&&s.length<=65536
 const secret=/securetext|password|passcode|密码|验证码|private key|api[ _-]?key|one.time.code/i
 const rect=r=>r&&[r.x,r.y,r.w,r.h].every(Number.isFinite)?[r.x,r.y,r.w,r.h].map(Math.round):undefined
+function ocrWord({text,box}){
+  const [x,y,w,h]=box??[]
+  const center=w>0&&h>0?{x:x+Math.floor(w/2),y:y+Math.floor(h/2)}:undefined
+  return {text:clean(text),box,center}
+}
 
 // A missing CG title can yield only the on-screen bonus (10) even
 // when a standard AX main window matches the screen geometry exactly.
@@ -107,15 +112,32 @@ export function page(frame,{query='',offset=0,textOffset=0}={}){
       nextText:Math.max(n.label.length,n.value.length)>end?end:undefined,
       identifier:clean(n.identifier,100)||undefined,box:n.box,can:n.can.length?n.can:undefined,
       disabled:n.disabled||undefined,expanded:n.expanded,focus:n.focus||undefined,selected:n.selected||undefined,picture:n.picture||undefined,
-      ocr:n.ocr.length?n.ocr.slice(0,80).map(t=>({...t,text:clean(t.text)})):undefined}
+      ocr:n.ocr.length?n.ocr.slice(0,80).map(ocrWord):undefined}
     budget-=JSON.stringify(row).length
     if(budget<0&&controls.length)break
     controls.push(row)
   }
   const next=offset+controls.length
+  // Bind only complete, unique labels actually included in this page.
+  // Numbering is local to this observation, never a native handle.
+  if(frame.visual&&!frame.partial&&!frame.popup&&!frame.obstructed){
+    const counts=new Map()
+    for(const n of frame.nodes)for(const t of n.ocr)counts.set(t.text,(counts.get(t.text)??0)+1)
+    let index=0
+    for(const n of controls)for(const t of n.ocr??[]){
+      if(t.center&&t.text.trim()&&counts.get(t.text)===1)t.ref='@t'+(++index)
+    }
+  }
   return {windowId:frame.root.windowId,title:clean(frame.root.title),size:frame.size,
-    visualFocus:frame.caret?{box:frame.caret.box,action:'visualType'}:undefined,
-    popup:frame.popup?{size:frame.popup.size,items:frame.popup.rows}:undefined,
+    searchFocus:searchFocus(frame,controls),
+    queryMatch:queryMatch(frame),
+    visualFocus:usableCaret(frame)?{box:frame.caret.box,action:'visualType',
+      uniformBox:frame.caret.uniformBox,
+      evidence:frame.caret.uniformBox?'no_visible_text_near_caret':undefined,
+      line:frame.caret.line?.slice(0,12).map(({text,box})=>({text:clean(text),box}))}:undefined,
+    // Popup boxes belong to a separate scale and cannot be used as window
+    // coordinates. Preserve reading order and keep native hit points local.
+    popup:frame.popup?{items:frame.popup.rows.map(({ref,text})=>({ref,text,action:'click'}))}:undefined,
     overlayBlocked:frame.obstructed||undefined,
     partial:frame.partial,total:items.length,next:next<items.length?next:undefined,controls}
 }

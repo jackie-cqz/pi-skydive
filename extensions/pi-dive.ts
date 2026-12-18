@@ -61,6 +61,7 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
         return {block:true,terminate:true,reason:'no_progress'}
     })
     pi.on('context',({messages})=>session.flow.context(messages))
+    pi.on('before_provider_request',({payload})=>session.flow.answerRequest(payload))
     pi.on('agent_end',async()=>{await session.flow.reset()})
     pi.on('model_select',async()=>{await session.stop()})
   }

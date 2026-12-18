@@ -64,7 +64,7 @@ export async function visualProbe(signal){
   await promisify(execFile)('/usr/bin/codesign',['--verify','--strict',path],{signal,timeout:3000})
   return (args,input)=>new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const child=execFile(path,args,{signal,timeout:args[0]==='ocr'?18000:3500,maxBuffer:512*1024},(err,out)=>{
+    const child=execFile(path,args,{signal,timeout:args.includes('detail')||args[0]==='ocr'?18000:3500,maxBuffer:512*1024},(err,out)=>{
       if(err)return reject(Error(args[0]+'_failed'))
       try{resolve(JSON.parse(out))}catch(e){reject(e)}
     })

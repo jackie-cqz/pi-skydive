@@ -1,7 +1,8 @@
 import {enrichControls} from '../drivers/control-state.mjs'
 import {visualPlan} from './visual-plan.mjs'
+import {destinationPoint,popupReadback,recheckDestination} from './visual.mjs'
 import {navigation,navigationChoice,navigationEvidence,navigationLedger,transfer,transferEndpoint,recheckSource} from './navigation.mjs'
-import {scopedGoals} from './goal-spec.mjs'
+import {scopedGoals,editorReport} from './goal-spec.mjs'
 import {stable,transitionCheck} from './transitions.mjs'
 import {semanticGoals,semanticGrant,binding} from './planner-view.mjs'
 import {semanticRun} from './semantic-run.mjs'
@@ -12,7 +13,7 @@ import {reconcile} from './recovery.mjs'
 import {createManager} from '../drivers/lease.mjs'
 import {verifiedProfile,attachIdentity} from '../drivers/profiles.mjs'
 import {releaseRevision} from '../drivers/pi-computer-use.mjs'
-import {executor,bind} from './executor.mjs'
+import {executor,bind,clickCheck} from './executor.mjs'
 export {exactInsertion} from './executor.mjs'
 import {createEffects} from './effects.mjs'
 import {settings,createTrace} from './trace.mjs'
@@ -65,7 +66,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
   const views=new Map()
   let guard=progressGuard()
   let ledger=navigationLedger(),sourceWindow
-  let ticket,stopped=false,epoch=0,readOnly=false
+  let ticket,reportCall,stopped=false,epoch=0,readOnly=false
   const insertions=new Set(),reopenTokens=new Set()
   let lastFailure,notified=false
   function reset(stop=false){
@@ -83,7 +84,18 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
     reopenTokens.clear()
     lastFailure=undefined
     ticket=undefined
+    reportCall=undefined
     return manager.close()
+  }
+  // Scope the answer-only turn to the exact result, leaving other tool
+  // batches, provider formats and subsequent user messages untouched.
+  function answerRequest(payload){
+    if(!reportCall||!Array.isArray(payload?.messages)||!Array.isArray(payload.tools))return
+    const last=payload.messages.at(-1),request=payload.messages.at(-2)
+    if(last?.role!=='tool'||last.tool_call_id!==reportCall||request?.role!=='assistant'||
+      request.tool_calls?.length!==1||request.tool_calls[0].id!==reportCall||
+      request.tool_calls[0].function?.name!=='dive_task'||payload.tool_choice&&payload.tool_choice!=='auto')return
+    return {...payload,tool_choice:'none'}
   }
   function context(messages){
     if(!views.size)return
@@ -95,6 +107,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
     })}
   }
   async function run({id,raw:r,signal,images=false,stats={attempts:0,unknown:0,verified:0},ctx,userText,userEntry,update}){
+    reportCall=undefined
     signal=AbortSignal.any([turn.signal,signal].filter(Boolean))
     const trace=createTrace(config.trace==='metrics',sink)
     trace.mark('outerToolStart')
@@ -127,6 +140,24 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         while(views.size>4)views.delete(views.keys().next().value)
       }
       let text=detailsText(details)
+      if(!terminate&&details.reason==='duplicate_effect'&&!stats.attempts)
+        text+=' · 本次重复操作已在派发前拦截。不要改用其他入口重试。根据上次回读报告已完成的操作和仍无法确认的部分。'
+      if(!terminate&&start===epoch&&id&&!data?.nextNavigation&&!data?.nextRun&&editorReport(userText,data)){
+        reportCall=id
+        text+=' · 已点选查询结果，编辑光标上方有匹配文字。现在按可见证据回答核对问题。说明看到了什么及无法确认的范围，不要把未见文字说成整个内容为空。'
+      }
+      else if(!terminate&&details.routeRechecked)text+=' · 已独立复查之前点选的结果、同名入口和编辑焦点，均与回读一致。本次未再次点击。若只剩核对，请直接报告当前证据和局限。'
+      else if(!terminate&&data?.popupReadback?.alignedAbove)text+=' · 已完成查询和结果点选，浮窗已关闭。当前编辑光标上方有唯一对齐的匹配文字。若与目标相符，请直接回答核对问题，包括未看到所问内容的情况。'
+      else if(!terminate&&data?.popupReadback)text+=' · 已点选与查询匹配的浮窗项，浮窗已关闭，编辑焦点已移行。请核对目标区域。'
+      else if(!terminate&&data?.popupClosed)text+=' · 已单击指定浮窗项，浮窗现已关闭。请核对本次回读的目标与焦点，不要重放已完成的操作。'
+      else if(!terminate&&data?.queryMatch)text+=' · queryMatch 是与光标前文字精确匹配的唯一浮窗引用。核对目标和分组后使用该引用，不要点击分组标题。'
+      else if(!terminate&&data?.searchFocus?.position==='elsewhere'&&data.searchFocus.ref)
+        text+=' · 光标在另一处。若要搜索，先点击搜索文字的引用，不能把查询写进当前编辑区。'
+      else if(!terminate&&data?.searchFocus?.position==='near')
+        text+=' · 已看到搜索文字附近的光标。请按当前焦点和局部文字判断查询是否已输入。'
+      if(!terminate&&data?.visualFocus?.uniformBox)text+=' · 光标附近连续采样未见文字，仅代表当前可见区域。'
+      if(!terminate&&data?.repeatRead)text+=' · 窗口画面与上次相同，已连续 '+data.repeatRead+' 次读到相同的控件、焦点和局部文字。结束重复检查。若只剩核对，现在直接回答用户，说明看到和无法确认的内容。'
+      else if(!terminate&&data?.sameWindowPixels)text+=' · 窗口画面与上次相同。若仅剩核验，直接报告已有证据和局限，停止重复观察。'
       if(multi)text+=' · 已核验 '+(details.verified??0)+' 项。任务已结束，直接报告结果，禁止继续观察或操作。'
       else if(data?.nextNavigation)text+=' · 核对下一项目标后，直接复制本次结果顶层 nextNavigation 调用 dive_task。只用 navigate。'
       else if(data?.nextRun)text+=' · 核对任务后使用本次结果顶层 nextRun。'
@@ -137,7 +168,8 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       if(guard.halted)return finish('paused',{reason:'no_progress'})
       check(r.version===3&&['apps','open','windows','task','observe','watch','act','run'].includes(op),'invalid_request')
       check(r.preview===undefined||typeof r.preview==='boolean','invalid_request')
-      check((op==='act')===!!r.action&&(!r.frame||op==='act'||multi),'invalid_action')
+      const refresh=op==='observe'&&r.frame!==undefined
+      check((op==='act')===!!r.action&&(!r.frame||op==='act'||multi||refresh),'invalid_action')
       if(multi&&Object.hasOwn(r,'preview')){ticket=undefined;check(false,'invalid_request')}
       if(r.preview){ticket=undefined;return finish('preview')}
       const app=r.appHint?.trim()
@@ -160,12 +192,22 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         return finish(result.state,{...result,version:3,op})
       }
       const writes=op==='act'||multi
-      if(writes)check(previous&&r.frame===previous.token&&normal(app)===normal(previous.app),'stale_frame')
-      if(writes)check(previous.turn===start&&previous.message===digest([userEntry,userText])&&
+      const bound=writes||refresh
+      if(bound)check(previous&&r.frame===previous.token&&normal(app)===normal(previous.app),'stale_frame')
+      if(bound)check(previous.turn===start&&previous.message===digest([userEntry,userText])&&
         previous.expires>performance.now(),'stale_frame')
+      if(refresh)check((r.windowId===undefined||r.windowId===previous.identity[2])&&
+        (r.kind===undefined||r.kind===previous.kind),'target_changed')
       if(op==='act'){
         check(!previous.modes?.length,'run_required')
         check(!previous.blocked,previous.blocked)
+        // A visual reference has no AX press endpoint. Resolve the two
+        // spellings before choosing delivery, never retry after dispatch.
+        const a=r.action
+        if(a.action==='press'&&/^@[pt]\d+$/.test(a.ref)){
+          check(Object.keys(a).length===2,'invalid_action')
+          r={...r,action:{action:'click',ref:a.ref}}
+        }
       }
       const choice=op==='act'&&r.action.action==='navigate'?navigationChoice(previous,r.action):undefined
       const spec=transfer(userText,app)
@@ -173,25 +215,25 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       const semantic=multi&&r.mode==='autonomous'
       const scope=multi?(semantic?semanticGrant:grant)(r,previous,userText,config,ctx):null
       const writable=writes&&scope?.transport!=='shadow'
-      const kind=r.kind??(writes?previous.kind:'window')
+      const kind=r.kind??(bound?previous.kind:'window')
       check(['window','dialog','sheet','popover','menu'].includes(kind),'invalid_kind')
       if(op==='watch')check(typeof r.until==='string'&&r.until.trim(),'missing_condition')
       const timeout=r.timeoutMs??10000
       check(Number.isInteger(timeout)&&timeout>0&&timeout<=120000,'invalid_timeout')
       const appProcess=await api.runningApp(query,signal)
-      let resolved=writes?processForWindow(appProcess,previous.identity[1]):appProcess
-      if(writes&&previous.frame.root.processStart)
+      let resolved=bound?processForWindow(appProcess,previous.identity[1]):appProcess
+      if(bound&&previous.frame.root.processStart)
         check(resolved.pid===previous.identity[1]&&resolved.processStart===previous.frame.root.processStart,'target_changed')
       let profile=await api.verifiedProfile?.(resolved)
       const q={kind,bundleId:resolved.bundleId,...(resolved.pid?{pid:resolved.pid}:{})}
-      const windowFilter=r.windowTitle??(writes?previous.filter:op==='windows'?r.query:undefined)
+      const windowFilter=r.windowTitle??(bound?previous.filter:op==='windows'?r.query:undefined)
       if(windowFilter)q.text=windowFilter.slice(0,256)
-      const visual=writes?previous.visual:!!r.vision
+      const visual=writes||refresh&&r.vision===undefined?previous.visual:!!r.vision
       // 0.5.1 may replay a keyboard action in foreground when an AX value
       // appears unchanged. Its headless transaction sends only one PID event sequence.
       const drive=writes&&!multi&&needsDrive(choice?.action?.action??r.action.action)
       active()
-      const windowId=r.windowId??(writes?previous.identity[2]:undefined)
+      const windowId=r.windowId??(bound?previous.identity[2]:undefined)
       const knownRead=op==='observe'&&profile?.title.test(r.windowTitle)
       const doc=writes?previous.frame.root.documentKey:knownRead?digest(r.windowTitle):undefined
       const pageKey=writes?previous.pageKey:undefined
@@ -252,7 +294,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         profile=await api.verifiedProfile?.(resolved)
         attachIdentity(root,resolved,profile)
       }
-      if(writes)check(same(identity(root),previous.identity),'target_changed')
+      if(bound)check(same(identity(root),previous.identity),'target_changed')
       let rotate=false
       async function recover(before){
         await worker.close(false)
@@ -268,6 +310,25 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         const {frame,image,visualHash}=result
         active()
         const data=page(frame,writes?{}:r)
+        // Compare the actual visible page, before adding transient tokens or
+        // planner hints. A new query, caret, or AX value can add information
+        // even if the underlying screenshot did not change.
+        const readKey=visual&&!frame.partial&&!frame.obstructed&&
+          (state==='observed'||state==='dispatched'||state==='verified')&&op!=='watch'?
+          digest([userEntry,userText,writes?'':r.query??'',writes?0:r.offset??0,writes?0:r.textOffset??0,data]):undefined
+        if(visual&&previous?.visual&&(!writes||extra.routeRechecked)&&!frame.partial&&!frame.obstructed&&
+          same(previous.identity,identity(frame.root))&&previous.frame.popup?.hash===frame.popup?.hash&&
+          same(previous.frame.popup?.scope??null,frame.popup?.scope??null)&&visualHash&&
+          [previous.visualHash,previous.alternateHash].includes(visualHash)){
+          data.sameWindowPixels=true
+          if(readKey&&readKey===previous.readKey&&previous.expires>performance.now())
+            data.repeatRead=(previous.repeatRead??1)+1
+        }
+        if(visual&&extra.popupClick&&frame.visual&&!frame.popup&&!frame.partial&&!frame.obstructed)data.popupClosed=true
+        if(data.popupClosed||(op==='observe'||extra.routeRechecked)&&data.sameWindowPixels&&previous?.expires>performance.now()&&
+          previous.message===digest([userEntry,userText])){
+          data.popupReadback=popupReadback(previous,frame,data,data.popupClosed?(choice?.action??r.action).ref:undefined)
+        }
         const pageKey=visual?undefined:documentScope(frame)?.key
         if(['batch','stream'].includes(config.plan)&&pageKey&&ctx?.modelRegistry?.streamSimple&&!readOnly){
           const fields=independentFields(frame).filter(n=>data.controls.some(row=>row.ref===n.ref))
@@ -278,7 +339,9 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         }
         const token=randomBytes(6).toString('hex')
         ticket={app,kind,token,turn:start,message:digest([userEntry,userText]),expires:performance.now()+30000,filter:windowFilter,identity:identity(frame.root),frame,pageKey,visual,visualHash,tiles:result.tiles,alternate:result.alternate,
-          refs:new Set([...data.controls,...(data.popup?.items??[])].map(n=>n.ref))}
+          refs:new Set([...data.controls,...(data.popup?.items??[])].map(n=>n.ref)),
+          alternateHash:result.alternateHash,readKey,repeatRead:data.repeatRead,popupReadback:data.popupReadback,searchFocus:data.searchFocus,
+          words:new Map(data.controls.flatMap(n=>n.ocr??[]).filter(t=>t.ref).map(t=>[t.ref,t]))}
         if(!readOnly&&!frame.obstructed&&state!=='unverified'){
           try{
             ticket.navigation=navigation(ticket,userText,ledger)
@@ -378,7 +441,9 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
           }})
         return result.latest?await publish(result.latest,result.state,result.extra):finish(result.state,result.extra)
       }
-      current=await observe()
+      const revisit=op==='act'&&!choice&&destinationPoint(previous,r.action)
+      const quick=op==='act'&&!choice&&!revisit&&clickCheck(previous,r.action)
+      current=await observe(quick)
       if(!writes){
         if(op!=='watch')return await publish(current,'observed')
         const until=performance.now()+timeout
@@ -403,9 +468,16 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         action=bind(previous,current,transferAction??choice?.action??r.action,pixels)
       }
       catch(e){
-        if(['subject_changed','target_changed','tree_changed','focus_changed','overlay_changed','pixels_changed'].includes(e.message))
+        if(['subject_changed','target_changed','tree_changed','focus_changed','overlay_changed','pixels_changed'].includes(e.message)){
+          if(quick)current=await observe()
           return await publish(current,'changed',{reason:e.message})
+        }
         throw e
+      }
+      if(revisit){
+        if(previous.expires<=performance.now()||!recheckDestination(previous,current,action))
+          return await publish(current,'changed',{reason:'target_changed'})
+        return await publish(current,'observed',{routeRechecked:true,skipped:1})
       }
       if(choice){
         check(previous.expires>performance.now(),'stale_frame')
@@ -449,5 +521,5 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
     config=Object.freeze({...config,...(part==='plan'?{}:{reuse:'off'}),...(part==='reuse'?{}:{plan:'step'})})
     return reset(true)
   }
-  return {run,context,reset,disable,get config(){return config},release:manager.close,stop:()=>reset(true),get halted(){return guard.halted},get readOnly(){return readOnly||stopped||guard.halted}}
+  return {run,context,answerRequest,reset,disable,get config(){return config},release:manager.close,stop:()=>reset(true),get halted(){return guard.halted},get readOnly(){return readOnly||stopped||guard.halted}}
 }

@@ -45,8 +45,23 @@ func decode(_ bytes: Data)->CGImage {
           img.width*img.height<=4_000_000 else {exit(3)}
     return img
 }
-if op=="ocr" {
-    let img=decode(data)
+// Keep all coordinates in the original screenshot space, including Retina
+// windows whose image size differs from their global bounds in points.
+func recognize(_ source:CGImage, region:CGRect? = nil) throws -> [[String:Any]] {
+    let bounds=CGRect(x:0,y:0,width:source.width,height:source.height)
+    let area=(region?.integral ?? bounds).intersection(bounds)
+    guard area.width>=8,area.height>=8 else {return []}
+    let img:CGImage
+    if region != nil {
+        let width=Int(area.width)*3,height=Int(area.height)*3
+        guard width*height<=4_000_000,let crop=source.cropping(to:area),
+              let ctx=CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:width*4,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {return []}
+        ctx.interpolationQuality = .high
+        ctx.draw(crop,in:CGRect(x:0,y:0,width:width,height:height))
+        guard let enlarged=ctx.makeImage() else {return []}
+        img=enlarged
+    }else{img=source}
     let q=VNRecognizeTextRequest()
     q.recognitionLevel = .accurate
     q.recognitionLanguages=["zh-Hans","en-US"]
@@ -55,9 +70,32 @@ if op=="ocr" {
     var words=[[String:Any]]()
     for hit in (q.results ?? []).prefix(120) {
         guard let top=hit.topCandidates(1).first,top.confidence>=0.35 else {continue}
-        let b=hit.boundingBox,w=CGFloat(img.width),h=CGFloat(img.height)
-        let box=[b.minX*w,(1-b.maxY)*h,b.width*w,b.height*h].map{Int($0.rounded())}
+        let b=hit.boundingBox,w=area.width,h=area.height
+        // Avoid inventing a short label by clipping part of a longer word.
+        if region != nil && ((area.minX>0 && b.minX*w<2) || (area.maxX<bounds.maxX && (1-b.maxX)*w<2)
+           || (area.minY>0 && (1-b.maxY)*h<2) || (area.maxY<bounds.maxY && b.minY*h<2)){continue}
+        let box=[area.minX+b.minX*w,area.minY+(1-b.maxY)*h,b.width*w,b.height*h].map{Int($0.rounded())}
         words.append(["text":String(top.string.prefix(256)),"box":box])
+    }
+    return words
+}
+if op=="ocr" {
+    let img=decode(data)
+    var words=try recognize(img)
+    if args.dropFirst().first=="detail" {
+        // Overlapping toolbar crops keep small, low-contrast placeholders
+        // legible without scaling the entire screenshot or saving an image.
+        for x in stride(from:0,to:min(1600,img.width),by:288) {
+            let area=CGRect(x:x,y:0,width:352,height:96)
+            let tile=try recognize(img,region:area)
+            words+=tile
+            if tile.count<=1 {
+                // A single OCR run can be a window decoration, or an icon
+                // fused to a placeholder. Resample inside the toolbar tile.
+                let inner=CGRect(x:x+64,y:0,width:256,height:80)
+                words+=try recognize(img,region:inner)
+            }
+        }
     }
     emit(words)
 }
@@ -138,8 +176,52 @@ guard outside<6 else {emit([:])}
 // Both phases must match again before input is allowed.
 let ix=c[1]*w+c[0]
 guard let changed=(1..<pixels.count).first(where:{mask[ix] & (1<<$0) != 0}) else {emit([:])}
+// Report a local, low-contrast strip only. Include the caret itself in
+// the off phase, so a narrow glyph under it cannot be mistaken for space.
+func uniformStrip()->[Int]? {
+    // A full em before the caret can include the border of an empty field.
+    let left=c[0]-c[3]*2/3,right=c[0]+8*c[3],top=c[1],bottom=c[1]+c[3]
+    guard left>=0,right<=w else {return nil}
+    let base=(top*w+left)*4
+    var uniform=false
+    for (i,p) in pixels.enumerated(){
+        var clear=true
+        for y in top..<bottom {
+            for x in left..<right {
+                let j=(y*w+x)*4
+                for channel in 0..<3 where abs(Int(p[j+channel])-Int(pixels[0][base+channel]))>20 {
+                    if x<c[0]-1 || x>c[0]+c[2] {return nil}
+                    clear=false
+                }
+            }
+        }
+        if clear && (i==0 || i==changed) {uniform=true}
+    }
+    return uniform ? [left,top,right-left,bottom-top] : nil
+}
 withExtendedLifetime(frames) {
     let phases=[patch(pixels[0],w,h,c),patch(pixels[changed],w,h,c)].sorted()
     guard phases.contains(patch(pixels[frames.count-1],w,h,c)) else {emit([:])}
-    emit(["box":c,"phases":phases,"alternate":changed])
+    var result:[String:Any]=["box":c,"phases":phases,"alternate":changed]
+    if args.dropFirst().first=="detail" {
+        // Compare both phases at the old insertion point. Mere blinking
+        // cannot establish that the field changed.
+        let prior=args.dropFirst(2).compactMap{Int($0)}
+        if prior.count==4,prior[0]>=0,prior[0]<w,prior[1]>=0,prior[1]<h,(10...72).contains(prior[3]){
+            result["oldPhases"]=[patch(pixels[0],w,h,prior),patch(pixels[changed],w,h,prior)]
+        }
+        let lineHeight=c[3],left=c[0]-lineHeight*6
+        let line=CGRect(x:left,y:c[1]-lineHeight/2,width:lineHeight*10,height:lineHeight*2)
+        // Vision can miss isolated glyphs depending on the caret phase.
+        // Observe the same line in both actual frames, without synthesizing pixels.
+        var words=[[String:Any]]()
+        for i in [0,changed] {
+            words+=(try? recognize(images[i],region:line)) ?? []
+            let small=CGRect(x:c[0]-lineHeight*4/5,y:c[1]-lineHeight*3/5,width:lineHeight*2,height:lineHeight*2+1)
+            words+=(try? recognize(images[i],region:small)) ?? []
+        }
+        result["line"]=words
+        if words.isEmpty,let strip=uniformStrip(){result["uniformBox"]=strip}
+    }
+    emit(result)
 }

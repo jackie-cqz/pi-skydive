@@ -9,7 +9,8 @@ import {runningApp} from '../drivers/applications.mjs'
 const app=fileURLToPath(new URL('../dist/p7/SkydiveForm.app',import.meta.url))
 execFileSync('codesign',['--verify','--strict',app])
 const marker='Visual-'+randomBytes(6).toString('hex')
-const sample=spawn(app+'/Contents/MacOS/SkydiveForm',[marker,'visual'])
+const suggest=process.argv.includes('--suggest')
+const sample=spawn(app+'/Contents/MacOS/SkydiveForm',[marker,suggest?'suggest':'visual'])
 let log=''
 sample.stdout.setEncoding('utf8').on('data',s=>log+=s)
 const flow=createFlow(),signal=AbortSignal.timeout(100000)
@@ -34,7 +35,8 @@ try{
   await step()
   const field=view.controls.flatMap(n=>n.ocr??[]).find(t=>t.text==='Filter')
   const [x,y,w,h]=field.box
-  const focus={action:'click',x:x+w/2,y:y+h/2}
+  if(suggest)assert.match(field.ref,/^@t\d+$/)
+  const focus=suggest?{action:'click',ref:field.ref}:{action:'click',x:x+w/2,y:y+h/2}
   await step(focus)
   assert.ok(view.visualFocus)
   if(process.argv.includes('--blink')){
@@ -49,12 +51,15 @@ try{
     assert.ok(matched,'could not sample opposite phases')
     console.log('PASS pointer through opposite blink phases')
   }
-  const typed=await step({action:'visualType',text:'52727'})
+  if(suggest)assert.ok(view.popup?.items.length)
+  const text=suggest?'1':'52727'
+  const typed=await step({action:'visualType',text})
+  assert.equal(typed.state,'verified')
   assert.ok(typed.visualInput)
   const item=view.popup.items.find(n=>n.text==='PINE')
   assert.ok((await step({action:'click',ref:item.ref})).popupClick)
   const rows=log.trim().split('\n').map(s=>JSON.parse(s))
-  assert.equal(rows.at(-1).value,'52727')
+  assert.equal(rows.at(-1).value,text)
   assert.equal(rows.at(-1).selected,'PINE')
   assert.equal(rows.at(-1).clicks,1)
   console.log('PASS visual')
