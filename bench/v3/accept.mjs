@@ -12,7 +12,7 @@ import {decide} from './mixed.mjs'
 
 const [scenario,profile,flag,measure]=process.argv.slice(2)
 assert.ok(['fold','ready','satisfied','ambiguous','prefs','pair'].includes(scenario))
-assert.ok(scenario==='pair'?profile==='transfer':['batch','stream','shadow','step'].includes(profile))
+assert.ok(scenario==='pair'?profile==='transfer':['local','batch','stream','shadow','step'].includes(profile))
 assert.ok(['--native','--paid-deepseek'].includes(flag))
 assert.ok(!measure||measure==='--measure'&&flag==='--paid-deepseek')
 assert.ok(profile!=='step'||flag==='--paid-deepseek')
@@ -34,7 +34,7 @@ try{
   }else{
     const flow=createFlow(undefined,{config:{plan:'auto',autonomous:profile,reuse:'turn'}})
     try{
-      const {ctx}=model({chunks:(_,view)=>decide(view).map(v=>JSON.stringify(v)+'\n')})
+      const ctx=profile==='local'?undefined:model({chunks:(_,view)=>decide(view).map(v=>JSON.stringify(v)+'\n')}).ctx
       const c=client(flow,form,{ctx,userText})
       if(scenario==='pair')await client(flow,{appHint,title:sourceTitle,windowId:secondary},{ctx,userText}).call('observe')
       const first=await c.call('observe')
@@ -66,6 +66,10 @@ try{
     assert.ok(report.results.every(r=>r.build===build.slice(0,12)))
   }
   const r=report.results.at(-1)
+  if(profile==='local'){
+    assert.equal(r.transport,'local')
+    assert.equal(r.modelRequests,0)
+  }
   if(profile==='shadow'){
     assert.equal(events.length,0);assert.equal(r.reason,'shadow_only')
   }else if(scenario==='ambiguous'){

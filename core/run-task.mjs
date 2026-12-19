@@ -7,7 +7,7 @@ import {Fault,requireThat as check} from './policy.mjs'
 import {totals} from './controller.mjs'
 import {serialWriter} from './serial-writer.mjs'
 import {planner,consume} from './intent-stream.mjs'
-import {complete as noOverlay,documentScope,independentFields} from './acceleration.mjs'
+import {complete as noOverlay,documentScope,independentFields,directFields} from './acceleration.mjs'
 import {authorize} from './goal-spec.mjs'
 
 const exact=(object,keys)=>object&&typeof object==='object'&&!Array.isArray(object)&&Object.keys(object).every(k=>keys.includes(k))
@@ -59,7 +59,7 @@ export async function runTask(options){
   const {scope,ctx,signal,stats,trace,guard,notify}=options
   const {initial,items,model,mode}=scope
   const start=performance.now(),usages=[]
-  const {live,current:checkActive,fresh,dispatchOne,close}=runKernel(options)
+  const {live,current:checkActive,fresh,dispatchOne,close,satisfied,evidence}=runKernel(options)
   let epoch=0,latest,peak=0,early=false,reason,skipped=0
   const copy=items.find(i=>i.copy)
   let baseline=initial
@@ -72,9 +72,9 @@ export async function runTask(options){
     const wanted=new Map(items.map(i=>[i.node.ref,i.done||i===changing?i.value:i.node.value]))
     if(result.reconciled)baseline=afterVisibilityLoss(baseline,f)
     else if(changing)baseline=afterWebEdit(baseline,f,changing.node.ref)
-    const normalized={...baseline,nodes:baseline.nodes.map(n=>wanted.has(n.ref)?{...n,value:wanted.get(n.ref)}:n)}
-    check(compatible(normalized,clean),'tree_changed')
-    const fields=independentFields(f)
+    check(compatible(baseline,clean,wanted),'tree_changed')
+    const {fields,search}=directFields(f,!!scope.sidebarRef)
+    if(scope.sidebarRef)check(search&&rebind(initial,f,scope.sidebarRef)===search,'sidebar_changed')
     for(const item of items){
       const node=rebind(baseline,f,item.node.ref,true)
       check(node&&fields.includes(node)&&node.value===wanted.get(item.node.ref),'target_changed')
@@ -85,11 +85,15 @@ export async function runTask(options){
   }
   const read=s=>fresh(validate,s)
   async function dispatch(item,s=live,current=checkActive){
-    const snapshot=await read(s)
+    const reuse=mode==='direct'&&options.canReuse?.(latest)
+    const snapshot=reuse?latest:await read(s)
     current()
     check(!item.done,'duplicate_target')
-    await dispatchOne(snapshot,{action:'setText',ref:item.fresh.ref,text:item.value},
-      result=>validate(result,item),current)
+    const action=()=>({action:'setText',ref:item.fresh.ref,text:item.value})
+    // If process lookup exhausted the freshness budget, redo the full
+    // precondition check and resolve the new worker-local ref before sending.
+    const refresh=async()=>({snapshot:await read(s),action:action()})
+    await dispatchOne(item,snapshot,action(),result=>validate(result,item),current,undefined,reuse?refresh:undefined)
     item.done=true
   }
   const complete=()=>items.every(i=>i.done)
@@ -104,7 +108,10 @@ export async function runTask(options){
   try{
     checkActive()
     await read()
-    for(const item of items)if(item.value===item.node.value){item.done=true;skipped++;stats.verified++}
+    for(const item of items)if(item.value===item.node.value){
+      satisfied(item)
+      item.done=true;skipped++;stats.verified++
+    }
     if(mode==='direct')await direct(items,dispatch,read)
     else if(complete())await read()
     while(!complete()){
@@ -171,7 +178,7 @@ export async function runTask(options){
     if(!signal.aborted)guard.record('paused',{op:'run'})
   }finally{close()}
   const state=stats.unknown?'unverified':reason==='cancelled'?'cancelled':reason?'paused':'verified'
-  return {state,latest:state==='verified'?latest:undefined,extra:{mode,skipped,reason,stopReason:reason??(early?'goal_met_early':'finish'),
+  return {state,evidence:evidence(),latest:state==='verified'?latest:undefined,extra:{mode,skipped,reason,stopReason:reason??(early?'goal_met_early':'finish'),
     attempts:stats.attempts,verified:stats.verified,unknown:stats.unknown,rounds:epoch,modelRequests:epoch,
     usage:epoch?usage():null,usageKnown:epoch?!!usage():null,peakQueue:peak,times:{total:performance.now()-start}}}
 }

@@ -63,18 +63,33 @@ export function sameCaret(before,now){
 // Merge repeat observations of one glyph run without collapsing distinct
 // controls with the same label or treating a substring as a new target.
 export function mergeWords(existing,words){
-  const seen=[...existing],added=[]
+  if(!words.length)return []
+  // Only overlapping rows can describe the same text. Clamp the outer
+  // bands so even unusually large or off-screen boxes have bounded cost.
+  const rows=[],added=[]
+  const band=y=>Math.max(0,Math.min(64,Math.floor(y/32)))
+  function remember(word){
+    const [,y,,h]=word.box
+    for(let i=band(y),end=band(y+h);i<=end;i++)(rows[i]??=[]).push(word)
+  }
+  for(const word of existing)if(rect(word.box))remember(word)
+  next:
   for(const word of words){
     if(!rect(word.box)||!word.text?.trim())continue
     const [x,y,w,h]=word.box
-    const repeats=seen.some(n=>{
-      if(!rect(n.box))return false
-      const [a,b,c,d]=n.box
-      const overlap=(Math.min(x+w,a+c)-Math.max(x,a))*(Math.min(y+h,b+d)-Math.max(y,b))
-      if(!overlaps(word.box,n.box)||overlap<.55*Math.min(w*h,c*d))return false
-      return n.text===word.text||n.text.includes(word.text)
-    })
-    if(!repeats){added.push(word);seen.push(word)}
+    const start=band(y)
+    for(let i=start,end=band(y+h);i<=end;i++){
+      for(const n of rows[i]??[]){
+        const [a,b,c,d]=n.box
+        // Compare tall boxes just once, in their first shared band.
+        if((i>start&&band(b)<i)||!overlaps(word.box,n.box))continue
+        const overlap=(Math.min(x+w,a+c)-Math.max(x,a))*(Math.min(y+h,b+d)-Math.max(y,b))
+        if(overlap<.55*Math.min(w*h,c*d))continue
+        if(n.text===word.text||n.text.includes(word.text))continue next
+      }
+    }
+    added.push(word)
+    remember(word)
   }
   return added
 }

@@ -4,16 +4,16 @@ import {sameSubject,compatible} from './anchors.mjs'
 import {independentFields,documentScope} from './acceleration.mjs'
 import {localDocument} from './direct.mjs'
 import {unique} from './planner-view.mjs'
-import {atCaret,usableCaret} from './visual.mjs'
+import {userScope,searchPhrase} from './user-scope.mjs'
+import {atCaret,searchFocus,usableCaret} from './visual.mjs'
 
 const dangerous=/password|secret|token|pay(?:ment)?|submit|send|login|delete|publish|buy|confirm|save|allow|发送|确认|提交|删除|支付|购买|授权|登录|密码|验证码|保存|发布/iu
-const passive=/不要操作|不要点击|仅查看|只读|只看|预览计划|不操作|don't|do not|read.only|preview only/iu
 const same=(a,b)=>digest(a)===digest(b)
 const named=(n,s)=>n.label===s||(!n.label&&n.value===s)
 const safe=n=>n&&!n.disabled&&!n.picture&&!dangerous.test([n.identifier,n.label,n.subrole].join(' '))
 const center=([x,y,w,h])=>({x:x+w/2,y:y+h/2})
 const words=f=>f.nodes.flatMap(n=>n.ocr??[])
-const textRows=f=>f.nodes.filter(n=>['Row','Cell','ListItem','OutlineRow'].includes(n.role))
+const isRow=n=>['Row','Cell','ListItem','OutlineRow'].includes(n.role)
 const listRoles=['List','Table','Outline','ScrollArea']
 function children(f,root){
   const ids=new Set([root.ref])
@@ -31,12 +31,18 @@ function list(frame,label){
   return unique(frame.nodes.filter(n=>listRoles.includes(n.role)&&n.label===label))
 }
 function rows(frame,container){
-  const contents=new Set(children(frame,container))
-  return textRows(frame).filter(n=>contents.has(n))
+  return children(frame,container).filter(isRow)
 }
 function row(frame,container,text){
-  return unique(rows(frame,container).filter(n=>named(n,text)||
-    children(frame,n).some(c=>c.role==='StaticText'&&named(c,text))))
+  // Parents precede their children. Propagate matching captions upwards
+  // once, including every enclosing row so nested matches remain ambiguous.
+  const nodes=children(frame,container),captions=new Set(),matches=[]
+  for(let i=nodes.length-1;i>=0;i--){
+    const n=nodes[i],inside=captions.has(n.ref)
+    if(isRow(n)&&(inside||named(n,text)))matches.push(n)
+    if(inside||n.role==='StaticText'&&named(n,text))captions.add(n.parent)
+  }
+  return unique(matches)
 }
 function rowNames(frame,container){
   return rows(frame,container).map(n=>[n.identifier,n.label,n.value,n.box])
@@ -47,18 +53,22 @@ function menu(frame,label){
 function exactOCR(frame,text){
   return unique(words(frame).filter(w=>w.text===text&&w.box&&w.box[2]>0&&w.box[3]>0))
 }
+function nearLabel(box,[x,y,w,h]){
+  return box&&Math.abs(box[1]-y)<Math.max(h,20)&&Math.abs(box[0]-x)<Math.max(2*w,60)
+}
 
 // Offered aliases expire with the observation. A label from the screen can
 // match a user literal, but cannot add a new operation or supply input text.
 export function navigation(ticket,user,ledger){
   const f=ticket.frame
-  if(typeof user!=='string'||user.length>4096||passive.test(user)||!f.root.processStart||
+  const scope=userScope(user)
+  if(!['normal','inspect'].includes(scope)||!f.root.processStart||
     f.partial||f.obstructed||!user.includes(ticket.app)&&!user.includes(f.root.app))return []
   const candidates=[]
-  const add=(op,label,action,detail={})=>{
-    if(!label||label.length>96||dangerous.test(label))return
+  const add=(match,op,label,action,detail={})=>{
+    if(scope==='inspect'&&op!=='search'||!label||label.length>96||dangerous.test(label))return
     if(action.ref&&!ticket.refs.has(action.ref))return
-    candidates.push({op,label,action,...detail})
+    candidates.push({offset:match.index,op,label,action,...detail})
   }
   const select=/在[「“]([^」”]+)[」”](?:列表|目录|文件夹)(?:里|中)?[，, ]*(?:找到|选择|选中|点击)[「“]([^」”]+)[」”]/u.exec(user)
     ??/in [“"]([^”"]+)[”"] list[ ,]+(?:select|click|find) [“"]([^”"]+)[”"]/iu.exec(user)
@@ -70,23 +80,23 @@ export function navigation(ticket,user,ledger){
       if(target&&!target.selected&&safe(target)&&target.box&&f.visual&&
         !children(f,target).some(n=>n.role==='Link'||dangerous.test(n.label))&&
         (/点击|click/iu.test(select[0])||target.selectable===true)){
-        add('selectRow',name,{action:'click',...center(target.box)},{container:label})
+        add(select,'selectRow',name,{action:'click',...center(target.box)},{container:label})
       }else if(!target&&container.can.includes('scroll')&&ledger.scrolls<4){
-        add('scrollPage',label,{action:'scroll',ref:container.ref,scrollY:-3},{name})
+        add(select,'scrollPage',label,{action:'scroll',ref:container.ref,scrollY:-3},{name})
       }
     }
   }
-  const search=/(?:搜索|查找|search for |search )[「“"]([^」”"]{1,96})[」”"]/iu.exec(user)
+  const search=searchPhrase.exec(user)
   if(search&&!dangerous.test(search[1])&&!f.popup){
     const input=unique(f.nodes.filter(n=>['SearchField','TextField'].includes(n.role)&&
       /search|搜索|查找/iu.test(n.label+' '+n.subrole)&&n.can.includes('setText')))
-    if(safe(input)&&!input.value)add('search',input.label||'Search',{action:'setText',ref:input.ref,text:search[1]})
+    if(safe(input)&&!input.value)add(search,'search',input.label||'Search',{action:'setText',ref:input.ref,text:search[1]})
   }
   const expand=/(?:展开|expand )[「“"]([^」”"]+)[」”"]/iu.exec(user)
   if(expand){
     const n=unique(f.nodes.filter(n=>n.role==='DisclosureTriangle'&&n.label===expand[1]))
     if(safe(n)&&n.can.includes('press')&&(n.expanded===false||n.value==='0'))
-      add('reveal',n.label,{action:'press',ref:n.ref})
+      add(expand,'reveal',n.label,{action:'press',ref:n.ref})
   }
   const choice=/(?:在|从)?[「“"]([^」”"]+)[」”"](?:菜单|下拉框)(?:中|里)?(?:选择|选中)[「“"]([^」”"]+)[」”"]/u.exec(user)
   if(choice){
@@ -95,29 +105,36 @@ export function navigation(ticket,user,ledger){
       if(f.popup&&ledger.menu&&ledger.menu.id===digest(identity(f.root))&&ledger.menu.label===label&&
         ledger.menu.popup===digest(f.popup.scope)&&ledger.menu.name===name){
         const item=unique(f.popup.rows.filter(n=>n.text===name))
-        if(item)add('pickMenu',name,{action:'click',ref:item.ref},{container:label})
+        if(item)add(choice,'pickMenu',name,{action:'click',ref:item.ref},{container:label})
       }else if(!f.popup&&button.can.includes('press')&&button.value!==name&&f.visual)
-        add('openMenu',label,{action:'press',ref:button.ref},{name})
+        add(choice,'openMenu',label,{action:'press',ref:button.ref},{name})
     }
   }
-  const clicks=[...user.matchAll(/(?:点击|click )[「“"]([^」”"]+)[」”"]/giu)].map(m=>m[1])
+  const clicks=[...user.matchAll(/(?:点击|click )[「“"]([^」”"]+)[」”"]/giu)]
   if(f.visual&&clicks.length&&!select&&!choice){
     if(f.popup){
-      const items=f.popup.rows.filter(n=>clicks.includes(n.text)&&!dangerous.test(n.text))
+      const items=f.popup.rows.filter(n=>clicks.some(m=>m[1]===n.text)&&!dangerous.test(n.text))
       const item=unique(items)
-      if(item)add('popup',item.text,{action:'click',ref:item.ref})
+      if(item)add(clicks.find(m=>m[1]===item.text),'popup',item.text,{action:'click',ref:item.ref})
     }else if(!f.caret){
-      const label=clicks[0]
+      const label=clicks[0][1]
       const word=exactOCR(f,label)
-      if(word&&!dangerous.test(label))add('focus',label,{action:'click',...center(word.box)},{box:word.box})
+      if(word&&!dangerous.test(label))add(clicks[0],'focus',label,{action:'click',...center(word.box)},{box:word.box})
     }
   }
   if(f.visual&&usableCaret(f)&&!candidates.length){
     const type=/(?:输入|type )[「“"]([^」”"]{1,256})[」”"]/iu.exec(user)
-    if(type&&!dangerous.test(type[1])&&!atCaret(f,type[1])&&(!search||search[1]===type[1]))
-      add('visualType','focused editor',{action:'visualType',text:type[1]})
+    if(type&&!dangerous.test(type[1])&&!atCaret(f,type[1])&&(!search||search[1]===type[1])){
+      const prior=clicks.findLast(m=>m.index<type.index)
+      const label=prior&&exactOCR(f,prior[1])
+      if(label&&!nearLabel(f.caret.box,label.box))return []
+      if(search&&searchFocus(f,f.nodes)?.position==='elsewhere')return []
+      add(type,'visualType','focused editor',{action:'visualType',text:type[1]})
+    }
   }
-  return candidates.map((c,i)=>({...c,id:'n'+(i+1)}))
+  // Convey the user's ordering without disclosing the command or values
+  // to the optional visual ranker.
+  return candidates.sort((a,b)=>a.offset-b.offset).map(({offset,...c},i)=>({...c,id:'n'+(i+1)}))
 }
 
 export function navigationChoice(ticket,request){
@@ -161,9 +178,7 @@ export function navigationEvidence(choice,before,after,ledger){
       (w.text===label||w.text.replace(/^(?:Selected\s+|已选中[：:\s]*)/iu,'')===label)))
     check(!after.popup&&chosen(after)&&!chosen(before),'selection_unconfirmed')
   }else if(op==='focus'){
-    const [x,y,w,h]=choice.box
-    const box=after.caret?.box
-    check(!before.caret&&box&&Math.abs(box[1]-y)<Math.max(h,20)&&Math.abs(box[0]-x)<Math.max(2*w,60),'focus_unconfirmed')
+    check(!before.caret&&nearLabel(after.caret?.box,choice.box),'focus_unconfirmed')
   }else check(['search','visualType'].includes(op),'invalid_navigation')
 }
 
@@ -172,7 +187,7 @@ export function navigationLedger(){return {scrolls:0,pages:new Set(),menu:undefi
 // Only literal, same-app, same-process transfers between two explicitly
 // named windows. Read the source again before opening the target writer.
 export function transfer(user,app){
-  if(typeof user!=='string'||dangerous.test(user)||passive.test(user))return
+  if(userScope(user)!=='normal'||dangerous.test(user))return
   const parts=/^在 (.+?) 中，把「([^」]+)」窗口的「([^」]+)」复制到「([^」]+)」窗口的「([^」]+)」(?:，核对后停止)?。?$/u.exec(user)
   if(!parts||parts[1]!==app||parts[2]===parts[4])return
   return {source:parts[2],field:parts[3],destination:parts[4],target:parts[5]}

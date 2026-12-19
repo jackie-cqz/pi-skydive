@@ -1,4 +1,5 @@
 import {requireThat as check} from './policy.mjs'
+import {draftOnly,instructions,userScope} from './user-scope.mjs'
 import {knownBundle} from './application-names.mjs'
 
 const quotes=new Map([['「','」'],['“','”'],['"','"']])
@@ -22,7 +23,7 @@ export function editorReport(user,data){
   const preserve=/^(?:(?:只读|只核对|核对后停止|保留(?:现有|原有|当前)?(?:草稿|内容|文本))|(?:不要|禁止|勿|不)(?:重复)?(?:输入|修改|编辑|清空|发送|提交|写入)|(?:preserve|keep) (?:the )?(?:existing |current )?(?:draft|text|content)(?: unchanged)?|(?:do not|don't) (?:edit|write|type|send|submit|change|clear)(?: anything)?|read.only)\.?$/iu
   return tail.length>0&&tail.every(s=>preserve.test(s))
 }
-const end=/^(?:核对后停止|核对后停下|核对|完成后停止|不提交|停在草稿|verify(?: both values| all values)? and stop|do not submit)$/iu
+const end=/^(?:核对后停止|核对后停下|检查无误就停|核对|完成后停止|verify(?: both values| all values)? and stop)$/iu
 
 // Scan only the original utterance. Neither AX labels nor the planner's
 // proposed values influence boundaries. Keep offsets in UTF-16 for JS slice.
@@ -79,7 +80,8 @@ function parseClause(raw){
 }
 
 export function parseUser(message){
-  if(typeof message!=='string'||message.length>4096||/[\p{Cc}\p{Cf}\p{Cs}]/u.test(message))invalid()
+  const scope=userScope(message)
+  if(['read','inspect'].includes(scope)||/[\p{Cc}\p{Cf}\p{Cs}]/u.test(message))invalid()
   const text=message.trim().replace(/[。.]$/u,'')
   const zh=/^(?:请帮我|帮我|请)?(?:在|给)\s*([^，,「」]{1,80}?)(?:\s*的「([^」]+)」(?:窗口|页面|网页))?\s*(?:中|里|上|，|,)/u.exec(text)
   const en=/^(?:please )?in (?:the )?([^,]{1,80}?)(?: window titled [“"]([^”"]+)[”"])?,/iu.exec(text)
@@ -88,13 +90,14 @@ export function parseUser(message){
   const app=match[1].trim(),title=match[2]
   const body=text.slice(match[0].length).replace(/^\s*[，,：:]?\s*/u,'')
   const parts=split(body,message.indexOf(text)+text.length-body.length)
-  while(parts.length&&end.test(parts.at(-1).value))parts.pop()
+  while(parts.length&&(end.test(parts.at(-1).value)||draftOnly.test(parts.at(-1).value)))parts.pop()
   const goals=[]
   for(const {value,span} of parts){
     const seq=/^(?:然后|再|接着|then )/iu.test(value)
     const clause=value.replace(/^(?:先|然后|再|接着|并|then |and )/iu,'')
-    if(/不要|禁止|只读|不许|不要改|^(?:别|不|勿|never |do not )/iu.test(clause))invalid()
+    if(/不要|禁止|只读|不许|不要改|^(?:别|不|勿|never |do not )/iu.test(instructions(clause)))invalid()
     const goal=parseClause(clause)
+    if(scope==='draft'&&!['set','copy'].includes(goal.op))invalid()
     if(goals.some(g=>g.label.normalize('NFC')===goal.label.normalize('NFC')))invalid()
     goals.push({...goal,id:'g'+(goals.length+1),span,after:seq?goals.map(g=>g.id):[]})
   }

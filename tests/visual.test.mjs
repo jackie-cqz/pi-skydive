@@ -142,8 +142,44 @@ test('a newly read exact insertion at the caret is required, never a background 
   assert.equal(visualReceipt(b,b,'52727'),false)
 })
 
-import {visualDispatch} from '../drivers/visual-session.mjs'
+import {createVisualOCR,detectBlink,visualDispatch} from '../drivers/visual-session.mjs'
 import {digest} from '../core/surface.mjs'
+test('visual OCR reuses one identical surface only within a lease and keeps observations independent',async()=>{
+  const ocr=createVisualOCR(),controller=new AbortController(),calls=[]
+  const probe=async args=>{calls.push(args);return [{text:'Filter',box:[1,2,3,4]}]}
+  const read=(data='YQ==',detail=true,scope={main},target=root)=>
+    ocr.read(probe,controller.signal,target,scope,{data},digest(data),detail)
+  const first=await read()
+  first[0].box[0]=90
+  assert.equal((await read())[0].box[0],1)
+  await read('YQ==',false)
+  await read()
+  assert.deepEqual(calls,[['ocr','detail'],['ocr']])
+  await read('Yg==')
+  await read('Yg==',true,{main,layer})
+  await read('Yg==',true,{main,layer},{...root,pid:8})
+  ocr.clear()
+  await read('Yg==',true,{main,layer},{...root,pid:8})
+  assert.equal(calls.length,6)
+  controller.abort()
+  await assert.rejects(read('Yg==',true,{main,layer},{...root,pid:8}),{name:'AbortError'})
+})
+
+test('blink detection skips only impossible bursts and retains the full timeline on extension',async()=>{
+  const calls=[]
+  const probe=(args,data)=>{calls.push([args,JSON.parse(data)]);return {alternate:5}}
+  const samples=Array.from('AAAAAA',data=>({data}))
+  assert.deepEqual(await detectBlink(samples,probe),{})
+  samples[5]={data:'B'}
+  assert.deepEqual(await detectBlink(samples,probe),{})
+  assert.deepEqual(await detectBlink(Array.from('AAABBB',data=>({data})),probe),{})
+  assert.equal(calls.length,0)
+  samples.push({data:'B'},{data:'A'})
+  assert.equal((await detectBlink(samples,probe,[10,20,2,18])).alternate,5)
+  assert.deepEqual(calls,[[['blink','detail','10','20','2','18'],[...'AAAAABBA']]])
+  await detectBlink(Array.from('ABBC',data=>({data})),probe)
+  assert.deepEqual(calls[1],[['blink','detail'],[...'ABBC']])
+})
 test('last-moment focus loss, changed patch and occlusion block before the first event',async()=>{
   const signal=new AbortController().signal
   const host={pid:7,windowId:5,bundleId:'test.app'}
@@ -169,8 +205,10 @@ test('last-moment focus loss, changed patch and occlusion block before the first
   overlay=true
   assert.equal((await run(type)).blocked,'overlay_changed')
   session.scope={main,layer}
-  f.popup={scope:session.scope,rows:[{ref:'@p1',text:'item',box:[5,5,45,12]}],hash:digest('YQ==')}
+  f.popup={scope:session.scope,size:[520,340],rows:[{ref:'@p1',text:'item',box:[5,5,45,12]}],hash:digest('YQ==')}
   const click={action:'click',ref:'@p1'}
+  assert.equal((await run(click)).blocked,'overlay_changed')
+  f.popup.size=[260,170]
   assert.equal((await run(click)).blocked,'popup_obscured')
   assert.equal(calls,0)
   visible=true
@@ -206,6 +244,11 @@ test('magnified OCR merges overlapping samples but preserves disjoint identical 
   assert.deepEqual(mergeWords([word],[{text:'Find',box:[24,40,31,16]}]),[])
   assert.deepEqual(mergeWords([{...word,text:'Find All'}],[word]),[])
   assert.deepEqual(mergeWords([word],[{...word,box:[24,90,32,16]}]).length,1)
+  const labels=[-32,31,64,1020,2100,9000].map(y=>({...word,box:[24,y,31,22]}))
+  const inner=labels.map(({box:[x,y]})=>({...word,box:[x+1,y+7,30,12]}))
+  assert.deepEqual(mergeWords([],labels.concat(inner)),labels)
+  assert.deepEqual(mergeWords([{...word,box:[0,-1e8,80,2e8]}],inner),[])
+  assert.deepEqual(mergeWords(inner,labels),[])
 })
 
 test('local receipts require fresh text, independent changed pixels and plausible same-line movement',()=>{

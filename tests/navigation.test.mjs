@@ -112,6 +112,27 @@ test('visual ranking offers exact OCR matches, no implicit image sharing or unkn
   }
 })
 
+test('visual ranking follows user order without exposing the query or offsets',async()=>{
+  const f=frame()
+  f.visual=true
+  f.nodes.push(node('@e3','SearchField','搜索',{can:['setText']}),
+    node('@e4','DisclosureTriangle','目录',{can:['press'],expanded:false}))
+  const t=ticket(f)
+  for(const [request,ops] of [
+    ['展开「目录」，然后搜索「隐私词」',['reveal','search']],
+    ['搜索「隐私词」，然后展开「目录」',['search','reveal']]
+  ]){
+    t.navigation=navigation(t,'在 Editor 中'+request,navigationLedger())
+    assert.deepEqual(t.navigation.map(n=>n.op),ops)
+    const {ctx,payloads}=model({chunks:()=>['{"op":"pause"}\n']})
+    assert.equal(await visualPlan({ticket:t,mode:'ocr',ctx,trace:{mark(){}},
+      signal:new AbortController().signal,active(){},stats:{}}),'pause')
+    const view=JSON.parse(payloads[0].messages[0].content)
+    assert.deepEqual(view.untrustedUI.map(n=>n.op),ops)
+    assert.doesNotMatch(JSON.stringify(view),/隐私词|offset|@e3/)
+  }
+})
+
 test('a visual sequence changes choices as the editor gains focus and its popup appears',()=>{
   const f=frame(),ledger=navigationLedger()
   const user='在 Editor 中点击「Filter」，输入「52727」，然后在浮窗中点击「PINE」'
@@ -119,6 +140,9 @@ test('a visual sequence changes choices as the editor gains focus and its popup 
   f.nodes[0].ocr=[{text:'Filter',box:[55,80,40,24]}]
   const choices=()=>navigation(ticket(f),user,ledger)
   assert.deepEqual(choices().map(n=>n.op),['focus'])
+  f.caret={box:[50,360,2,24]}
+  assert.deepEqual(choices(),[])
+  assert.deepEqual(navigation(ticket(f),'在 Editor 搜索「Green」，输入「Green」',ledger),[])
   f.caret={box:[50,80,2,24]}
   assert.deepEqual(choices().map(n=>n.op),['visualType'])
   f.popup={rows:[{text:'PINEAPPLE',ref:'@p1'},{text:'PINE',ref:'@p2'}]}
@@ -152,12 +176,13 @@ test('an exposed editor retains a typing choice beside suggestions, never for a 
 })
 
 test('live flow rebinds a caret and popup by semantic identity even without OCR target boxes',async()=>{
-  const f=frame(),writes=[]
+  const f=frame(),writes=[],reads=[]
   f.visual=true
   f.nodes.length=1
   f.caret={box:[90,80,2,24],phases:['on','off']}
   const api={delay:0,runningApp:async()=>({bundleId:f.root.bundleId,pid:3,processStart:'123'}),
     openDaily:async opts=>({close:async()=>{},async invoke(op,args){
+      if(op==='observe_ui')reads.push(!!args.checkClick)
       if(op==='find_roots')return {result:{details:{windows:[{...f.root,windowTitle:f.root.title,
         windowRef:'@r1',isOnscreen:true}],returned:1,hasMore:false}}}
       if(op==='act_ui'){
@@ -188,6 +213,18 @@ test('live flow rebinds a caret and popup by semantic identity even without OCR 
       raw=JSON.parse(line.slice(line.indexOf('{'))).nextNavigation
     }
     assert.deepEqual(writes,[{action:'visualType',text:'52727'},{action:'click',ref:'@p2'}])
+    assert.deepEqual(reads,[false,false,false,true,false])
     assert.equal(raw,undefined)
   }finally{await flow.stop()}
+})
+
+test('a deep list caption matches its row, while matching both a row and a nested cell is ambiguous',()=>{
+  const f=frame(),ledger=navigationLedger(),text='在 Editor 中，在「收藏」列表中点击「手册」'
+  f.visual=true
+  f.nodes.push(node('@e3','List','收藏'),node('@e4','Row','',{parent:'@e3'}),
+    node('@e5','Group','',{parent:'@e4'}),node('@e6','StaticText','手册',{parent:'@e5'}),
+    node('@e7','StaticText','手册',{parent:'@e1'}))
+  assert.equal(navigation(ticket(f),text,ledger)[0].op,'selectRow')
+  f.nodes.find(n=>n.ref==='@e5').role='Cell'
+  assert.throws(()=>navigation(ticket(f),text,ledger),/ambiguous_target/)
 })

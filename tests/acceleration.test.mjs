@@ -144,7 +144,7 @@ test('a process restart during planning invalidates the next write before dispat
 test('PID delivery for web setText needs a single proven replacement, never HID or native fields',async()=>{
   const t=generic({frame:web})
   await t.c.call('observe')
-  const f=t.state.frame,[field]=independentFields(f)
+  const f=structuredClone(t.state.frame),[field]=independentFields(f)
   const input={action:'setText',ref:field.ref,text:'A'}
   const step={delivery:'pid',deliveryPolicy:'ax_only',performed:{grounding:'keyboard-events'},outcome:'worked',evidence:{value:'A'}}
   const check=(steps,extra)=>expectedDelivery(f,input,{steps,...extra},true)
@@ -214,4 +214,98 @@ test('a missing window exhausts three read-only probes, then stops',async()=>{
   assert.deepEqual(t.state.access,['read','write','read','read','read'])
   assert.equal(t.state.writes.length,1)
   await t.flow.stop()
+})
+
+test('a signed instance replacement during single-step observation blocks the pending write',async()=>{
+  const t=generic({hook(phase,s){
+    if(phase==='read'&&s.reads===1)s.instance='replacement'
+  }})
+  try{
+    await t.c.call('observe')
+    const result=await t.write(0)
+    assert.equal(result.reason,'target_changed')
+    assert.equal(result.attempts,0)
+    assert.deepEqual(t.state.writes,[])
+  }finally{await t.flow.stop()}
+})
+
+test('cached document and field results cannot be edited through a caller-owned view',async()=>{
+  const t=generic({frame:web})
+  try{
+    await t.c.call('observe')
+    const frame=t.state.frame
+    const page=documentScope(frame)
+    page.web.clear()
+    page.url.hostname='localhost'
+    page.key='different'
+    independentFields(frame).splice(0)
+    const actual=documentScope(frame)
+    assert.notEqual(actual.key,'different')
+    assert.equal(actual.url.hostname,'example.org')
+    assert.ok(actual.web.size>0)
+    assert.equal(independentFields(frame).length,2)
+  }finally{await t.flow.stop()}
+})
+
+// Two sibling native panes. Every real field and its ref come from the
+// receiver fixture; the added search field is never a valid receiver target.
+function withSidebar(f){
+  const root=f.nodes[0]
+  const extra=(role,id,parent,box)=>({...root,role,identifier:id,label:id,ref:'@e'+id+root.ref.slice(2),parent,box,can:[]})
+  const split=extra('SplitGroup','9001',root.ref,[0,0,440,400])
+  const side=extra('Group','9002',split.ref,[0,0,140,400])
+  const main=extra('ScrollArea','9003',split.ref,[150,0,290,400])
+  const search={...extra('TextField','9004',side.ref,[5,8,130,24]),label:'搜索',identifier:'sidebarSearch',
+    subrole:'AXSearchField',can:['typeText','setText']}
+  for(const n of f.nodes.slice(1))n.parent=main.ref
+  f.nodes.splice(1,0,split,side,search,main)
+  return {side,main,search}
+}
+const sidebarConfig=settings({PI_SKYDIVE_PLAN:'auto',PI_SKYDIVE_SIDEBAR:'isolated'})
+
+test('isolated sidebar stays opt-in and never becomes a Direct target',async()=>{
+  for(const enabled of [false,true]){
+    const t=generic({frame:withSidebar,config:enabled?sidebarConfig:{plan:'auto'}})
+    try{
+      await t.c.call('observe')
+      assert.equal(t.c.view.nextRun?.mode,enabled?'direct':undefined)
+      assert.equal(independentFields(t.state.frame).length,0)
+      if(enabled){
+        const out=await t.c.call('run',t.c.view.nextRun)
+        assert.equal(out.state,'verified',out.reason)
+        assert.deepEqual(t.state.writes.map(w=>w.j),[0,1])
+      }
+    }finally{await t.flow.stop()}
+  }
+})
+
+test('a search field in the form, uncertain focus, overlapping panes and sensitive controls keep Direct unavailable',async()=>{
+  for(const change of [p=>p.search.parent=p.main.ref,p=>p.search.focus=true,p=>p.search.value='active',
+    p=>p.search.subrole='',p=>p.search.identifier='passwordSearch',p=>p.side.box[2]=170,
+    p=>p.main.identifier='',(p,f)=>f.nodes.at(-1).label='密码',(p,f)=>f.nodes.at(-1).box=[5,35,100,22],
+    (p,f)=>f.nodes.push({...p.search,ref:'@e9008'})]){
+    const t=generic({config:sidebarConfig,frame:f=>change(withSidebar(f),f)})
+    try{
+      await t.c.call('observe')
+      assert.equal(t.c.view.nextRun,undefined,change.toString())
+      assert.equal(t.state.writes.length,0)
+    }finally{await t.flow.stop()}
+  }
+})
+
+test('sidebar anchoring is checked at preflight and after each write even with different refs',async()=>{
+  for(const after of [0,1]){
+    const t=generic({config:sidebarConfig,frame(f,s){
+      const {side}=withSidebar(f)
+      if(s.reads>1&&s.writes.length===after)side.identifier='another-pane'
+    }})
+    try{
+      await t.c.call('observe')
+      assert.equal(t.c.view.nextRun.mode,'direct')
+      const out=await t.c.call('run',t.c.view.nextRun)
+      assert.equal(out.state,after?'unverified':'paused')
+      assert.equal(out.reason,'sidebar_changed')
+      assert.equal(t.state.writes.length,after)
+    }finally{await t.flow.stop()}
+  }
 })

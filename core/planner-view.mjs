@@ -1,3 +1,4 @@
+import {normal} from './observe.mjs'
 import {requireThat as check} from './policy.mjs'
 import {independentFields} from './acceleration.mjs'
 import {localDocument} from './direct.mjs'
@@ -24,6 +25,27 @@ export function locateGroup(frame,label){
     new Set(options.map(n=>n.label)).size===options.length,'ambiguous_group')
   check(options.filter(toggleState).length===1,'selection_unconfirmed')
   return {group,options}
+}
+
+// A show-only request can expose one related, passive group. Its existing
+// default is evidence for the final read, never a target for the planner.
+export function displayedGroup(before,after,checkbox){
+  if(after.nodes.length<=before.nodes.length)return
+  const group=after.nodes[after.nodes.indexOf(checkbox)+1]
+  if(group?.role!=='RadioGroup'||!checkbox.parent||group.parent!==checkbox.parent)return
+  const label=normal(group.label)
+  const match=/^(显示|展开|show |expand |reveal )(.{2,})$/u.exec(normal(checkbox.label))
+  if(!match||!label.startsWith(match[2])||label.length>96||
+    match[1].endsWith(' ')&&/^\w/.test(label.slice(match[2].length)))return
+  const named=n=>['RadioGroup','Group'].includes(n.role)&&normal(n.label)===label
+  if(before.nodes.some(named)||after.nodes.filter(named).length!==1)return
+  const {options}=locateGroup(after,group.label)
+  if(group.can.length||group.value||group.selected||group.selectable||options.length>32||
+    options.some(n=>n.selected||n.can.length!==1||n.can[0]!=='press')||
+    new Set(options.map(n=>normal(n.label))).size!==options.length)return
+  const rows=[group,...options]
+  if(rows.length!==after.nodes.length-before.nodes.length||rows.some(n=>n.focus||n.picture||!normal(n.label)||restricted.test(normal(n.label+' '+n.identifier))))return
+  return rows
 }
 
 export function binding(frame,g){
@@ -55,11 +77,33 @@ export function binding(frame,g){
   check(false,'unsupported_goal')
 }
 
+// Only the user's ordered goals survive a refresh, never a control ref.
+// Bind every visible target before admitting even the first write.
+export function localSteps(frame,goals){
+  const bindings=goals.map(g=>binding(frame,g))
+  let end=goals.length
+  if(bindings.some(b=>b.missing)){
+    const openers=goals.filter((g,i)=>g.op==='ensure'&&g.value&&!bindings[i].done)
+    check(openers.length,'missing_group')
+    check(openers.length===1,'ambiguous_dependency')
+    const opener=goals.indexOf(openers[0])
+    check(opener<bindings.findIndex(b=>b.missing),'invalid_order')
+    // Re-plan immediately after the one authorized reveal. If it didn't
+    // happen, no later independent step may run on the old layout.
+    end=opener+1
+  }
+  return goals.slice(0,end).filter((_,i)=>!bindings[i].done)
+}
+
 export function semanticGoals(ticket,user){
   const {frame,app}=ticket
   check(!ticket.visual&&localDocument(frame),'scope_required')
   const goals=scopedGoals(user,app,frame.root)
   check(goals.some(g=>g.op!=='set')&&goals.every(g=>!restricted.test(g.label)&&g.op!=='copy'),'unsupported_goal')
+  if(ticket.policy?.autonomous==='local'){
+    localSteps(frame,goals)
+    return goals
+  }
   for(const g of goals){
     const b=binding(frame,g)
     if(b.missing)check(goals.some(t=>t.op==='ensure'&&t.value&&!binding(frame,t).done),'missing_group')
@@ -69,11 +113,12 @@ export function semanticGoals(ticket,user){
 export function semanticGrant(r,ticket,user,config,ctx){
   const base=ticketRequest(r,ticket,config)
   const items=semanticGoals(ticket,user)
-  check(['batch','shadow','stream'].includes(config.autonomous)&&ctx?.model&&ctx.modelRegistry?.streamSimple&&
-    ctx.modelRegistry.hasConfiguredAuth?.(ctx.model)!==false,'missing_model')
+  check(config.autonomous==='local'||['batch','shadow','stream'].includes(config.autonomous)&&ctx?.model&&
+    ctx.modelRegistry?.streamSimple&&ctx.modelRegistry.hasConfiguredAuth?.(ctx.model)!==false,'missing_model')
   const transport=config.autonomous==='stream'&&!['deepseek','skydive-replay','daily-check'].includes(ctx.model.provider)?'batch':config.autonomous
-  check(items.filter(g=>g.op!=='expect'&&!binding(ticket.frame,g).done).length<=base.writes,'invalid_limits')
-  return {...base,transport,items,model:ctx.model}
+  const pending=items.filter(g=>g.op!=='expect'&&!binding(ticket.frame,g).done).length
+  check(pending<=base.writes,'invalid_limits')
+  return {...base,transport,items,model:ctx?.model,readOnly:transport==='shadow'||pending===0}
 }
 
 // All selectors in the prompt are short-lived aliases. The map and the

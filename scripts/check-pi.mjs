@@ -9,12 +9,32 @@ const extension = fileURLToPath(new URL('../extensions/pi-dive.ts', import.meta.
 try {
   writeFileSync(dir + '/audit.ts', `
     import { writeFileSync } from 'node:fs'
+    import assert from 'node:assert/strict'
+    import { restoreV3Schema, v3InputSchema } from '${core}/../extensions/flow.ts'
+    import { actions } from '${core}/surface.mjs'
     import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
     import { modelPlanner, fixturePlanner } from '${core}/planner.mjs'
     import { run } from '${core}/controller.mjs'
     import { taskFor } from '${core}/policy.mjs'
     import { Simulation } from '${core}/../drivers/simulated.mjs'
     export default function (pi) {
+      for(const plan of ['auto','step','stream']){
+        const schema=v3InputSchema(actions,plan)
+        const empty={type:'object',properties:{},required:[]}
+        const payload={tools:[{name:'other',input_schema:empty},{name:'dive_task',input_schema:empty}],messages:[]}
+        const fixed=restoreV3Schema(payload,schema)
+        assert.equal(fixed.tools[0],payload.tools[0])
+        assert.equal(fixed.messages,payload.messages)
+        assert.equal(payload.tools[1].input_schema,empty)
+        assert.equal(restoreV3Schema(fixed,schema),undefined)
+        assert.equal(restoreV3Schema({tools:[{name:'dive_task',input_schema:{...empty,anyOf:[{}]}}]},schema),undefined)
+        assert.equal(restoreV3Schema({tools:[{type:'function',function:{name:'dive_task'}}]},schema),undefined)
+        const props=fixed.tools[1].input_schema.properties
+        assert.ok(props.appHint && props.action && props.version.const===3)
+        assert.equal(props.op.anyOf.some(o=>o.const==='run'),plan!=='step')
+        assert.equal(!!props.targets,plan==='stream')
+        assert.equal(!!props.mode,plan!=='step')
+      }
       const task = taskFor('7+2')
       const cost = {input:0,output:0,cacheRead:0,cacheWrite:0}
       pi.registerProvider('dive-local',{
@@ -62,5 +82,5 @@ try {
   assert.equal(result.state,'preview',JSON.stringify(result))
   assert.equal(result.verified,4)
   assert.equal(result.usage.totalTokens,25)
-  console.log('PASS Pi isolated RPC registration, nested model stream, readback and usage')
+  console.log('PASS Pi V3 provider schemas, isolated RPC registration, nested model stream, readback and usage')
 } finally { rmSync(dir, {recursive:true, force:true}) }

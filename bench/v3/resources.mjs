@@ -33,7 +33,7 @@ try{
     const session=createSession(testedPi,{config,sink:e=>metrics.push(e)})
     const ctx={mode:'tui',hasUI:true,ui:{setStatus(){}}}
     const signal=AbortSignal.timeout(80000)
-    const call=(id,params)=>session.desktopTask({ctx,enabled:true,daily:{},id,signal,
+    const call=(id,params)=>session.desktopTask({ctx,enabled:true,daily:{},id,signal,userText:'测试浮窗点击',
       raw:{version:3,appHint,windowTitle:title,...params}})
     assert.equal(session.history().length,0)
     try{

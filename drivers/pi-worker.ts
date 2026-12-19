@@ -1,7 +1,7 @@
 import {requestGate,capabilities,protocol} from './lease.mjs'
 // Launched by daily.mjs with a private IPC pipe and a blank Pi profile.
 // The local provider issues one fixed call and never sees a desktop payload.
-import {inspectVisual,visualDispatch} from './visual-session.mjs'
+import {createVisualOCR,inspectVisual,visualDispatch} from './visual-session.mjs'
 import {VERSION} from '@earendil-works/pi-coding-agent'
 import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
 import {Type} from 'typebox'
@@ -41,8 +41,10 @@ export default function localWorker(pi){
       const active=AbortSignal.any([life.signal,signal,AbortSignal.timeout(180000)].filter(Boolean))
       const leaseId=process.env.SKY_LEASE_ID,capability=capabilities(process.env)
       const connection=requestGate(leaseId,capability)
+      const ocr=createVisualOCR()
       let candidates,frame,lookId,visualSession,checkMain,scope,readbackOrigin,previewed=false
       const scrub=()=>{
+        ocr.clear()
         candidates=frame=lookId=visualSession=checkMain=scope=readbackOrigin=undefined
         previewed=false
       }
@@ -191,20 +193,21 @@ export default function localWorker(pi){
             const image=visual?reply.result.content.find(c=>c.type==='image'):undefined
             if(visual)check(image?.data?.length&&image.data.length<=16*1024*1024,'no_image')
             const x=d.execution
+            const visualHash=image?digest(image.data):undefined
             let tiles
             visualSession=undefined
             if(image){
               const {currentPlatformBackend:platform}=await import(platformEntry)
               const results=await Promise.all([
                 pixelTiles(image,frame.size,active),
-                inspectVisual(platform,frame,image,active,readbackOrigin,checkClick)
+                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash})
               ])
               tiles=results[0]
               visualSession=results[1]
               readbackOrigin=undefined
             }
-            replyToParent({value:{frame,tiles,alternate:visualSession?.alternate,alternateHash:visualSession?.alternateHash,visualHash:image?digest(image.data):undefined,
-              image:process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
+            replyToParent({value:{frame,tiles,alternate:visualSession?.alternate,alternateHash:visualSession?.alternateHash,visualHash,
+              image:!checkClick&&process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
               outcome:x?.outcome,delivery:x?.steps?.[0]?.delivery}})
             return
           }
