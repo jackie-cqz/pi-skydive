@@ -12,12 +12,18 @@ const grammar=[
 
 export function planner(ctx,model,input,signal,instructions=grammar,image,single=false){
   check(ctx.model===model&&model&&ctx.modelRegistry?.streamSimple,'missing_model')
-  const deepseek=model.provider==='deepseek'
-  const systemPrompt=instructions+(!deepseek?'':single?'\nAfter the one JSON line append a separate line containing only <END>.':'\nOutput a mandatory final sentinel line <END> after the JSON lines. Example ending (use refresh instead of finish when required):\n{"op":"finish"}\n<END>')
+  // A gateway may drop the final LF. Stop at the next line's sentinel
+  // on the wire. Never manufacture a terminator for a truncated response.
+  const official=model.provider==='deepseek'
+  const flash=model.id==='deepseek-v4-flash'
+  const messages=model.api==='anthropic-messages'
+  const sentinel=official||flash&&(messages||model.api==='openai-completions')
+  const systemPrompt=instructions+(!sentinel?'':single?'\nAfter the one JSON line append a separate line containing only <END>.':'\nOutput a mandatory final sentinel line <END> after the JSON lines. Example ending (use refresh instead of finish when required):\n{"op":"finish"}\n<END>')
   return ctx.modelRegistry.streamSimple(model,{systemPrompt,
     messages:[{role:'user',content:image?[{type:'text',text:JSON.stringify(input)},image]:JSON.stringify(input),timestamp:Date.now()}]},{
     signal,maxTokens:1024,timeoutMs:25000,maxRetries:0,
-    ...(deepseek?{onPayload:p=>({...p,thinking:{type:'disabled'},stop:['<END>']})}:{})
+    ...(sentinel?{onPayload:p=>messages?{...p,stop_sequences:['<END>']}:
+      {...p,...(official?{thinking:{type:'disabled'}}:{}),stop:['<END>']}}:{})
   })
 }
 

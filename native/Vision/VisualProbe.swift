@@ -124,10 +124,24 @@ if op=="patch" {
 }
 guard op=="blink",let encoded=try JSONSerialization.jsonObject(with:data) as? [String],
       (4...8).contains(encoded.count) else {exit(2)}
-let images=encoded.map{decode(Data(base64Encoded:$0) ?? Data())}
+// Identical JPEGs share one decoded bitmap. Keep the original time slots
+// for the change/return test, phase hashes and the alternate-frame index.
+var slots=[String:Int](),timeline=[Int](),positions=[UInt8](),images=[CGImage]()
+for (i,jpeg) in encoded.enumerated() {
+    let slot=slots[jpeg] ?? images.count
+    if slot==images.count {
+        slots[jpeg]=slot
+        images.append(decode(Data(base64Encoded:jpeg) ?? Data()))
+        positions.append(0)
+    }
+    timeline.append(slot)
+    positions[slot] |= 1<<i
+}
+guard images.count>1 else {emit([:])}
 let w=images[0].width,h=images[0].height
 let frames=images.map{render($0,w,h)}
-let pixels=frames.map{$0.data!.assumingMemoryBound(to:UInt8.self)}
+let distinct=frames.map{$0.data!.assumingMemoryBound(to:UInt8.self)}
+let pixels=timeline.map{distinct[$0]}
 // Detect a thin vertical stroke that appears AND disappears in a short burst.
 // Group by temporal pattern to exclude one-way changes and animations.
 var mask=[UInt8](repeating:0,count:w*h)
@@ -135,10 +149,10 @@ for i in 0..<(w*h) {
     let j=i*4
     let first=pixels[0]
     var bits:UInt8=0
-    for t in 1..<pixels.count {
-        let next=pixels[t]
+    for t in 1..<distinct.count {
+        let next=distinct[t]
         let delta=abs(Int(first[j])-Int(next[j]))+abs(Int(first[j+1])-Int(next[j+1]))+abs(Int(first[j+2])-Int(next[j+2]))
-        if delta>118 {bits |= 1<<t}
+        if delta>118 {bits |= positions[t]}
     }
     // A differing sample must be followed by a return to the initial state.
     if bits != 0 {
@@ -201,7 +215,7 @@ func uniformStrip()->[Int]? {
 }
 withExtendedLifetime(frames) {
     let phases=[patch(pixels[0],w,h,c),patch(pixels[changed],w,h,c)].sorted()
-    guard phases.contains(patch(pixels[frames.count-1],w,h,c)) else {emit([:])}
+    guard phases.contains(patch(pixels[pixels.count-1],w,h,c)) else {emit([:])}
     var result:[String:Any]=["box":c,"phases":phases,"alternate":changed]
     if args.dropFirst().first=="detail" {
         // Compare both phases at the old insertion point. Mere blinking
@@ -216,9 +230,9 @@ withExtendedLifetime(frames) {
         // Observe the same line in both actual frames, without synthesizing pixels.
         var words=[[String:Any]]()
         for i in [0,changed] {
-            words+=(try? recognize(images[i],region:line)) ?? []
+            words+=(try? recognize(images[timeline[i]],region:line)) ?? []
             let small=CGRect(x:c[0]-lineHeight*4/5,y:c[1]-lineHeight*3/5,width:lineHeight*2,height:lineHeight*2+1)
-            words+=(try? recognize(images[i],region:small)) ?? []
+            words+=(try? recognize(images[timeline[i]],region:small)) ?? []
         }
         result["line"]=words
         if words.isEmpty,let strip=uniformStrip(){result["uniformBox"]=strip}

@@ -5,6 +5,7 @@ import {controlState} from './progress.mjs'
 import {Fault,requireThat as check} from './policy.mjs'
 import {prepare,digest,identity} from './surface.mjs'
 import {documentScope} from './acceleration.mjs'
+import {stable} from './transitions.mjs'
 
 const same=(a,b)=>digest(a)===digest(b)
 // A click outside the old caret's neighbouring tiles does not need a
@@ -71,7 +72,29 @@ export function bind(previous,current,requested,metrics={}){
   return action
 }
 
-export function executor({invoke,root,visual,active,signal,insertions,effects,stats,trace,dispatch,recover,delay=180}){
+// A matching delivery can shorten the wait, never replace readback. For web
+// edits the keyboard event may also move focus to the field it just wrote.
+function matchesEdit(before,ack,action){
+  const page=documentScope(before)
+  if(!page||page.key!==documentScope(ack.frame)?.key||
+    ack.delivery!==(page.web?'pid':'ax'))return false
+  const prior=ack.delivery==='pid'?afterWebEdit(before,ack.frame,action.ref):before
+  return rebind(prior,ack.frame,action.ref,true)?.value===action.text&&
+    compatible(prior,ack.frame,new Map([[action.ref,action.text]]))
+}
+
+function stillPending(before,frame,action,web){
+  const prior=web?afterWebEdit(before,frame,action.ref):before
+  const previous=before.nodes.find(n=>n.ref===action.ref)
+  const field=rebind(prior,frame,action.ref,true)
+  if(!field||field.value!==previous.value)return false
+  // A complete, unchanged document is required even for a read-only retry.
+  // A competing edit or a partial value goes straight to verification.
+  stable(prior,frame)
+  return true
+}
+
+export function executor({invoke,root,visual,active,signal,insertions,effects,stats,trace,dispatch,recover,allow,moreWrites,earlyUntil=0,delay=180}){
   let current,busy=false
   async function observe(checkClick=false){
     active()
@@ -83,15 +106,40 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
     trace.mark('observeReady')
     return current=value
   }
-  async function readback(ack){
+  async function readback(ack,before,action){
     root=ack.frame.root
-    if(delay)await sleep(delay,undefined,{signal})
-    return observe()
+    const start=performance.now(),earlyMs=32
+    const immediate=stats.verified<earlyUntil&&ack.delivery==='ax'&&root.profile===before.root.profile
+    const adaptive=moreWrites&&!stats.recovered&&!visual&&delay>earlyMs
+    const canProbe=delay&&action.action==='setText'&&ack.outcome==='worked'&&
+      (immediate||adaptive)&&matchesEdit(before,ack,action)
+    const sample=async deadline=>{
+      const left=deadline-(performance.now()-start)
+      if(left>0)await sleep(Math.ceil(left),undefined,{signal})
+      return observe()
+    }
+    if(!canProbe)return sample(delay)
+    // Deadlines are relative to the response, so a slow observation
+    // consumes the wait budget. Never shorten the last field's wait.
+    if(immediate||(!stats.readbackLag&&moreWrites(before,action))){
+      trace.mark(immediate?'readbackProbe':'readbackEarly')
+      const probe=await sample(immediate?0:earlyMs)
+      if(!stillPending(before,probe.frame,action,ack.delivery==='pid'))return probe
+      if(immediate)return sample(delay)
+      stats.readbackLag=1
+      trace.mark('readbackLag')
+    }
+    const settled=await sample(delay)
+    if(!stillPending(before,settled.frame,action,ack.delivery==='pid'))return settled
+    if(!stats.readbackLag)trace.mark('readbackLag')
+    stats.readbackLag=1
+    return sample(delay+Math.min(2*delay,240))
   }
   async function executeOne(snapshot,request,validate=()=>{},transition){
     active()
     check(!busy&&current===snapshot,'stale_state')
     const before=current.frame,action=prepare(before,request)
+    check(!allow||allow(before,action),'user_restricted')
     const target=before.nodes.find(n=>n.ref===action.ref)
     const visualText=action.action==='visualType'
     if(action.action==='setText'&&target.value===action.text)
@@ -132,7 +180,7 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
         dispatch(undefined)
         return {state:'paused',extra:{reason:ack.blocked}}
       }
-      if(!recovered)next=await readback(ack)
+      if(!recovered)next=await readback(ack,before,wire)
       const after=next.frame
       active()
       check(same(identity(before.root),identity(after.root)),'target_changed')

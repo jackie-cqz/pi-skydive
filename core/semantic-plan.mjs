@@ -14,6 +14,7 @@ export async function plan({ctx,scope,projection,signal,trace,active,offer,usage
   const seen=new Set(view.verified)
   const ending=view.goal.some(g=>g.missing)?'refresh':'finish'
   const instructions=grammar+'\nThe current plan must end with {"op":"'+ending+'"} unless blocked. '+
+    (view.goal.length===1&&ending==='finish'?'Even one ready goal needs TWO JSON lines: the action on line 1, then {"op":"finish"} on line 2. ':'')+
     'A target like v1 is a bound local value. Emit set without its value. A missing group is expected, not a blocker.'
   const source=planner(ctx,scope.model,view,signal,instructions)
   return consume({source,signal,trace,active,usage,offer,fail,mode:scope.transport,

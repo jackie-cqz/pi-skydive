@@ -11,10 +11,10 @@ with tempfile.TemporaryDirectory(dir='/private/tmp',prefix='sky-tui-') as tmp:
     fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',60,200,0,0))
     env={k:os.environ[k] for k in ('PATH','HOME','SKY_TRIAL')}
     env.update(TMPDIR=tmp,TERM='xterm-256color')
-    if spec.get('profile') in ('direct','batch','stream','shadow','transfer','step'):
+    if spec.get('profile') in ('direct','local','batch','stream','shadow','transfer','step'):
         mode=spec['profile']
         env.update(PI_SKYDIVE_PLAN='auto',
-                   PI_SKYDIVE_AUTONOMOUS=mode if mode in ('batch','stream','shadow') else 'off')
+                   PI_SKYDIVE_AUTONOMOUS=mode if mode in ('local','batch','stream','shadow') else 'off')
     if measure:env.update(PI_SKYDIVE_TRACE='metrics')
     host=subprocess.Popen(['pi',*(['--no-extensions'] if measure else []),'--no-session','--no-mcp','--no-context-files','--no-skills',
         '--no-prompt-templates','--no-themes','--no-builtin-tools','--tui-mode','regular',

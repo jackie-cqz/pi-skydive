@@ -14,7 +14,7 @@ function data(children){
   return {status:'ok',view:'full',capture:{stateId:'A',width:640,height:480},target:window,
     outline:{root:node(1,'Window',{children})}}
 }
-function fixture(userText){
+function fixture(userText='执行示例操作'){
   const f={writes:[],windows:[window],value:'',hash:'pixels',opens:0,closed:0}
   const read=()=>{
     const tree=data([node(2,'TextField',{title:'内容',value:f.value,canSetValue:!f.typeOnly,focused:true,isTextInput:true}),
@@ -23,7 +23,7 @@ function fixture(userText){
     const frame=surface(tree,root)
     frame.visual=true
     f.decorate?.(frame)
-    return {frame,tiles:f.tiles,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:'image-marker'}}
+    return {frame,tiles:f.tiles,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:f.image??'image-marker'}}
   }
   const flow=createFlow({
     runningApp:async()=>({bundleId:q.bundleId}),
@@ -59,6 +59,16 @@ function fixture(userText){
     act:(v,action,params)=>invoke({op:'act',frame:v.data.frame,action,...params})}
 }
 const send={action:'press',ref:'@e3'}
+
+test('a visible send button cannot override a draft restriction',async()=>{
+  const {f,act,observe,flow}=fixture('在 Example 中内容填成「草稿」，不要发送')
+  try{
+    const result=await act(await observe(),send)
+    assert.equal(result.reason,'user_restricted')
+    assert.equal(result.attempts,0)
+    assert.deepEqual(f.writes,[])
+  }finally{await flow.stop()}
+})
 
 async function openedCatalog(userText){
   const {f,act,observe,flow}=fixture(userText)
@@ -229,6 +239,24 @@ test('no guessed window, stale target or unobserved reference',async()=>{
   assert.equal(f.writes.length,0)
 })
 
+test('repeated screenshot bytes share only the latest image in the current context',async()=>{
+  const {f,flow,invoke}=fixture()
+  f.observations=[]
+  const look=async()=> (await invoke({op:'observe',vision:true},true)).m
+  const a=await look(),b=await look()
+  const sizes=(...messages)=>flow.context(messages).messages.map(m=>m.content.length)
+  assert.deepEqual(sizes(a,b),[2,3])
+  assert.deepEqual(sizes(a),[3])
+  assert.deepEqual(flow.context([a,{role:'user'},b]).messages[0],a)
+  f.hash='different'
+  const c=await look()
+  f.image='different bytes'
+  const d=await look()
+  assert.deepEqual(sizes(a,b,c,d),[2,3,3,3])
+  assert.equal(f.observations.length,4)
+  assert.equal(a.content.length,1)
+})
+
 test('visual payload is opt-in, changed pixels stop click even if AX is unchanged',async()=>{
   const {f,invoke,act}=fixture()
   const view=await invoke({op:'observe',vision:true},true)
@@ -301,7 +329,7 @@ test('activation and reading use the same canonical app even with a duplicate he
     ['计算器','com.apple.calculator'],['Daily Editor','Daily Editor']]){
     flow.reset() // each app is an independent request
     for(const op of ['open','task']){
-      await flow.run({id:op,raw:{version:3,op,appHint,goal:'打开应用查找并发送'},signal:new AbortController().signal})
+      await flow.run({id:op,userText:'打开应用',raw:{version:3,op,appHint,goal:'打开应用查找并发送'},signal:new AbortController().signal})
       assert.equal(lookups.at(-1),expected)
     }
   }
@@ -502,7 +530,7 @@ test('app list success does not obscure the last window failure on call twelve',
   const plan=['open','windows','observe','apps','open','windows','open','windows','observe','windows','windows','apps']
   let out
   for(const [i,op] of plan.entries()){
-    out=await flow.run({id:String(i),signal:new AbortController().signal,
+    out=await flow.run({id:String(i),userText:'打开应用',signal:new AbortController().signal,
       raw:{op,version:3,appHint:op==='apps'?undefined:'Sample'+(i%3),...(op==='observe'?{windowId:22}:{})}})
     assert.equal(!!out.terminate,i===11)
   }

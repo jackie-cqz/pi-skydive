@@ -68,3 +68,86 @@ test('recommended runs have one complete argument object and cannot be replaced 
     }finally{await flow.stop()}
   }
 })
+
+function requestFor(id,api){
+  const name='dive_task',other={name:'other'}
+  if(api==='chat')return {tools:[other,{type:'function',function:{name,parameters:{}}}],messages:[
+    {role:'assistant',tool_calls:[{id,type:'function',function:{name}}]},
+    {role:'tool',tool_call_id:id,content:'observed'}]}
+  if(api==='responses')return {tools:[other,{type:'function',name,parameters:{}}],input:[
+    {type:'function_call',call_id:id,name},{type:'function_call_output',call_id:id,output:'observed'}]}
+  return {tools:[other,{name,input_schema:{},cache_control:{type:'ephemeral'}}],messages:[
+    {role:'assistant',content:[{type:'thinking'},{type:'tool_use',name,id}]},
+    {role:'user',content:[{type:'tool_result',tool_use_id:id,is_error:false}]}]}
+}
+
+test('only the matching live observation narrows the provider schema to its exact nextRun',async()=>{
+  const {api,state}=fixture(2)
+  const flow=createFlow(api,{config:configFor('F')})
+  const c=client(flow,form,{userText:request(2)})
+  try{
+    await c.call('observe')
+    for(const api of ['messages','chat','responses']){
+      const payload=requestFor('call-1',api)
+      const before=structuredClone(payload)
+      const out=flow.answerRequest(payload)
+      assert.ok(out,api)
+      const [other,tool]=out.tools
+      const schema=tool.input_schema??tool.function?.parameters??tool.parameters
+      assert.deepEqual(Object.keys(schema.properties).sort(),Object.keys(c.view.nextRun).sort())
+      assert.deepEqual(schema.required.slice().sort(),Object.keys(c.view.nextRun).sort())
+      for(const [k,v] of Object.entries(c.view.nextRun))assert.deepEqual(schema.properties[k].enum,[v])
+      assert.equal(schema.additionalProperties,false)
+      assert.equal(out.tool_choice,undefined)
+      assert.equal(other,payload.tools[0])
+      assert.deepEqual(tool.cache_control,payload.tools[1].cache_control)
+      assert.deepEqual(payload,before)
+      assert.equal(flow.answerRequest(requestFor('unknown',api)),undefined)
+    }
+    assert.deepEqual(state.writes,[])
+    assert.equal((await c.call('run',c.view.nextRun)).state,'verified')
+    assert.equal(flow.answerRequest(requestFor('call-1')),undefined)
+    assert.equal(state.writes.length,2)
+  }finally{await flow.stop()}
+})
+
+test('no nextRun projection on mixed calls, errors, new user input, reset or a replaced ticket',async()=>{
+  const {api}=fixture(2)
+  const flow=createFlow(api,{config:configFor('F')})
+  const c=client(flow,form,{userText:request(2)})
+  try{
+    await c.call('observe')
+    for(const change of [
+      p=>p.messages[0].content.push({type:'tool_use',id:'two',name:'other'}),
+      p=>p.messages[1].content.push({type:'text',text:'wait'}),
+      p=>p.messages[1].content[0].is_error=true,
+      p=>p.messages[0].content[1].name='other',
+      p=>p.messages.push({role:'user',content:'wait'}),
+      p=>p.tools.push(p.tools[1])
+    ]){
+      const payload=requestFor('call-1')
+      change(payload)
+      assert.equal(flow.answerRequest(payload),undefined)
+    }
+    await c.call('observe')
+    assert.equal(flow.answerRequest(requestFor('call-1')),undefined)
+    assert.ok(flow.answerRequest(requestFor('call-2')))
+    await flow.reset()
+    assert.equal(flow.answerRequest(requestFor('call-2')),undefined)
+  }finally{await flow.stop()}
+})
+
+test('a noncompliant act still burns its grant and never replays it as a run',async()=>{
+  const {api,state}=fixture(2)
+  const flow=createFlow(api,{config:configFor('F')})
+  const c=client(flow,form,{userText:request(2)})
+  try{
+    await c.call('observe')
+    const raw=c.view.nextRun
+    assert.equal((await c.call('act',{action:{action:'setText',ref:'@e2',text:values[0]}})).reason,'run_required')
+    assert.equal(flow.answerRequest(requestFor('call-1')),undefined)
+    const retry=await flow.run({id:'retry',raw,userText:request(2)})
+    assert.equal(retry.details.reason,'stale_frame')
+    assert.deepEqual(state.writes,[])
+  }finally{await flow.stop()}
+})

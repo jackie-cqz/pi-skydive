@@ -24,6 +24,20 @@ npm run test:reload
 
 [测试样本](../../tests/fixtures/)只供离线断言使用。读取样本通过的测试不能替代在当前机器上的实机验证。依赖旧 Git 对象或本地日志的历史复算脚本不属于默认测试。
 
+## 执行性能对照
+
+`npm run bench:v3:execution` 在同一进程中依次运行两种配置，默认对照本版本固定回读延迟、关闭索引和试点时的表现。每组先预热一对，再交替先后顺序跑 7 对。也可指定可信的基线源码目录和对照次数。下面的命令用独立目录读取 0.12.0 的执行器，保留当前工作区。
+
+```sh
+base=$(mktemp -d)
+git archive f23d321 | tar -xf - -C "$base"
+npm run --silent bench:v3:execution -- "$base" 20
+```
+
+每轮从首次观察计时到工具返回，输出毫秒计的 P50、P95、各次完整观察数和 P50 降幅。脚本断言四项写入的顺序、最终值、核验数、未知数、进程检查次数和模型请求次数。千节点和百节点组使用合成静态文本，关掉等待，测量执行器开销。七节点组保留默认延迟。仅 `profile: true` 组在新版开启两项 Direct 试点，模拟已校验的接收端。
+
+`reads` 只计 `observe_ui`，不含枚举窗口、查询进程和写入响应自带的快照。普通七节点组在新版使用自适应等待，仍需 11 次完整观察。稳定四字段试点执行 7 次完整观察，包括首次观察、进入任务复查、逐项独立回读 4 次、最后单独复查 1 次。模拟数据无法反映真实桌面的辅助功能读取延迟和模型生成时间。
+
 ## 扩展回放
 
 ```sh
@@ -51,6 +65,18 @@ node bench/v3/receipts.mjs --native
 node bench/v3/daily.mjs --native --step --cold
 node bench/v3/daily.mjs --native --step
 node bench/v3/daily.mjs --native
+```
+
+## 本地混合规划
+
+准备好下文的草稿程序和数字状态助手后，可运行以下原生检查。执行器不提供模型接口，检查接收端的真实操作、最终状态和内部请求次数。切换到 `--paid-deepseek` 后外层 Pi 会实际调用模型。
+
+```sh
+node bench/v3/accept.mjs fold local --native
+node bench/v3/accept.mjs ready local --native
+node bench/v3/accept.mjs satisfied local --native
+node bench/v3/accept.mjs ambiguous local --native
+node bench/v3/accept.mjs prefs local --native
 ```
 
 ## 真实模型验证

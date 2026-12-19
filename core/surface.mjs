@@ -100,8 +100,10 @@ export function surface(d,root,previous){
 
 export function page(frame,{query='',offset=0,textOffset=0}={}){
   check(Number.isSafeInteger(textOffset)&&textOffset>=0&&Number.isSafeInteger(offset)&&offset>=0,'invalid_offset')
-  const items=frame.nodes.filter(n=>!query||n.ref===query||[n.label,n.role,n.value,n.identifier,...n.ocr.map(t=>t.text)]
-    .some(s=>normal(s).includes(normal(query))))
+  const needle=query&&normal(query)
+  const matches=s=>normal(s).includes(needle)
+  const items=query?frame.nodes.filter(n=>n.ref===query||matches(n.label)||matches(n.role)||
+    matches(n.value)||matches(n.identifier)||n.ocr.some(t=>matches(t.text))):frame.nodes
   const controls=[]
   let budget=18000
   for(const n of items.slice(offset,offset+120)){
@@ -152,6 +154,20 @@ export function focusedEditor(frame,node){
 
 export const needsDrive=action=>['click','moveMouse','scroll','drag'].includes(action)
 export const actions=['visualType','press','click','setText','typeText','keypress','scroll','drag','moveMouse']
+
+// A model-picked ref proves which node it chose, not which of two
+// identically named editors the user meant. Count disabled peers too.
+export function ambiguousField(frame,label){
+  const name=normal(label??'')
+  if(!name)return false
+  let matches=0
+  for(const n of frame.nodes){
+    if(!['TextField','TextArea','ComboBox','SearchField'].includes(n.role)&&
+      !n.can?.includes('setText')&&!n.can?.includes('typeText'))continue
+    if(normal(n.label??'')===name&&++matches>1)return true
+  }
+  return false
+}
 // Reconstruct native arguments from a narrow typed vocabulary, never forward a
 // model-provided stateId, delivery policy, script or backend request.
 export function prepare(frame,a){
@@ -194,6 +210,8 @@ export function prepare(frame,a){
     return {action,...(ref?{ref}:point(a)),scrollX,scrollY}
   }
   check(ref&&!node.picture,'missing_target')
+  if(action==='setText'||action==='typeText'||action==='keypress'&&node.can.includes('typeText'))
+    check(!ambiguousField(frame,node.label),'ambiguous_target')
   if(action==='keypress'){
     check(Array.isArray(a.keys)&&a.keys.length&&a.keys.length<=8&&a.keys.every(k=>valid(k)&&k.length&&k.length<=32),'invalid_keys')
     const keys=a.keys.map(k=>k.trim().toLowerCase())

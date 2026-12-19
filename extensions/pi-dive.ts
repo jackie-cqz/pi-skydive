@@ -1,4 +1,4 @@
-import {flowSchema,flowDescription,flowPrompt,ticketSchema,ticketPrompt,runSchema,runPrompt} from './flow.ts'
+import {restoreV3Schema,v3InputSchema,flowSchema,flowDescription,flowPrompt,ticketSchema,ticketPrompt,runSchema,runPrompt} from './flow.ts'
 import {loadRuntime,fingerprint} from '../core/bootstrap.mjs'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
@@ -8,7 +8,7 @@ export default function (pi: ExtensionAPI) {
 }
 
 export async function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any,metricsSink?:Function) {
-  const {settings,stateStatus,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
+  const {settings,userScope,stateStatus,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
     testedPi,doctor,backend,backendVersion,diagnose,interlock,tools}=await loadRuntime()
   const currentBuild=()=>{try{return build===fingerprint()}catch{return false}}
   const step=(op:string,fields:Record<string,ReturnType<typeof Type.String>>={})=>Type.Object({
@@ -61,7 +61,11 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
         return {block:true,terminate:true,reason:'no_progress'}
     })
     pi.on('context',({messages})=>session.flow.context(messages))
-    pi.on('before_provider_request',({payload})=>session.flow.answerRequest(payload))
+    const schema=v3InputSchema(actions,config.plan)
+    pi.on('before_provider_request',({payload})=>{
+      const restored=restoreV3Schema(payload,schema)
+      return session.flow.answerRequest(restored??payload)??restored
+    })
     pi.on('agent_end',async()=>{await session.flow.reset()})
     pi.on('model_select',async()=>{await session.stop()})
   }
@@ -96,13 +100,18 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
       if(daily&&['','v2','v3'].includes(_.trim())){
         const status=dailyStatus()
         const current=currentBuild()
+        const active=session.flow.config
+        const pilots=[active.sidebar&&'侧栏分区',active.reuse!=='off'&&active.directReuse&&'复用回读',
+          active.reuse!=='off'&&!active.fixedReadback&&active.earlyReadback&&'提前回读'].filter(Boolean)
         let ready=false
         try{await verifyDaily(AbortSignal.timeout(6000));ready=true}catch{}
         ctx.ui.notify(['Pi '+VERSION+' · 日常桌面入口 · '+build.slice(0,12)+(current?'':' · 请运行 /reload'),
           '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
           'V3 · 模型依据窗口控件和 OCR 规划，按最新画面逐次操作',
-          '复用 '+session.flow.config.reuse+' · 规划 '+session.flow.config.plan+' · 自主 '+(session.flow.config.autonomous??'off')+' · 统计 '+session.flow.config.trace,
+          '复用 '+active.reuse+' · 规划 '+active.plan+' · 自主 '+(active.autonomous??'off')+' · 统计 '+active.trace,
+          '同帧索引 '+(active.index===false?'关':'开')+' · 连续填写回读 '+(active.fixedReadback||active.plan==='step'?'固定':'自适应')+
+            ' · 已配置的试点 '+(pilots.join('、')||'无'),
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
           '可选数字控件状态 · '+({trusted:'已授权',untrusted:'未授权',unavailable:'未安装或校验失败'}[await stateStatus()]),
           '本机 OCR · '+(status.vision?'已安装':'未安装'),
@@ -149,6 +158,34 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
   pi.registerCommand('dive-bench', {description:'真实模型三组对照 · 需单独授权及计费', handler:session.bench})
   pi.registerShortcut('ctrl+shift+x', {description:'停止 Pi Dive', handler:session.stop})
   pi.on('session_shutdown',async()=>{await session.shutdown();gate.shutdown()})
+  // Keep fixed tuples here. TypeBox loses the union's static type if
+  // conditional arrays are spread before the first schema.
+  const v2=Type.Object({
+    version:Type.Literal(2),op:Type.Union(['open','apps','windows','task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
+    windowTitle:Type.Optional(Type.String({minLength:1,maxLength:512,description:'Exact user-supplied full window title for observe, watch, act, apply or task. Otherwise omit.'})),
+    preview:Type.Optional(Type.Boolean({description:'Set true only to preview without desktop access.'})),
+    goal:Type.String({maxLength:1024}),appHint:Type.Optional(Type.String({minLength:1,maxLength:80,description:'Target application name or bundle ID. Required except when listing all apps.'})),
+    constraints:Type.Optional(Type.Array(Type.String({maxLength:160}),{maxItems:8,description:'Only separate constraints such as 只读 or 重名停止. Put field conditions directly in steps.'})),
+    until:Type.Optional(Type.String({maxLength:160})),
+    steps:Type.Optional(Type.Array(stepSchema,{minItems:1,maxItems:32}))
+  },{additionalProperties:false})
+  const legacy=Type.Object({
+    goal:Type.String({maxLength:120}),
+    appHint:Type.Optional(Type.Union([Type.Literal('calculator'),Type.Literal('form')])),
+    desktop:Type.Optional(Type.Object({
+      app:Type.String({maxLength:100,description:'finder, notes, textedit, chrome, safari, edge, firefox, brave, pages, word, writer, numbers, excel, keynote, powerpoint or generic'}),
+      steps:Type.Array(Type.Object({
+        op:Type.String({description:'inspect, expect, watch, verify, select, fill, append, replace, toggle, scroll, cell or press'}),
+        label:Type.Optional(Type.String({maxLength:160})),
+        value:Type.Optional(Type.String({maxLength:4096})),
+        old:Type.Optional(Type.String({maxLength:4096})),
+        receipt:Type.Optional(Type.String({maxLength:160}))
+      },{additionalProperties:false}),{minItems:1,maxItems:12})
+    },{additionalProperties:false}))
+  }, {additionalProperties:false})
+  const v3=flowSchema(actions)
+  const parameters=!daily?Type.Union([v2,legacy]):acceleration?
+    Type.Union([v3,config.plan==='auto'?ticketSchema:runSchema,v2,legacy]):Type.Union([v3,v2,legacy])
   pi.registerTool({
     name:'dive_task', label:'Pi Dive',
     description:daily?flowDescription+(acceleration?(config.plan==='auto'?ticketPrompt:runPrompt):''):`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
@@ -158,29 +195,8 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
     promptSnippet:'Use dive_task for macOS applications, local lists and direct window operations.',
     exposure:'model-only', executionMode:'sequential',
     reachesTools:args=>args.version!==2?[]:simulation?tools:formProbe?['find_roots','observe_ui','act_ui']:
-      enabled && process.env.PI_SKYDIVE_V2==='observe' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
-    parameters:Type.Union([...(daily?[flowSchema(actions)]:[]),...(acceleration?[config.plan==='auto'?ticketSchema:runSchema]:[]),Type.Object({
-      version:Type.Literal(2),op:Type.Union(['open','apps','windows','task','observe','watch','act','apply'].map(v=>Type.Literal(v))),
-      windowTitle:Type.Optional(Type.String({minLength:1,maxLength:512,description:'Exact user-supplied full window title for observe, watch, act, apply or task. Otherwise omit.'})),
-      preview:Type.Optional(Type.Boolean({description:'Set true only to preview without desktop access.'})),
-      goal:Type.String({maxLength:1024}),appHint:Type.Optional(Type.String({minLength:1,maxLength:80,description:'Target application name or bundle ID. Required except when listing all apps.'})),
-      constraints:Type.Optional(Type.Array(Type.String({maxLength:160}),{maxItems:8,description:'Only separate constraints such as 只读 or 重名停止. Put field conditions directly in steps.'})),
-      until:Type.Optional(Type.String({maxLength:160})),
-      steps:Type.Optional(Type.Array(stepSchema,{minItems:1,maxItems:32}))
-    },{additionalProperties:false}),Type.Object({
-      goal:Type.String({maxLength:120}),
-      appHint:Type.Optional(Type.Union([Type.Literal('calculator'),Type.Literal('form')])),
-      desktop:Type.Optional(Type.Object({
-        app:Type.String({maxLength:100,description:'finder, notes, textedit, chrome, safari, edge, firefox, brave, pages, word, writer, numbers, excel, keynote, powerpoint or generic'}),
-        steps:Type.Array(Type.Object({
-          op:Type.String({description:'inspect, expect, watch, verify, select, fill, append, replace, toggle, scroll, cell or press'}),
-          label:Type.Optional(Type.String({maxLength:160})),
-          value:Type.Optional(Type.String({maxLength:4096})),
-          old:Type.Optional(Type.String({maxLength:4096})),
-          receipt:Type.Optional(Type.String({maxLength:160}))
-        },{additionalProperties:false}),{minItems:1,maxItems:12})
-      },{additionalProperties:false}))
-    }, {additionalProperties:false})]),
+      enabled && process.env.PI_SKYDIVE_V2==='observe' && typeof args.op==='string' && ['observe','watch'].includes(args.op)?['find_roots','observe_ui']:[],
+    parameters,
     async execute(id, args, signal, onUpdate, ctx) {
       if(!currentBuild()){
         session.stop()
@@ -188,13 +204,13 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
         ctx.ui.notify(text,'warning')
         return {content:[{type:'text',text}],details:{state:'paused',reason:'reload_required'},terminate:true}
       }
-      if(daily&&session.flow.readOnly&&args.version!==3)
+      if(daily&&session.flow.readOnly&&(!('version' in args)||args.version!==3))
         return {content:[{type:'text',text:'本轮桌面写入已停止，请勿重试。'}],details:{state:'paused',reason:'read_only'}}
+      // Never fall back to the model's goal when an original message is absent.
+      const entry=ctx.sessionManager.getBranch().findLast(e=>e.type==='message'&&e.message.role==='user')
+      const content=entry?.type==='message'&&entry.message.role==='user'?entry.message.content:undefined
+      const userText=typeof content==='string'?content:content?.map(c=>c.type==='text'?c.text:'').join('\n')
       if('version' in args) {
-        // The model can paraphrase goal. Include the original alongside the proposed operation in explicit previews.
-        const entry=daily?ctx.sessionManager.getBranch().findLast(e=>e.type==='message'&&e.message.role==='user'):undefined
-        const content=entry?.type==='message'&&entry.message.role==='user'?entry.message.content:undefined
-        const userText=typeof content==='string'?content:content?.length===1&&content[0].type==='text'?content[0].text:undefined
         if(args.version===3){
           const result=await session.desktopTask({id,raw:args,signal,userText,userEntry:entry?.id,update:onUpdate,ctx,...options()})
           if(result.details)result.details.build=build.slice(0,12)
@@ -202,6 +218,8 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
         }
         return session.desktopTask({id,raw:args,userText,signal,update:onUpdate,ctx,...options()})
       }
+      if(userScope(userText)!=='normal')
+        return {content:[{type:'text',text:'用户原话限制了操作，保持只读。'}],details:{state:'paused',reason:'user_restricted'}}
       if (args.goal==='desktop' || args.desktop) {
         if (args.goal!=='desktop' || args.appHint || !args.desktop) throw new Error('invalid_desktop_plan')
         return session.desktop(args.desktop,ctx,signal,onUpdate)

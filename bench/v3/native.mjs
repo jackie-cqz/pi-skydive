@@ -86,7 +86,7 @@ if(import.meta.main&&process.argv[2]==='--native'){
   const rows=[]
   const flow=createFlow(undefined,{config:{reuse:'turn',trace:'metrics',plan:'step'},sink:e=>rows.push(e)})
   try{
-    const c=client(flow,form)
+    const c=client(flow,form,{userText:'填写测试表单'})
     console.log(await c.call('observe'))
     console.log(c.view?.controls?.map(n=>[n.role,n.identifier,n.label,n.value,n.can]))
     for(let i=0;i<4;i++){

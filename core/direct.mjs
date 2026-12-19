@@ -1,5 +1,5 @@
 import {scopedGoals} from './goal-spec.mjs'
-import {documentScope,independentFields} from './acceleration.mjs'
+import {documentScope,directFields} from './acceleration.mjs'
 import {ticketRequest} from './run-kernel.mjs'
 import {requireThat as check} from './policy.mjs'
 
@@ -12,24 +12,29 @@ export function localDocument(frame){
   return !!page.url&&['localhost','127.0.0.1','[::1]'].includes(page.url.hostname)
 }
 
-export function directItems(ticket,user){
+function selection(ticket,user){
   const {frame,app,refs}=ticket
   check(!ticket.visual&&localDocument(frame),'scope_required')
   const goals=scopedGoals(user,app,frame.root)
   check(goals.length>=2,'scope_required')
-  const fields=independentFields(frame)
-  return goals.map(g=>{
+  const {fields,search}=directFields(frame,ticket.policy?.sidebar)
+  const items=goals.map(g=>{
     const node=fields.find(n=>n.label===g.label)
     check(g.op==='set'&&node&&refs.has(node.ref)&&!node.disabled,'unsafe_field')
     return {node,label:g.label,value:g.value,done:false}
   })
+  return {items,sidebarRef:search?.ref}
+}
+
+export function directItems(ticket,user){
+  return selection(ticket,user).items
 }
 
 export function directGrant(r,ticket,user,config,ctx){
   const scope=ticketRequest(r,ticket,config)
-  const items=directItems(ticket,user)
+  const {items,sidebarRef}=selection(ticket,user)
   check(items.filter(i=>i.value!==i.node.value).length<=scope.writes,'invalid_limits')
-  return {...scope,items,model:ctx?.model,rounds:0}
+  return {...scope,items,sidebarRef,model:ctx?.model,rounds:0}
 }
 
 export async function direct(items,dispatch,verify){

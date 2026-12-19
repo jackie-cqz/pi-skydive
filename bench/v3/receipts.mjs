@@ -23,7 +23,7 @@ try{
       return worker
     }}
     const flow=createFlow(api,{config:configFor('B')})
-    const c=client(flow,form)
+    const c=client(flow,form,{userText:'提交测试表单'})
     try{
       const observe=async()=>{
         const result=await c.call('observe')

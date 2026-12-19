@@ -76,8 +76,9 @@
     "test:native-stop": "node bench/p4/stop-form.mjs --native-form",
     "test:faults": "node bench/p4/faults.mjs",
     "bench:native": "node bench/p4/run.mjs --native-form",
-    "test:v3": "node --test tests/acceleration.test.mjs tests/lease.test.mjs tests/stream-run.test.mjs tests/flow.test.mjs tests/visual.test.mjs tests/navigation.test.mjs tests/goal-spec.test.mjs tests/direct.test.mjs tests/control-state.test.mjs tests/semantic-plan.test.mjs tests/generation-stop.test.mjs tests/v3-bench.test.mjs",
+    "test:v3": "node --test tests/user-scope.test.mjs tests/execution.test.mjs tests/acceleration.test.mjs tests/lease.test.mjs tests/stream-run.test.mjs tests/flow.test.mjs tests/visual.test.mjs tests/navigation.test.mjs tests/goal-spec.test.mjs tests/direct.test.mjs tests/control-state.test.mjs tests/semantic-plan.test.mjs tests/generation-stop.test.mjs tests/v3-bench.test.mjs",
     "build:bench": "sh scripts/build-bench.sh",
+    "bench:v3:execution": "node bench/v3/execution.mjs",
     "bench:v3": "node bench/v3/replay.mjs --groups A,B,C,D,E,F --seed 812",
     "test:v3:matrix": "node bench/v3/matrix.mjs",
     "test:v3:faults": "node bench/v3/faults.mjs --stop 100 --fault 80"

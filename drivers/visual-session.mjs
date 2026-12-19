@@ -25,16 +25,43 @@ async function hitCaret(probe,root,box,size,scope){
   return !!point&&(!scope.layer||(await probe(['hit',String(root.windowId),String(root.pid),...point.map(String)])).hit)
 }
 
+// Constant images and a single one-way change cannot contain a pixel
+// that changes and returns. A third image may restore just one region.
+export async function detectBlink(samples,probe,origin){
+  const change=samples.findIndex(s=>s.data!==samples[0].data)
+  if(change<0||samples.slice(change+1).every(s=>s.data===samples[change].data))return {}
+  return probe(['blink','detail',...(origin??[]).map(String)],JSON.stringify(samples.map(s=>s.data)))
+}
+
+// Keep only the last recognition for each surface in the current worker
+// lease. No screenshots, caret evidence, AX refs or hit tests are cached.
+export function createVisualOCR(){
+  const slots=new Map()
+  return {
+    clear:()=>slots.clear(),
+    async read(probe,signal,root,scope,image,hash,detail){
+      signal.throwIfAborted()
+      const key=digest([root.bundleId,root.pid,root.windowId,scope,hash])
+      const slot=slots.get(detail)
+      if(slot?.key===key)return structuredClone(slot.words)
+      const words=await probe(detail?['ocr','detail']:['ocr'],raw(image))
+      signal.throwIfAborted()
+      slots.set(detail,{key,words:structuredClone(words)})
+      return words
+    }
+  }
+}
+
 // Extra samples stay inside the isolated worker. A transient's AX tree may
 // be the host window's, so use only its own window image and OCR boxes.
-export async function inspectVisual(platform,frame,image,signal,origin,checkClick=false){
+export async function inspectVisual(platform,frame,image,signal,{origin,checkClick,ocr,visualHash}){
   const root=frame.root
   if(root.kind!=='window'||frame.partial||!matches(await platform.getFrontmost(signal),root))return
   const probe=await visualProbe(signal)
   const scope=await layers(probe,root)
   if(!scope||scope.blocked){frame.obstructed=true;return}
-  const read=async (image,detail=false)=>{
-    try{return await probe(detail?['ocr','detail']:['ocr'],raw(image))}
+  const read=async (image,hash,detail=false)=>{
+    try{return await ocr.read(probe,signal,root,scope,image,hash,detail)}
     catch{signal.throwIfAborted();check(false,'visual_ocr_failed')}
   }
   const session={scope,probe}
@@ -42,7 +69,7 @@ export async function inspectVisual(platform,frame,image,signal,origin,checkClic
   if(scope.layer){
     const look=await capture(platform,root,scope.layer.id,signal)
     check(same(bounds(look.window.framePoints),scope.layer.box),'overlay_changed')
-    panel={size:sizeOf(look),image:imageOf(look)}
+    panel={size:sizeOf(look),image:imageOf(look),hash:digest(look.image.jpegBase64)}
   }
   let alternateHash
   const inspectEditor=editorAllowed(frame)
@@ -58,23 +85,21 @@ export async function inspectVisual(platform,frame,image,signal,origin,checkClic
     return samples
   }
   const [rows,words,samples]=await Promise.all([
-    panel?read(panel.image):[],inspectEditor?read(image,true):[],
+    panel?read(panel.image,panel.hash):[],inspectEditor?read(image,visualHash,true):[],
     inspectEditor&&!checkClick?sample([image],5):undefined
   ])
-  if(panel)frame.popup={rows:popupRows(rows,panel.size),scope,size:panel.size,hash:digest(panel.image.data)}
+  if(panel)frame.popup={rows:popupRows(rows,panel.size),scope,size:panel.size,hash:panel.hash}
   if(inspectEditor){
     // The helper's default OCR language can omit non-Latin labels.
     const seen=frame.nodes.flatMap(n=>n.ocr)
     frame.nodes[0].ocr.unshift(...mergeWords(seen,words))
     if(samples&&editorAllowed(frame)){
-      const args=['blink','detail',...(origin??[]).map(String)]
-      const blink=()=>probe(args,JSON.stringify(samples.map(s=>s.data)))
-      let caret=await blink()
+      let caret=await detectBlink(samples,probe,origin)
       // A panel opening can delay the first blink. Extend the same
       // observation once, without a second model call or another click.
       if(!caret.box&&(panel||origin)){
         await sample(samples,2)
-        caret=await blink()
+        caret=await detectBlink(samples,probe,origin)
       }
       if(caret.box&&await hitCaret(probe,root,caret.box,frame.size,scope)){
         const line=mergeWords([],caret.line??[])
@@ -95,7 +120,7 @@ export async function inspectVisual(platform,frame,image,signal,origin,checkClic
     // Model initialization can be slow. Renew only an identical view.
     const fresh=await capture(platform,root,root.windowId,signal)
     check(same(bounds(fresh.window.framePoints),scope.main.box)&&same(sizeOf(fresh),frame.size)&&
-      [digest(image.data),alternateHash].includes(digest(fresh.image.jpegBase64)),'visual_expired')
+      [visualHash,alternateHash].includes(digest(fresh.image.jpegBase64)),'visual_expired')
     frame.at=performance.now()
   }
   return session
@@ -142,7 +167,8 @@ async function preflight(platform,session,frame,input,signal){
     const row=frame.popup?.rows.find(n=>n.ref===input.ref)
     check(row&&scope.layer&&frame.popup.rows.filter(n=>n.text===row.text).length===1,'invalid_popup')
     look=await capture(platform,root,scope.layer.id,signal)
-    check(same(bounds(look.window.framePoints),scope.layer.box)&&
+    check(same(frame.popup.scope,scope)&&same(bounds(look.window.framePoints),scope.layer.box)&&
+      same(sizeOf(look),frame.popup.size)&&
       digest(look.image.jpegBase64)===frame.popup.hash,'overlay_changed')
     const [x,y,w,h]=row.box
     target={x:x+w/2,y:y+h/2}

@@ -150,7 +150,7 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
         pending={index,resolve,reject,metrics,requestId,sent}
         if(send){
           send={...send,leaseId,generation,requestId}
-          metrics?.mark('ipcBytes',Buffer.byteLength(JSON.stringify(send)))
+          if(metrics&&metrics.enabled!==false)metrics.mark('ipcBytes',Buffer.byteLength(JSON.stringify(send)))
           if(send.name==='act_ui')metrics?.mark('ipcSend')
         }
         if(send)worker.send({...send,index},err=>{if(err)fail('worker_unavailable')})
@@ -197,7 +197,7 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
       }
       const wait=pending
       pending=null
-      if(wait.metrics){
+      if(wait.metrics&&wait.metrics.enabled!==false){
         wait.metrics.mark('ipcBytes',Buffer.byteLength(JSON.stringify(row)))
         if(Number.isFinite(row.dispatched))wait.metrics.mark('workerDispatch',1,row.dispatched+clockOffset)
         if(row.rss)wait.metrics.mark('rss',row.rss)

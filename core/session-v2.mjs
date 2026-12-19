@@ -1,3 +1,4 @@
+import {userScope} from './user-scope.mjs'
 import {canUseDaily,dailyWindowAllowed,selectDailyWindow,windowLabel} from './daily.mjs'
 import {openDaily} from '../drivers/daily.mjs'
 import { startStopPanel } from '../drivers/stop-panel.mjs'
@@ -53,6 +54,8 @@ export async function executeV2({id,raw,effects,stats,userText,ctx,signal,update
       ctx.ui.notify(summary,'info')
       return finish({version:2,op:task.op,state:'preview',reads:0,writes:0,attempts:0})
     }
+    if(!localCommand&&(task.op==='open'||task.writes)&&!task.previewOnly&&enabled&&!simulation&&!formProbe)
+      requireThat(userScope(userText)==='normal','user_restricted')
     if(task.op==='open'||task.op==='apps') {
       const target=applicationTarget(task)
       const standalone=!simulation&&enabled&&process.env.PI_SKYDIVE_V2==='applications'

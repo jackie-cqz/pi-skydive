@@ -3,6 +3,13 @@ import {controlState} from './progress.mjs'
 import {digest} from './frame-id.mjs'
 
 export function runKernel({scope,ctx,active,signal,stats,observe,execute,guard,update}){
+  // Per-goal evidence stays inside the live turn. Aggregate verified counts
+  // also include fields already satisfied before the model was called.
+  const outcomes=new Map()
+  function satisfied(item){
+    if(!outcomes.has(item))outcomes.set(item,'已满足，未写入')
+  }
+  const evidence=()=>scope.items.map(item=>[item.label,outcomes.get(item)??'未执行'])
   const stop=new AbortController()
   const timer=setTimeout(()=>stop.abort(new Fault('grant_expired')),Math.max(0,scope.expires-performance.now()))
   const live=AbortSignal.any([stop.signal,signal])
@@ -25,20 +32,28 @@ export function runKernel({scope,ctx,active,signal,stats,observe,execute,guard,u
     if(!poll)record('observed')
     return snapshot
   }
-  async function dispatchOne(snapshot,action,validate,gate=current,transition){
+  async function dispatchOne(item,snapshot,action,validate,gate=current,transition,refresh){
     current();gate()
     check(stats.attempts<scope.writes,'write_limit')
-    const out=await execute(snapshot,action,result=>{
-      current();gate();validate(result)
-    },gate,transition)
+    const attempts=stats.attempts
+    let out
+    try{
+      out=await execute(snapshot,action,result=>{
+        current();gate();validate(result)
+      },gate,transition,refresh)
+    }finally{
+      if(stats.attempts>attempts)outcomes.set(item,'已尝试，未确认')
+    }
     current();gate()
     check(out.state==='verified',out.extra.reason??'unverified_action')
+    if(stats.attempts>attempts)outcomes.set(item,'写后已核验')
+    else satisfied(item)
     record('verified',out.effect??controlState(out.next.frame),digest([action.action,action.ref,action.text]))
     update?.({content:[{type:'text',text:'已核验 '+stats.verified+' 项'}],details:{verified:stats.verified,attempts:stats.attempts}})
     return out.next
   }
   function close(){clearTimeout(timer);stop.abort()}
-  return {live,current,fresh,dispatchOne,close}
+  return {live,current,fresh,dispatchOne,close,satisfied,evidence}
 }
 
 export function limitsFor(r,minimum=1){
