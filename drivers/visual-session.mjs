@@ -2,7 +2,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import {localPixels} from '../core/anchors.mjs'
 import {pixelTiles,visualProbe} from './local-preview.mjs'
 import {digest} from '../core/surface.mjs'
-import {exactEcho,editorAllowed,exposedCaret,layerScope,mergeWords,popupRows,usableCaret} from '../core/visual.mjs'
+import {atCaret,exactEcho,editorAllowed,exposedCaret,layerScope,observationLayers,mergeWords,popupRows,usableCaret} from '../core/visual.mjs'
 import {Fault,requireThat as check} from '../core/policy.mjs'
 
 const raw=image=>Buffer.from(image.data,'base64')
@@ -11,11 +11,16 @@ const same=(a,b)=>digest(a)===digest(b)
 const bounds=w=>[w.x,w.y,w.w,w.h]
 const imageOf=look=>({data:look.image.jpegBase64})
 const sizeOf=look=>[look.image.width,look.image.height]
-const layers=(probe,r)=>probe(['layers',String(r.pid),String(r.windowId)]).then(rows=>layerScope(rows,r))
+const layers=(probe,r,reading=false)=>probe(['layers',String(r.pid),String(r.windowId)])
+  .then(rows=>layerScope(reading?observationLayers(rows,r,reading===true?undefined:reading):rows,r))
 
 async function capture(platform,root,id,signal){
   const look=await platform.observe({target:{pid:root.pid,windowId:id,rootRef:root.nativeWindowRef},
-    readText:'never',maxDimension:1600,includeImage:true},{signal,timeoutMs:3500})
+    readText:'never',maxDimension:1600,includeImage:true},{signal,timeoutMs:3500}).catch(error=>{
+      signal.throwIfAborted()
+      if(error instanceof Fault)throw error
+      throw new Fault('capture_failed')
+    })
   check(look.window.windowId===id&&!look.window.isModal&&look.image?.jpegBase64?.length&&
     look.image.jpegBase64.length<=16*1024*1024,'target_changed')
   return look
@@ -93,7 +98,7 @@ export function createVisualOCR(){
 
 // Extra samples stay inside the isolated worker. A transient's AX tree may
 // be the host window's, so use only its own window image and OCR boxes.
-export async function inspectVisual(platform,frame,image,signal,{origin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer}){
+export async function inspectVisual(platform,frame,image,signal,{origin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer,mediaStage,statusProbe}){
   const root=frame.root
   if(root.kind!=='window'||frame.partial)return
   const front=await platform.getFrontmost(signal)
@@ -102,7 +107,7 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
     return
   }
   probe??=await visualProbe(signal)
-  const scope=await layers(probe,root)
+  const scope=await layers(probe,root,true)
   if(!scope||scope.blocked){frame.obstructed=true;return}
   const read=async (image,hash,detail=false)=>{
     const start=performance.now()
@@ -112,8 +117,8 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
   }
   const session={scope,probe}
   let panel,alternateHash
-  const inspectEditor=editorAllowed(frame)
-  const samples=inspectEditor&&!checkClick?[image]:undefined
+  const inspectEditor=mediaStage!=='results'&&editorAllowed(frame)
+  const samples=(footer||inspectEditor)&&!checkClick?[image]:undefined
   const sample=async limit=>{
     const start=performance.now()
     await sampleBurst(samples,async()=>{
@@ -135,30 +140,42 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
     panel={size:sizeOf(look),image:imageOf(look),hash:digest(look.image.jpegBase64)}
   }
   const located=capturePanel()
-  const status=async img=>{
-    const result=await probe(['footer'],raw(img)).catch(()=>null)
+  const status=async (img,reader=probe)=>{
+    const result=await reader(['footer'],raw(img)).catch(()=>null)
     signal.throwIfAborted()
     if(Array.isArray(result?.bars)&&Array.isArray(result?.words))
-      return {bars:result.bars,words:mergeWords([],result.words)}
+      return {bars:result.bars,words:mergeWords([],result.words),play:result.play}
   }
   let first
   const recognize=async()=>{
-    const [words,rows]=await Promise.all([
-      inspectEditor?read(image,visualHash,true):[],
-      located.then(()=>panel?read(panel.image,panel.hash):[])
+    const [words,rows,initialStatus]=await Promise.all([
+      inspectEditor||footer?read(image,visualHash,true):[],
+      located.then(()=>panel?read(panel.image,panel.hash):[]),
+      mediaStage==='results'&&!scope.layer?status(image,statusProbe):undefined
     ])
-    if(footer&&samples&&!panel){
-      first=await status(image)
+    if(footer&&samples&&!panel&&(!mediaStage||mediaStage==='results')){
+      first=initialStatus??await status(image)
       if(first)words.unshift(...first.words)
     }
     if(panel)frame.popup={rows:popupRows(rows,panel.size),scope,size:panel.size,hash:panel.hash}
-    if(inspectEditor){
+    if(inspectEditor||footer){
       const seen=frame.nodes.flatMap(n=>n.ocr)
       frame.nodes[0].ocr.unshift(...mergeWords(seen,words))
       if(sequence===2)frame.queryEcho=exactEcho(frame,origin,queryText)
     }
   }
-  await Promise.all([recognize(),samples&&located.then(()=>sample(6))])
+  const [,endStatus]=await Promise.all([recognize(),samples&&located.then(async()=>{
+    if(mediaStage==='results'&&!panel){
+      // Progress needs two independently timed images, not a blink burst.
+      // The second capture also rechecks the main window dimensions.
+      await sleep(710,undefined,{signal})
+      const next=await capture(platform,root,root.windowId,signal)
+      check(same(sizeOf(next),frame.size)&&same(bounds(next.window.framePoints),scope.main.box),'target_changed')
+      samples.push(imageOf(next))
+      return status(samples.at(-1))
+    }
+    await sample(6)
+  })])
   if(inspectEditor){
     if(samples&&!frame.queryEcho&&editorAllowed(frame)){
       const detect=async()=>{
@@ -175,28 +192,41 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
         caret=await detect()
       }
       // Slow panel openings or focus changes can delay the first blink.
-      if(!caret.box&&(panel||origin)){
+      if(!caret.box&&(panel||origin||mediaStage==='entry')){
         await sample(8)
         caret=await detect()
       }
       if(caret.box&&await hitCaret(probe,root,caret.box,frame.size,scope)){
         const line=mergeWords([],caret.line??[])
         if(editorAllowed(frame,line)){
-          frame.caret={box:caret.box,phases:caret.phases,exposed:true,line,origin,oldPhases:caret.oldPhases}
+          frame.caret={box:caret.box,phases:caret.phases,searchStart:caret.searchStart===true,exposed:true,line,origin,oldPhases:caret.oldPhases}
           if(!line.length&&exposedCaret(caret.uniformBox,frame.size,scope))
             frame.caret.uniformBox=caret.uniformBox
           alternateHash=digest(samples[caret.alternate].data)
           session.alternateHash=alternateHash
-          if(sequence===undefined)session.alternate=await pixelTiles(samples[caret.alternate],frame.size,signal)
+          if(mediaStage==='echo'&&origin&&queryText&&!atCaret(frame,queryText)){
+            // The blinking end caret may merge with the last glyph. Only
+            // use the exact query on the same line in its other phase.
+            const other=await read(samples[caret.alternate],alternateHash,true)
+            const hits=other.filter(t=>t.text===queryText&&Math.abs(t.box[0]-origin[0])<=origin[3]*.35&&
+              atCaret({...frame,nodes:[{ocr:[t]}]},queryText))
+            if(hits.length===1)frame.nodes[0].ocr.push(...mergeWords(frame.nodes.flatMap(n=>n.ocr),hits))
+          }
+          if(sequence===undefined&&!mediaStage)session.alternate=await pixelTiles(samples[caret.alternate],frame.size,signal)
         }
       }
     }
   }
-  if(first&&samples.length>=4&&first.bars.length&&first.words.length){
-    const last=await status(samples.at(-1))
+  if(mediaStage==='echo'&&queryText&&origin&&atCaret(frame,queryText))frame.searchEcho=queryText
+  if(mediaStage==='entry'&&!frame.caret?.searchStart&&samples&&!panel){
+    first=await status(image)
+    if(first)frame.nodes[0].ocr.push(...mergeWords(frame.nodes.flatMap(n=>n.ocr),first.words))
+  }
+  if(first&&samples.length>=(mediaStage==='results'?2:4)&&first.bars.length&&first.words.length){
+    const last=endStatus??await status(samples.at(-1))
     if(last)frame.footer=[first,last]
   }
-  await confirmScope(platform,probe,root,scope,signal)
+  await confirmScope(platform,probe,root,scope,signal,true)
   if(performance.now()-frame.at>=3500){
     // Model initialization can be slow. Renew only an identical view.
     const fresh=await capture(platform,root,root.windowId,signal)
@@ -207,8 +237,8 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
   return session
 }
 
-async function confirmScope(platform,probe,root,scope,signal){
-  const [current,front]=await Promise.all([layers(probe,root),platform.getFrontmost(signal)])
+async function confirmScope(platform,probe,root,scope,signal,reading=false){
+  const [current,front]=await Promise.all([layers(probe,root,reading),platform.getFrontmost(signal)])
   check(same(current,scope),'overlay_changed')
   check(matches(front,root),'focus_changed')
 }
@@ -232,7 +262,11 @@ async function preflight(platform,session,frame,input,signal){
   const {root}=frame
   check(session,'missing_visual_session')
   const {probe,scope}=session
-  await confirmScope(platform,probe,root,scope,signal)
+  const typing=['visualType','confirmSearch'].includes(input.action)
+  const caret=typing&&frame.caret?.box
+  const point=caret?{size:frame.size,input:{x:caret[0],y:caret[1]+caret[3]/2},caret}:
+    input.action==='click'&&!input.ref?{size:frame.size,input}:false
+  await confirmScope(platform,probe,root,scope,signal,point)
   let look,action,target,params
   if(input.action==='visualType'||input.action==='confirmSearch'){
     check(usableCaret(frame)&&!scope.blocked&&!!frame.popup===!!scope.layer,'need_visual_focus')
@@ -248,9 +282,10 @@ async function preflight(platform,session,frame,input,signal){
     check(frame.caret.phases.includes(patch.value),'focus_changed')
     check(await hitCaret(probe,root,frame.caret.box,frame.size,scope),'focus_obscured')
     target={focus:{x,y:y+h/2}}
+    if(!scope.layer)check((await probe(['hit',String(root.windowId),String(root.pid),
+      ...exposedCaret(frame.caret.box,frame.size,scope).map(String)])).hit,'focus_obscured')
     if(input.action==='confirmSearch'){
-      check(!scope.layer&&await probe(['hit',String(root.windowId),String(root.pid),
-        ...exposedCaret(frame.caret.box,frame.size,scope).map(String)]).then(r=>r.hit),'focus_obscured')
+      check(!scope.layer,'focus_obscured')
       action='keypress'
       params={keys:['return'],delivery:'pid'}
     }else{
@@ -258,7 +293,7 @@ async function preflight(platform,session,frame,input,signal){
       params={text:input.text,delivery:'pid'}
     }
   }else if(!input.ref&&input.action==='click'){
-    check(!scope.layer&&!scope.blocked&&session.tiles&&input.button==='left'&&input.clickCount===1,'invalid_action')
+    check(!scope.layer&&!scope.blocked&&session.tiles&&input.button==='left'&&[1,2].includes(input.clickCount),'invalid_action')
     look=await capture(platform,root,root.windowId,signal)
     check(same(sizeOf(look),frame.size)&&same(bounds(look.window.framePoints),scope.main.box),'target_changed')
     const tiles=await pixelTiles(imageOf(look),frame.size,signal)
@@ -269,7 +304,7 @@ async function preflight(platform,session,frame,input,signal){
     check(hit.hit,'focus_obscured')
     target={x:input.x,y:input.y}
     action='click'
-    params={button:'left',clickCount:1,delivery:'hid'}
+    params={button:'left',clickCount:input.clickCount,delivery:'hid'}
   }else{
     const row=frame.popup?.rows.find(n=>n.ref===input.ref)
     check(row&&scope.layer&&frame.popup.rows.filter(n=>n.text===row.text).length===1,'invalid_popup')
@@ -286,7 +321,7 @@ async function preflight(platform,session,frame,input,signal){
     action='click'
     params={button:'left',clickCount:1,delivery:'hid'}
   }
-  await confirmScope(platform,probe,root,scope,signal)
+  await confirmScope(platform,probe,root,scope,signal,point)
   signal.throwIfAborted()
   return {action,lookId:look.lookId,pid:root.pid,policy:'foreground',target,params}
 }

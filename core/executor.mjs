@@ -125,7 +125,8 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
       if(left>0)await sleep(Math.ceil(left),undefined,{signal})
       return observe()
     }
-    if(!canProbe)return sample(delay)
+    // Give a submitted query time to replace the suggestion overlay.
+    if(!canProbe)return sample(action.action==='confirmSearch'&&delay?Math.max(delay,200):delay)
     // Deadlines are relative to the response, so a slow observation
     // consumes the wait budget. Never shorten the last field's wait.
     if(immediate||(!stats.readbackLag&&moreWrites(before,action))){
@@ -165,7 +166,11 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
     if(transition)check((transition.id?.startsWith('n')&&
       ['selectRow','scrollPage','reveal','openMenu','pickMenu','focus','popup'].includes(transition.op))||action.action==='press'&&
       (transition.op==='ensure'&&target.role==='CheckBox'||transition.op==='choose'&&target.role==='RadioButton')||
-      transition.op==='play'&&action.action==='click'&&!action.ref&&action.clickCount===2,'invalid_transition')
+      transition.op==='advance'&&action.action==='press'&&target?.role==='Button'&&target.label===transition.label&&/^(下一步|详情|Next|Details)$/iu.test(target.label)||
+      transition.op==='find'&&action.action==='keypress'&&findShortcut(action.keys)||
+      transition.op==='confirmSearch'&&action.action==='confirmSearch'||
+      ['play','resume'].includes(transition.op)&&action.action==='click'&&!action.ref&&action.button==='left'&&
+      action.clickCount===(transition.op==='play'?2:1),'invalid_transition')
     const pending=effects.reserve(before,action,transition)
     busy=true
     current=undefined
@@ -189,11 +194,12 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
         return {state:'paused',extra:{reason:ack.blocked}}
       }
       if(!recovered)next=await readback(ack,before,wire)
-      if(transition?.op==='play'){
-        // A player may repaint its status strip after the first readback.
-        // Never replay the click. At most one further observation.
+      if(['play','resume','confirmSearch'].includes(transition?.op)){
+        // The result list or status strip can repaint after the first
+        // readback. Observe once more without replaying the key or click.
+        const pendingReason=transition.op==='confirmSearch'?'results_unconfirmed':'playback_unconfirmed'
         try{validate(next)}catch(error){
-          if(!(error instanceof Fault)||error.message!=='playback_unconfirmed')throw error
+          if(!(error instanceof Fault)||error.message!==pendingReason)throw error
           active()
           next=await observe()
         }

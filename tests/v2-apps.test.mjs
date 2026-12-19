@@ -160,3 +160,20 @@ test('no reopen after concurrent replacement, automatic restoration, or on legac
     if(mode==='legacy')assert.equal(reads,1)
   }
 })
+
+test('a delayed background window returns after activation without a second open',async()=>{
+  const app={path:'/Applications/Player.app',name:'Player',bundle:'org.test.player',
+    token:'session',pid:12,front:false,hidden:false,visibleWindow:false}
+  let polls=0
+  const operations=[]
+  const result=await openNamedApp({query:'Player'},{signal:AbortSignal.timeout(3000),
+    checkConsole(){},reopenTokens:new Set(),call:async({operation})=>{
+      if(operation==='find')return [{...app,visibleWindow:app.front&&++polls===2}]
+      operations.push(operation)
+      app.front=true
+      return {accepted:true}
+    }})
+  assert.deepEqual(operations,['activate'])
+  assert.equal(result.visibleWindow,true)
+  assert.equal(result.reopened,false)
+})

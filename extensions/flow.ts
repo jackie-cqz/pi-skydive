@@ -76,6 +76,17 @@ export const ticketSchema=Type.Object({
     rounds:Type.Optional(Type.Integer({minimum:1,maximum:3}))
   },{additionalProperties:false}))
 },{additionalProperties:false})
+export const executeSchema=Type.Object({
+  version,op:Type.Literal('execute'),appHint,mode:Type.Literal('auto'),
+  windowId:Type.Optional(Type.Integer({minimum:1})),
+  limits:Type.Optional(Type.Object({
+    writes:Type.Optional(Type.Integer({minimum:1,maximum:8})),
+    rounds:Type.Optional(Type.Integer({minimum:1,maximum:6}))
+  },strict))
+},strict)
+export const executePrompt=`
+For desktop goals involving list selection, reading the selected item's property, changing a setting, searching and playing a title, or editing then viewing details, start with ONE {"version":3,"op":"execute","appHint":"<exact app from user>","mode":"auto"}. This takes precedence over instructions to observe first. Never supply a goal, actions or values. The local runtime binds the original message. It may send up to six additional requests containing goal types and relevant matched labels, never field values or screenshots. After execute report verified facts only. Do not retry or switch tools. The user may forbid opening a selected item.
+`
 export const ticketPrompt=`
 For forms and control inspection, first send exactly three arguments: {"version":3,"op":"observe","appHint":"<application named by the user>"}. No open, windows, vision or query. Add windowTitle only when explicitly supplied.
 有 pause 就停止并说明原因。同名字段未消歧时请用户指明目标。观察到 nextRun 且符合任务时，唯一允许的下一步是把完整 nextRun 直接作为 dive_task 参数，不要包装或自行拼装字段，不得使用 act。必须包含 version=3、op=run、appHint、windowId、frame、mode。run 返回后立即结束调用，按逐项回执答复。未执行、仅原有值已满足、未确认时都不能声称已写入。Never infer which fields were written from a count.`
@@ -97,11 +108,14 @@ export const runPrompt=' When the semantic view has runMode and the user explici
 // Pi 1.4's Anthropic adapter projects only top-level properties and required.
 // Restore the V3 declaration when the union was erased in transit. The full
 // discriminated tool schema is still checked by Pi before execution.
-export function v3InputSchema(actions:string[],plan:string){
+export function v3InputSchema(actions:string[],plan:string,general=false){
   const base=flowSchema(actions)
   const run=plan==='auto'?ticketSchema:plan==='step'?undefined:runSchema
+  const extra=general&&plan==='auto'
   return {type:'object',required:['version','op'],properties:run?{
-    ...base.properties,...run.properties,op:Type.Union([...base.properties.op.anyOf,run.properties.op])
+    ...base.properties,...run.properties,
+    ...(extra?{mode:values(['auto','direct','autonomous']),limits:executeSchema.properties.limits}:{}),
+    op:Type.Union([...base.properties.op.anyOf,run.properties.op,...(extra?[executeSchema.properties.op]:[])])
   }:base.properties}
 }
 

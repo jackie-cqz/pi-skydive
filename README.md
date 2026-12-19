@@ -35,15 +35,23 @@ The preview prints the steps Pi would take to find Calculator, bring it to the f
 
 Pi runs desktop actions without asking for confirmation at each step. **Press Ctrl+Shift+X or enter `/dive-stop`** in Pi to stop the task. Stopping cannot undo actions already sent to an app.
 
+## Desktop goals in 0.14
+
+> In Library select "Project Manual" in "Work", report the modification time, do not open it.
+
+Use the exact app and control labels. The normal Pi terminal loads the batch planner automatically. One `execute` call can reveal a group, scroll, select a record and read its property. It can also change settings, fill fields and read a new detail page, or search a player and verify progress. These paths depend on visible, unambiguous evidence. The executor stops if it cannot establish identity, focus or the result. It never retries an uncertain write.
+
+The planner uses the current Pi model and can incur up to six extra requests. It receives goal types, relevant labels and progress. Field values and screenshots stay out of these requests. A verified property can be included in the final model reply. Direct and local paths need no inner requests. Set `PI_SKYDIVE_GENERAL=off` to restore the previous default or use `/dive-fallback plan` to disable planning for this session. See the [daily guide](docs/daily.md) and [test guide](bench/v3/README.md).
+
 ## Search and inspect in 0.13
 
 > Open Example, search for item "PINE", select the item from search results, check whether the editor is empty, preserve the draft, do not submit.
 
 Replace Example and PINE with the application and exact result name. On supported custom interfaces, Pi can issue one `lookup` call. The executor checks the search focus, query and unique result locally, then inspects the destination without typing in it. This path needs a visible search placeholder, a separate results panel and a detectable editor caret. A blank area near the caret cannot prove the whole draft is empty. The [daily guide](docs/daily.md) covers limits and fallback settings.
 
-## Try the 0.12 preview modes
+## Compare the 0.12 modes
 
-The default remains the 0.9 streaming planner. To try local field planning and UI-based decisions in a new Pi terminal, run
+To select the older two-call observation and planning path explicitly, run
 
 ```sh
 PI_SKYDIVE_PLAN=auto PI_SKYDIVE_AUTONOMOUS=batch pi
@@ -70,7 +78,7 @@ When you specify two to six independent text fields with unique labels, Pi can p
 
 ## Privacy and costs
 
-When you use a cloud model, your request, window titles, existing field values, and text recognized by OCR may reach the model provider. Screenshots stay on your Mac by default. Multi-field planning can make up to three additional calls to the current model per run, which may incur charges. Avoid windows containing credentials or sensitive information.
+When you use a cloud model, your request, window titles, existing field values, and text recognized by OCR may reach the model provider. Screenshots stay on your Mac by default. Legacy multi-field planning can make up to three additional calls to the current model per run, which may incur charges. Avoid windows containing credentials or sensitive information.
 
 ## Further reading
 

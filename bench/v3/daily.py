@@ -15,6 +15,9 @@ with tempfile.TemporaryDirectory(dir='/private/tmp',prefix='sky-tui-') as tmp:
         mode=spec['profile']
         env.update(PI_SKYDIVE_PLAN='auto',
                    PI_SKYDIVE_AUTONOMOUS=mode if mode in ('local','batch','stream','shadow') else 'off')
+    if spec.get('general')=='step':env.update(PI_SKYDIVE_PLAN='step')
+    if spec.get('general') in ('batch','shadow','stream'):
+        env.update(PI_SKYDIVE_PLAN='auto',PI_SKYDIVE_GENERAL=spec['general'])
     if measure:env.update(PI_SKYDIVE_TRACE='metrics')
     host=subprocess.Popen(['pi',*(['--no-extensions'] if measure else []),'--no-session','--no-mcp','--no-context-files','--no-skills',
         '--no-prompt-templates','--no-themes','--no-builtin-tools','--tui-mode','regular',

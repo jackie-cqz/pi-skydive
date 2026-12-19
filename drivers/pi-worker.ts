@@ -43,12 +43,14 @@ export default function localWorker(pi){
       const leaseId=process.env.SKY_LEASE_ID,capability=capabilities(process.env)
       const connection=requestGate(leaseId,capability)
       const ocr=createVisualOCR()
-      let probe,queryText,sequence,candidates,frame,lookId,visualSession,checkMain,scope,readbackOrigin,previewed=false
+      let mediaStage,probe,statusProbe,queryText,sequence,candidates,frame,lookId,visualSession,checkMain,scope,readbackOrigin,previewed=false
       const scrub=()=>{
+        statusProbe?.close()
+        statusProbe=undefined
         probe?.close()
         probe=undefined
         ocr.clear()
-        queryText=sequence=candidates=frame=lookId=visualSession=checkMain=scope=readbackOrigin=undefined
+        mediaStage=queryText=sequence=candidates=frame=lookId=visualSession=checkMain=scope=readbackOrigin=undefined
         previewed=false
       }
       const stop=()=>{connection.revoke();life.abort()}
@@ -78,9 +80,20 @@ export default function localWorker(pi){
             return
           }
           check(required.includes(name),'unexpected_tool')
+          // Private single-action flag. It selects the stricter point
+          // preflight, never a different delivery or a sequence grant.
+          const verifyPoint=name==='act_ui'&&flow&&writes&&drive&&args.verifyPoint===true
+          if(verifyPoint)check(frame?.visual&&args.actions?.length===1&&args.actions[0].action==='click'&&
+            !args.actions[0].ref&&sequence===undefined,'bad_scope')
           const visual=name==='observe_ui'&&args.mode==='visual'
           const footer=flow&&visual&&args.footer===true
-          if(footer){args={...args};delete args.footer}
+          if(footer){
+            mediaStage=args.mediaStage
+            if(mediaStage!==undefined)check(drive&&writes&&['entry','echo','results'].includes(mediaStage)&&sequence===undefined,'bad_scope')
+            args={...args}
+            delete args.footer
+            delete args.mediaStage
+          }else if(name==='observe_ui')mediaStage=undefined
           const checkClick=visual&&args.checkClick===true
           if(checkClick){
             check(flow&&drive&&writes&&!frame,'bad_scope')
@@ -95,7 +108,7 @@ export default function localWorker(pi){
           }else if(name==='observe_ui'){
             // The local probe provides bilingual full-frame OCR plus toolbar
             // detail. Do not serialize a second OCR pass in the backend.
-            if(visual&&sequence!==undefined)args={...args,readText:'never'}
+            if(visual&&(sequence!==undefined||footer))args={...args,readText:'never'}
             chosen??=candidates?.find(w=>w.ref===args.root)
             check(chosen?.available&&args.root===chosen.ref,'bad_scope')
             if(scope)check(chosen.windowId===scope.windowId&&digest(chosen.title)===scope.documentKey,'lease_scope')
@@ -107,7 +120,9 @@ export default function localWorker(pi){
             const a=args.actions[0]
             if(flow){
               check(writes&&frame&&args.stateId===frame.id&&performance.now()-frame.at<5000&&
-                args.actions.length===1&&(drive===needsDrive(a.action)||sequence===1&&a.action==='visualType'),'bad_scope')
+                args.actions.length===1&&(drive===needsDrive(a.action)||sequence===1&&a.action==='visualType'||
+                  mediaStage==='entry'&&(a.action==='visualType'||a.action==='keypress'&&findShortcut(a.keys))||
+                  ['entry','echo'].includes(mediaStage)&&a.action==='confirmSearch'),'bad_scope')
               if(sequence!==undefined)check(sequence===0&&a.action==='click'&&!a.ref||
                 sequence===1&&a.action==='visualType'||sequence===2&&a.action==='click'&&a.ref?.startsWith('@p'),'bad_scope')
               args={stateId:frame.id,actions:[prepare(frame,a)]}
@@ -117,7 +132,14 @@ export default function localWorker(pi){
           }
           if(scope&&frame)check(digest(frame.root.title)===scope.documentKey&&
             frame.root.windowId===scope.windowId&&frame.root.pid===scope.pid,'lease_scope')
-          if(checkMain&&name!=='find_roots')check(await checkMain(),'window_uncertain')
+          const caretInput=name==='act_ui'&&['visualType','confirmSearch'].includes(args.actions[0].action)
+          if(checkMain&&name!=='find_roots'&&!await checkMain(name==='observe_ui'||verifyPoint||caretInput)){
+            if(name==='act_ui'){
+              replyToParent({value:{blocked:'window_uncertain'}})
+              return
+            }
+            throw new Fault('window_uncertain')
+          }
           // The public act_ui uses PID delivery for wheel/drag, which AppKit
           // canvases may silently ignore. Choose one physical delivery up front.
           const input=name==='act_ui'?args.actions[0]:undefined
@@ -129,14 +151,14 @@ export default function localWorker(pi){
               return
             }
           }
-          if(input&&(sequence!==undefined||['visualType','confirmSearch'].includes(input.action)||input.ref?.startsWith('@p'))){
+          if(input&&(verifyPoint||sequence!==undefined||['visualType','confirmSearch'].includes(input.action)||input.ref?.startsWith('@p'))){
             const {currentPlatformBackend:platform}=await import(platformEntry)
             dispatched=performance.timeOrigin+performance.now()
             const value=await visualDispatch(platform,visualSession,frame,input,active)
             if(sequence!==undefined)sequence=value.blocked?3:sequence+1
             if(!value.blocked&&input.action==='visualType'){
               readbackOrigin=frame.caret.box
-              if(sequence===2)queryText=input.text
+              if(sequence===2||mediaStage==='entry'&&frame.caret.searchStart)queryText=input.text
             }
             visualSession=undefined
             replyToParent({value})
@@ -160,21 +182,27 @@ export default function localWorker(pi){
           }
           active.throwIfAborted()
           if(input)dispatched=performance.timeOrigin+performance.now()
-          const reply=await gate.invoke(ctx,id,name,args,active)
+          let reply
+          try{reply=await gate.invoke(ctx,id,name,args,active)}
+          catch(error){
+            if(name==='observe_ui'&&!(error instanceof Fault))throw new Fault('observation_failed')
+            throw error
+          }
           active.throwIfAborted()
           const d=reply.result?.details
-          check(!reply.isError&&d?.tool===name,'backend_error')
+          check(!reply.isError&&d?.tool===name,name==='observe_ui'?'observation_failed':'backend_error')
           if(name==='find_roots'){
             const main=flow&&singleMain(d,args)
             if(main){
-              checkMain=async()=>{
+              checkMain=async(reading)=>{
                 try{
                   const {currentPlatformBackend:platform}=await import(platformEntry)
-                  return await verifyMain(main,()=>platform.getFrontmost(active),await visualProbe(active))
+                  probe??=await visualProbe(active,true)
+                  return await verifyMain(main,()=>platform.getFrontmost(active),probe,reading)
                 }catch{active.throwIfAborted();return false}
               }
             }
-            d.mainVerified=!!checkMain&&await checkMain()
+            d.mainVerified=!!checkMain&&await checkMain(true)
             candidates=flow?flowRoots(d,args):roots(d,args)
           }else{
             if(name==='act_ui'&&!drive){
@@ -224,13 +252,14 @@ export default function localWorker(pi){
             if(image){
               const {currentPlatformBackend:platform}=await import(platformEntry)
               probe??=await visualProbe(active,true)
+              if(mediaStage==='results')statusProbe??=await visualProbe(active,true)
               const results=await Promise.all([
                 sequence===undefined||sequence===0?pixelTiles(image,frame.size,active):undefined,
-                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer})
+                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer,mediaStage,statusProbe})
               ])
               tiles=results[0]
               visualSession=results[1]
-              if(sequence===0&&visualSession)visualSession.tiles=tiles
+              if(visualSession&&tiles)visualSession.tiles=tiles
               queryText=readbackOrigin=undefined
             }
             replyToParent({metrics,value:{frame,tiles,alternate:visualSession?.alternate,alternateHash:visualSession?.alternateHash,visualHash,

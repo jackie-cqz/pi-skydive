@@ -15,7 +15,7 @@ export function localDocument(frame){
 function selection(ticket,user){
   const {frame,app,refs}=ticket
   check(!ticket.visual&&localDocument(frame),'scope_required')
-  const goals=scopedGoals(user,app,frame.root)
+  const goals=scopedGoals(user,app,frame.root,frame.nodes)
   check(goals.length>=2,'scope_required')
   const {fields,search}=directFields(frame,ticket.policy?.sidebar)
   const items=goals.map(g=>{

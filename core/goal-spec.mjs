@@ -78,10 +78,11 @@ function parseClause(raw){
   if(wait)return {op:'expect',label:literalValue(wait[1],96)}
   const copy=/^把(.+?)复制到(.+)$/u.exec(raw)
   if(copy)return {op:'copy',source:literalValue(copy[1],96),label:literalValue(copy[2],96)}
-  const pair=/^(?:(?:把|将|填写|填入)\s*)?(.+?)\s*(?:填写为|填写|填成|填为|填入|设为|改为|改成|=|：|:)\s*(.+)$/u.exec(raw)
+  const pair=/^(?:(?:把|将|填写|填入)\s*)?(.+?)\s*(填写为|填写|填成|填为|填入|设为|改为|改成|=|：|:)\s*(.+)$/u.exec(raw)
     ??/^(?:set\s+)?(.+?)\s+to\s+(.+)$/iu.exec(raw)
   if(!pair)invalid()
-  return {op:'set',label:literalValue(pair[1],96),value:literalValue(pair[2])}
+  const state=['改成','改为','设为'].includes(pair[2])&&pair.length===4
+  return {op:state?'equals':'set',label:literalValue(pair[1],96),value:literalValue(pair.at(-1))}
 }
 
 export function parseUser(message){
@@ -102,6 +103,7 @@ export function parseUser(message){
     const clause=value.replace(/^(?:先|然后|再|接着|并|then |and )/iu,'')
     if(/不要|禁止|只读|不许|不要改|^(?:别|不|勿|never |do not )/iu.test(instructions(clause)))invalid()
     const goal=parseClause(clause)
+    if(scope==='draft'&&goal.op==='equals')goal.op='set' // draft grants never authorize choices
     if(scope==='draft'&&!['set','copy'].includes(goal.op))invalid()
     if(goals.some(g=>g.label.normalize('NFC')===goal.label.normalize('NFC')))invalid()
     goals.push({...goal,id:'g'+(goals.length+1),span,after:seq?goals.map(g=>g.id):[]})
@@ -110,16 +112,25 @@ export function parseUser(message){
   return {app,title,goals,forbid:['commit']}
 }
 
-export function scopedGoals(message,app,root){
+export function scopedGoals(message,app,root,nodes=[]){
   const spec=parseUser(message)
   check([app,root.app,root.bundleId].includes(spec.app)||
     !!root.bundleId&&knownBundle(spec.app)===root.bundleId,'scope_required')
   check(!spec.title||spec.title===root.title,'scope_required')
-  return spec.goals
+  return spec.goals.map(g=>{
+    if(g.op!=='equals')return g
+    const matches=nodes.filter(n=>n.label===g.label&&
+      ['TextField','TextArea','RadioGroup','Group','ComboBox','PopUpButton','CheckBox'].includes(n.role))
+    check(matches.length<=1,'ambiguous_target')
+    if(matches.length)check(matches[0].role!=='CheckBox','unsupported_goal')
+    // A hidden target cannot be guessed from a verb. A later frame must
+    // expose an exact group and option before any choice is permitted.
+    return {...g,op:matches[0]?.role==='TextField'?'set':'choose',stateGoal:true}
+  })
 }
 
-export function authorize(user,app,root,items){
-  const goals=scopedGoals(user,app,root)
+export function authorize(user,app,root,items,nodes){
+  const goals=scopedGoals(user,app,root,nodes??items.map(i=>i.node).filter(Boolean))
   check(items.length===goals.length&&items.every((item,i)=>{
     const g=goals[i]
     return item.label===g.label&&(item.copy?g.op==='copy'&&item.copy.label===g.source:g.op==='set'&&item.value===g.value)

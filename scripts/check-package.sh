@@ -26,6 +26,11 @@ test -f core/navigation.mjs
 test -f core/visual-run.mjs
 test -f core/action.mjs
 test -f core/playback.mjs
+for component in task-scope task-port task-view task-router general-run general-plan action-evidence execute-task task-media; do
+  test -f "core/$component.mjs"
+done
+sh scripts/build-bench.sh --general
+node bench/v3/general.mjs > "$tmp/general.json"
 node scripts/check-pi.mjs
 python3 scripts/check-tui.py
 sh scripts/build-system.sh

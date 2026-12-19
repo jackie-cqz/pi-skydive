@@ -4,16 +4,19 @@ const names=new Set(('clockError turnStart outerToolStart leaseAcquire packageCh
 
 export function settings(env=process.env){
   const reuse=env.PI_SKYDIVE_REUSE??'turn',plan=env.PI_SKYDIVE_PLAN??'stream'
+  const general=env.PI_SKYDIVE_GENERAL??'off'
   const trace=env.PI_SKYDIVE_TRACE==='metrics'?'metrics':'off'
   const visualPlan=env.PI_SKYDIVE_VISUAL_PLAN
   const autonomous=env.PI_SKYDIVE_AUTONOMOUS??'off'
-  const valid=['off','local','shadow','batch','stream'].includes(autonomous)&&['off','task','turn'].includes(reuse)&&['step','batch','stream','auto'].includes(plan)
+  const valid=['off','shadow','batch','stream'].includes(general)&&['off','local','shadow','batch','stream'].includes(autonomous)&&['off','task','turn'].includes(reuse)&&['step','batch','stream','auto'].includes(plan)
   const index=env.PI_SKYDIVE_INDEX==='off'?{index:false}:{}
   if(!valid)return Object.freeze({reuse:'off',plan:'step',trace,...index})
   const config={reuse,plan,trace,...index}
   if(env.PI_SKYDIVE_READBACK==='fixed')config.fixedReadback=true
   if(plan==='auto'){
     config.autonomous=autonomous
+    if(general==='batch'&&reuse!=='off'&&env.PI_SKYDIVE_MEDIA==='continuous')config.continuousMedia=true
+    if(general!=='off')config.general=general
     if(['ocr','image'].includes(visualPlan))config.visualPlan=visualPlan
     if(env.PI_SKYDIVE_DIRECT_REUSE==='1')config.directReuse=true
     if(env.PI_SKYDIVE_DIRECT_READBACK==='early')config.earlyReadback=true
@@ -45,4 +48,11 @@ export function operation(){
     if(aborted){row.reason='cancelled';row.state=row.unknown?'unverified':'cancelled'}
     return row
   }}
+}
+
+// Developer probes can still opt into any legacy strategy. The installed
+// interactive entry enables the validated batch policy without shell flags.
+export function dailySettings(env=process.env){
+  if(env.PI_SKYDIVE_PLAN!==undefined||env.PI_SKYDIVE_GENERAL==='off')return settings(env)
+  return settings({...env,PI_SKYDIVE_MEDIA:env.PI_SKYDIVE_MEDIA??'continuous',PI_SKYDIVE_PLAN:'auto',PI_SKYDIVE_GENERAL:env.PI_SKYDIVE_GENERAL??'batch'})
 }

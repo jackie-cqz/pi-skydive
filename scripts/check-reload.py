@@ -105,19 +105,24 @@ with tempfile.TemporaryDirectory(prefix='sky-reload-',dir='/tmp') as tmp:
  n=len(rows())
  proc,fd=launch()
  try:
-  assert not wait('ready',n)[-1]['run']
+  ready=wait('ready',n)[-1]
+  assert not ready['run'] and not ready['general']
   assert send('cold')[0]==b[0]
  finally:stop()
  print('PASS reload, drift block, retry termination, reset, cold start')
  n=len(rows())
  proc,fd=launch(True)
  try:
-  assert wait('ready',n)[-1]['run']
+  ready=wait('ready',n)[-1]
+  assert ready['run'] and ready['general']
+  assert send('general')[0]['reason']=='stale_frame'
   assert send('accelerated')[0]['reason']=='generation_B'
   change('generation_C')
   assert send('accelerated')[0]['reason']=='reload_required'
   send('/reload')
   assert send('accelerated')[0]['reason']=='generation_C'
+  general=send('general')[0]
+  assert general['reason']=='stale_frame' and general['attempts']==0
  finally:stop()
- print('PASS isolated V3 run schema, invalid ticket, reload, rollback default')
+ print('PASS isolated V3 run + execute schemas, invalid ticket, reload, rollback default')
 

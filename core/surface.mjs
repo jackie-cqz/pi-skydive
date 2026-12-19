@@ -1,5 +1,5 @@
 import {canonicalAction,findShortcut,findWindow} from './action.mjs'
-import {usableCaret,visualAction,searchFocus,queryMatch,searchSuggestions} from './visual.mjs'
+import {observationLayers,usableCaret,visualAction,searchFocus,queryMatch,searchSuggestions} from './visual.mjs'
 import {digest,identity} from './frame-id.mjs'
 export {digest,identity} from './frame-id.mjs'
 import {requireThat as check} from './policy.mjs'
@@ -28,11 +28,12 @@ export function singleMain(d,q){
     b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>=100&&b.h>=80?w:undefined
 }
 
-export async function verifyMain(w,front,probe){
+export async function verifyMain(w,front,probe,reading=false){
   const {pid,bundleId,windowId,framePoints:{x,y,w:width,h:height}}=w
   const matches=f=>f?.pid===pid&&f.bundleId===bundleId&&f.windowId===windowId
   if(!matches(await front()))return false
-  const rows=await probe(['layers',String(pid),String(windowId)])
+  const layers=await probe(['layers',String(pid),String(windowId)])
+  const rows=reading?observationLayers(layers,w):layers
   const main=rows[0]
   if(rows.length!==1||main.id!==windowId||main.layer!==0||
     digest(main.box)!==digest([x,y,width,height]))return false
