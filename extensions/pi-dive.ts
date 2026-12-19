@@ -214,6 +214,8 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
         if(args.version===3){
           const result=await session.desktopTask({id,raw:args,signal,userText,userEntry:entry?.id,update:onUpdate,ctx,...options()})
           if(result.details)result.details.build=build.slice(0,12)
+          if(result.details?.inspection==='no_visible_text_near_caret'&&result.terminate)
+            ctx.ui.notify(result.content[0].text,'info')
           return result
         }
         return session.desktopTask({id,raw:args,userText,signal,update:onUpdate,ctx,...options()})

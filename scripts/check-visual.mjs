@@ -14,12 +14,13 @@ const sample=spawn(app+'/Contents/MacOS/SkydiveForm',[marker,suggest?'suggest':'
 let log=''
 sample.stdout.setEncoding('utf8').on('data',s=>log+=s)
 const flow=createFlow(),signal=AbortSignal.timeout(100000)
+const userText=`在样本的 Filter 框输入 ${suggest?'1':'52727'}，选择 PINE`
 const appHint='local.pi.skydive.form'
 let view,count=0
 async function step(action){
   const raw={version:3,appHint,windowTitle:'SkydiveForm '+marker,...(action?{op:'act',action,frame:view.frame}:{op:'observe',vision:true})}
   const id='visual-'+(++count)
-  const result=await flow.run({id,signal,raw})
+  const result=await flow.run({userText,id,signal,raw})
   const line=flow.context([{role:'toolResult',toolName:'dive_task',toolCallId:id,...result}])?.messages[0].content[1]?.text
   const data=line&&JSON.parse(line.slice(line.indexOf('{')))
   console.log(result.details,{focus:data?.visualFocus,options:data?.popup?.items,blocked:data?.overlayBlocked,

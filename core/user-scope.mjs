@@ -10,6 +10,27 @@ const afterVerify=/(?:核对后停止|核对后停下|完成后停止|verify(?: 
 const inspectOnly=/^(?:禁止|不要|勿|不)(?:编辑|修改|写入|清空)$|^(?:do not|don['’]t) (?:edit|change|write|clear)$/iu
 export const searchPhrase=/(?:搜索|查找|search for |search )[「“"]([^」”"]{1,96})[」”"]/iu
 
+// A compound request may explicitly authorize one search while forbidding
+// changes to the destination. Parse only the original clauses. No app,
+// query or selection can be supplied by tool arguments or by the UI.
+export function lookupInspection(user){
+  if(typeof user!=='string'||user.length>2048||/[\p{Cc}\p{Cf}]/u.test(user))return
+  const parts=user.split(/[，,。；;！？!?]|\.(?:\s|$)/u).map(s=>s.trim()).filter(Boolean)
+  const [launch,search,select,inspect,...tail]=parts
+  if(!tail.length||!tail.some(s=>draftOnly.test(s))||
+    !tail.every(s=>draftOnly.test(s)||/^(?:保留(?:现有|当前|原有)?(?:草稿|内容|文本)|(?:不要|禁止|勿)重复输入|(?:keep|preserve) (?:the )?(?:existing |current )?(?:draft|text|content)|do not type again)$/iu.test(s)))return
+  const app=/^(?:请|帮我)?(?:打开|启动|open |launch )\s*([\p{L}\p{N} ._-]{1,80})$/iu.exec(launch)?.[1]
+  const match=/^(?:用搜索框|在搜索框(?:中|里)?)?(?:搜索|查找|search(?: for)? |find )\s*(?:联系人|文档|文件|项目|条目|记录|会话|contact |document |file |item )?\s*(?:“([^“”「」"]+)”|「([^“”「」"]+)」|"([^“”「」"]+)")$/iu.exec(search)
+  const query=match?.slice(1).find(Boolean)
+  if(!app||!query||query.trim()!==query||query.length>96||
+    /密码|验证码|发送|提交|删除|支付|购买|授权|登录|保存|发布|password|token|secret|send|submit|delete|pay|login|publish|buy|save/iu.test(query))return
+  if(!/^(?:从搜索结果(?:中|里)?(?:进入|打开|选择)(?:这个|该|对应的?)?(?:聊天|会话|结果|条目|文件|文档|记录|项目|页面|窗口)?|(?:open|select) (?:it|the (?:item|match|result)) from (?:the )?search results)$/iu.test(select))return
+  if(!/^(?:核对|确认|检查|查看|verify |check ).*(?:是否|有没有|有无|whether |if )/iu.test(inspect))return
+  const controls=[launch,select,inspect].join(' ').normalize('NFKC').replace(/\s+(?=\p{Script=Han})/gu,'')
+  if(readOnly.test(controls)||denial.test(controls)||stop.test(controls))return
+  return {app,query}
+}
+
 // Quoted operands are data. Keep unbalanced or nested quotes visible to
 // the deny rules. Preserve the original text for exact goal parsing.
 export function instructions(text){
@@ -18,6 +39,7 @@ export function instructions(text){
 
 export function userScope(user){
   if(typeof user!=='string'||!user.trim()||user.length>4096)return 'read'
+  if(lookupInspection(user))return 'inspect'
   const clauses=instructions(user.normalize('NFKC')).replace(/[\p{Cf}]/gu,'')
     .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu,'')
     .replace(/\bdo\s+not\b/giu,'do not')
@@ -43,8 +65,24 @@ export function userScope(user){
 
 // An explicit search followed by a no-edit inspection may focus the one
 // search placeholder and select its exact result, never click elsewhere.
-export function inspectionAction(frame,action,user){
-  const query=searchPhrase.exec(user)?.[1]
+export function inspectionAction(frame,action,user,focusBox){
+  const lookup=lookupInspection(user)
+  const query=lookup?.query??searchPhrase.exec(user)?.[1]
+  if(lookup&&action.action==='visualType'){
+    const field=searchFocus(frame,frame.nodes)
+    if(!focusBox||field?.position!=='near'||action.text!==query)return false
+    // The caret can become part of the OCR bounding box on focus.
+    // Compare the text centres and require substantial overlap in both axes.
+    const [x,y,w,h]=field.box,[a,b,c,d]=focusBox
+    if(Math.abs(x+w/2-a-c/2)>3||Math.abs(y+h/2-b-d/2)>3||
+      Math.min(x+w,a+c)-Math.max(x,a)<.75*Math.max(w,c)||
+      Math.min(y+h,b+d)-Math.max(y,b)<.75*Math.max(h,d))return false
+    // A blinking caret alone does not distinguish an editor from search.
+    const line=frame.caret.line
+    return line?.length===1&&line[0].box&&Math.abs(line[0].box[0]-x)<=h&&
+      Math.abs(line[0].box[1]-y)<=h/2&&
+      /^(?:search|find|filter|搜索|查找|筛选)(?:…|\.\.\.)?$/iu.test(line[0].text.trim())
+  }
   if(!query||action.action!=='click'||(action.button??'left')!=='left'||(action.clickCount??1)!==1)return false
   if(frame.popup)return !!action.ref&&action.ref===queryMatch(frame)&&
     frame.popup.rows.some(r=>r.ref===action.ref&&r.text===query)

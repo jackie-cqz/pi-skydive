@@ -1,9 +1,9 @@
 import {narrowRunRequest} from './next-run.mjs'
 import {indexFrame} from './anchors.mjs'
-import {userScope,inspectionAction} from './user-scope.mjs'
+import {userScope,lookupInspection,inspectionAction} from './user-scope.mjs'
 import {enrichControls} from '../drivers/control-state.mjs'
 import {visualPlan} from './visual-plan.mjs'
-import {destinationPoint,popupReadback,recheckDestination} from './visual.mjs'
+import {destinationPoint,searchFocus,popupReadback,recheckDestination} from './visual.mjs'
 import {navigation,navigationChoice,navigationEvidence,navigationLedger,transfer,transferEndpoint,recheckSource} from './navigation.mjs'
 import {scopedGoals,editorReport} from './goal-spec.mjs'
 import {stable,transitionCheck} from './transitions.mjs'
@@ -71,7 +71,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
   const views=new Map()
   let guard=progressGuard()
   let ledger=navigationLedger(),sourceWindow
-  let ticket,reportCall,stopped=false,epoch=0,readOnly=false
+  let lookupStep,ticket,reportCall,stopped=false,epoch=0,readOnly=false
   const insertions=new Set(),reopenTokens=new Set()
   let lastFailure,notified=false
   function reset(stop=false){
@@ -85,6 +85,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
     ledger=navigationLedger();sourceWindow=undefined
     views.clear()
     readOnly=false
+    lookupStep=undefined
     insertions.clear()
     reopenTokens.clear()
     lastFailure=undefined
@@ -168,6 +169,15 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       if(!terminate&&details.reason==='duplicate_effect'&&!stats.attempts)
         text+=' · 本次重复操作已在派发前拦截。不要改用其他入口重试。根据上次回读报告已完成的操作和仍无法确认的部分。'
       if(!terminate&&start===epoch&&id&&!data?.nextNavigation&&!data?.nextRun&&editorReport(userText,data)){
+        // A blank caret region is a limited negative observation. Never let
+        // the model substitute the requested text for missing evidence.
+        if(lookupStep?.phase==='selected'&&extra.popupClick&&data.visualFocus.uniformBox&&
+          data.visualFocus.line?.length===0&&data.popupReadback?.alignedAbove){
+          const text='已搜索并点选唯一匹配的结果，编辑区上方的标题与目标相符。光标附近未见文字，无法确认输入框的完整内容。未修改目标内容，也未发送或提交。'
+          ticket=undefined
+          views.delete(id)
+          return {content:[{type:'text',text}],details:{...details,inspection:'no_visible_text_near_caret'},terminate:true}
+        }
         reportCall=id
         text+=' · 已点选查询结果，编辑光标上方有匹配文字。现在按可见证据回答核对问题。说明看到了什么及无法确认的范围，不要把未见文字说成整个内容为空。'
       }
@@ -204,6 +214,11 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       const previous=ticket
       ticket=undefined
       const permission=userScope(userText)
+      const lookup=permission==='inspect'?lookupInspection(userText):undefined
+      if(lookup){
+        check(app&&(normal(lookup.app)===normal(app)||knownBundle(app)&&knownBundle(app)===knownBundle(lookup.app)),'user_restricted')
+        if(lookupStep?.message!==digest([userEntry,userText]))lookupStep={message:digest([userEntry,userText])}
+      }
       const canRun=permission==='normal'||permission==='draft'
       if(op==='apps'){
         const apps=await api.listApps({query:app},{signal})
@@ -214,7 +229,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       const query=bundleId??app
       if(readOnly&&['open','act','run'].includes(op))return finish('paused',{reason:'previous_action_unverified'})
       if(op==='open'){
-        check(permission==='normal','user_restricted')
+        check(permission==='normal'||lookup&&!lookupStep.phase,'user_restricted')
         await manager.close()
         active()
         const result=await api.openNamedApp({name:app,query,bundleId},{signal,reopenTokens})
@@ -342,6 +357,21 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       const allow=(frame,action)=>{
         if(!multi)check(performance.now()<previous.expires,'stale_frame')
         if(permission==='normal')return true
+        if(lookup){
+          const {phase,window,box}=lookupStep
+          if(window&&!same(window,identity(frame.root)))return false
+          if(phase==='selected')return false
+          if(phase==='searched')return !!frame.popup&&action.action==='click'&&inspectionAction(frame,action,userText)
+          if(phase==='focused')return action.action==='visualType'&&inspectionAction(frame,action,userText,box)
+          // A suggestions panel can already be open. Require the same
+          // empty search field in both the bound view and fresh preflight.
+          if(frame.popup&&previous.frame.popup&&action.action==='visualType'){
+            const field=previous.searchFocus?.box
+            return inspectionAction(previous.frame,action,userText,field)&&inspectionAction(frame,action,userText,field)
+          }
+          if(choice?.op==='search')return action.action==='setText'&&action.text===lookup.query
+          return !frame.popup&&action.action==='click'&&inspectionAction(frame,action,userText)
+        }
         if(permission==='inspect')return choice?.op==='search'&&action.action==='setText'||
           inspectionAction(frame,action,userText)
         if(permission!=='draft'||action.action!=='setText')return false
@@ -589,6 +619,11 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         next=>navigationEvidence(choice,current.frame,next.frame,ledger):stepGoal?
           next=>transitionCheck(current.frame,next.frame,stepGoal,goals):undefined,proof?choice:stepGoal)
       if(result.state==='verified')trace.mark('finalVerify')
+      if(lookup&&['verified','dispatched'].includes(result.state)){
+        lookupStep.window=identity(current.frame.root)
+        lookupStep.phase=action.action==='click'?(current.frame.popup?'selected':'focused'):'searched'
+        lookupStep.box=searchFocus(current.frame,current.frame.nodes)?.box
+      }
       effect=result.effect
       return result.next?await publish(result.next,result.state,result.extra):finish(result.state,result.extra)
     }catch(e){

@@ -4,7 +4,7 @@ import {sameSubject,compatible} from './anchors.mjs'
 import {independentFields,documentScope} from './acceleration.mjs'
 import {localDocument} from './direct.mjs'
 import {unique} from './planner-view.mjs'
-import {userScope,searchPhrase} from './user-scope.mjs'
+import {userScope,lookupInspection,searchPhrase} from './user-scope.mjs'
 import {atCaret,searchFocus,usableCaret} from './visual.mjs'
 
 const dangerous=/password|secret|token|pay(?:ment)?|submit|send|login|delete|publish|buy|confirm|save|allow|发送|确认|提交|删除|支付|购买|授权|登录|密码|验证码|保存|发布/iu
@@ -86,11 +86,13 @@ export function navigation(ticket,user,ledger){
       }
     }
   }
-  const search=searchPhrase.exec(user)
-  if(search&&!dangerous.test(search[1])&&!f.popup){
+  const lookup=scope==='inspect'?lookupInspection(user):undefined
+  const search=lookup?{index:user.indexOf(lookup.query)}:searchPhrase.exec(user)
+  const term=lookup?.query??search?.[1]
+  if(term&&!dangerous.test(term)&&!f.popup){
     const input=unique(f.nodes.filter(n=>['SearchField','TextField'].includes(n.role)&&
       /search|搜索|查找/iu.test(n.label+' '+n.subrole)&&n.can.includes('setText')))
-    if(safe(input)&&!input.value)add(search,'search',input.label||'Search',{action:'setText',ref:input.ref,text:search[1]})
+    if(safe(input)&&!input.value)add(search,'search',input.label||'Search',{action:'setText',ref:input.ref,text:term})
   }
   const expand=/(?:展开|expand )[「“"]([^」”"]+)[」”"]/iu.exec(user)
   if(expand){

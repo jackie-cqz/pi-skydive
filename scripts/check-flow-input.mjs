@@ -14,6 +14,7 @@ execFileSync('/usr/bin/codesign',['--verify','--strict',app])
 const sample=spawn(app+'/Contents/MacOS/Canvas',['trial'])
 const reader=createInterface({input:sample.stdout})
 const signal=AbortSignal.timeout(65000)
+const userText=`在测试画布输入 lanxing，追加 27，向左移动光标一次`
 const appHint='local.pi.skydive.canvas'
 async function ask(line='status'){
   const response=once(reader,'line',{signal})
@@ -27,7 +28,7 @@ let seq=0,view
 async function run(action){
   const id='call-'+(++seq)
   const raw={version:3,appHint,...(action?{op:'act',frame:view.frame,action}:{op:'observe'})}
-  const result=await flow.run({signal,id,raw})
+  const result=await flow.run({userText,signal,id,raw})
   const m=flow.context([{role:'toolResult',toolName:'dive_task',toolCallId:id,...result}])?.messages[0]
   const text=m?.content[1]?.text
   if(text){
