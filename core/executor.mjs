@@ -1,3 +1,4 @@
+import {findShortcut,findWindow} from './action.mjs'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {sameCaret,popupTarget,visualReceipt} from './visual.mjs'
 import {compatible,rebind,localPixels,sameSubject,afterVisibilityLoss,afterWebEdit} from './anchors.mjs'
@@ -47,10 +48,16 @@ export function bind(previous,current,requested,metrics={}){
   const a=previous.frame,b=current.frame
   check(same(identity(a.root),identity(b.root)),'target_changed')
   check(sameSubject(a,b),'subject_changed')
+  if(requested.action==='keypress'&&requested.ref===undefined&&findShortcut(requested.keys)){
+    // A query-filtered observation may omit its own window from the page.
+    // Bind the actual window in both snapshots, never assume a ref number.
+    findWindow(a)
+    findWindow(b)
+  }
   const changed=a.hash!==b.hash
   if(changed)check(compatible(a,b),'tree_changed')
   const popup=requested.ref?.startsWith('@p')
-  const visualText=requested.action==='visualType'
+  const visualText=['visualType','confirmSearch'].includes(requested.action)
   if(popup){
     const row=popupTarget(a,b,requested.ref)
     check(row,'overlay_changed')
@@ -157,7 +164,8 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
     dispatch(key)
     if(transition)check((transition.id?.startsWith('n')&&
       ['selectRow','scrollPage','reveal','openMenu','pickMenu','focus','popup'].includes(transition.op))||action.action==='press'&&
-      (transition.op==='ensure'&&target.role==='CheckBox'||transition.op==='choose'&&target.role==='RadioButton'),'invalid_transition')
+      (transition.op==='ensure'&&target.role==='CheckBox'||transition.op==='choose'&&target.role==='RadioButton')||
+      transition.op==='play'&&action.action==='click'&&!action.ref&&action.clickCount===2,'invalid_transition')
     const pending=effects.reserve(before,action,transition)
     busy=true
     current=undefined
@@ -181,6 +189,15 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
         return {state:'paused',extra:{reason:ack.blocked}}
       }
       if(!recovered)next=await readback(ack,before,wire)
+      if(transition?.op==='play'){
+        // A player may repaint its status strip after the first readback.
+        // Never replay the click. At most one further observation.
+        try{validate(next)}catch(error){
+          if(!(error instanceof Fault)||error.message!=='playback_unconfirmed')throw error
+          active()
+          next=await observe()
+        }
+      }
       const after=next.frame
       active()
       check(same(identity(before.root),identity(after.root)),'target_changed')

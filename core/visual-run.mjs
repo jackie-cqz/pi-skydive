@@ -1,0 +1,118 @@
+import {page,identity} from './surface.mjs'
+import {queryMatch,searchFocus,popupReadback} from './visual.mjs'
+import {editorQuestion,editorReport} from './goal-spec.mjs'
+import {inspectionAction,lookupInspection} from './user-scope.mjs'
+import {requireThat as check} from './policy.mjs'
+
+// Keep the local validator intact. Hide the specialized operation on
+// ordinary turns, including tool replies and turns following a plan.
+function ordinarySchema(schema){
+  if(!schema||typeof schema!=='object')return schema
+  let out=schema
+  const op=schema.properties?.op
+  if(op){
+    let next=op
+    for(const key of ['anyOf','oneOf','enum']){
+      const options=op[key]
+      if(!Array.isArray(options))continue
+      const keep=options.filter(v=>v!=='lookup'&&v?.const!=='lookup')
+      if(keep.length&&keep.length!==options.length)next={...next,[key]:keep}
+    }
+    if(next!==op)out={...out,properties:{...schema.properties,op:next}}
+  }
+  // The local decoder also accepts legacy press+keys for repair. Only
+  // advertise the canonical keyboard form on the provider wire.
+  const action=schema.properties?.action
+  if(Array.isArray(action?.anyOf)){
+    const anyOf=action.anyOf.filter(a=>!(a.properties?.action?.const==='press'&&a.properties.keys))
+    if(anyOf.length&&anyOf.length!==action.anyOf.length)
+      out={...out,properties:{...out.properties,action:{...action,anyOf}}}
+  }
+  for(const key of ['anyOf','oneOf']){
+    const branches=schema[key]
+    if(!Array.isArray(branches))continue
+    const mapped=branches.map(ordinarySchema)
+    if(mapped.some((v,i)=>v!==branches[i]))out={...out,[key]:mapped}
+  }
+  return out
+}
+
+export function lookupRequest(payload,enabled=true){
+  if(!Array.isArray(payload?.tools))return
+  const matches=payload.tools.filter(t=>(t?.function??t)?.name==='dive_task')
+  if(matches.length!==1)return
+  const [tool]=matches,definition=tool.function??tool
+  const key=definition.input_schema?'input_schema':'parameters'
+  if(!definition[key]||key==='parameters'&&tool.type!=='function')return
+  const last=(payload.messages??payload.input)?.at?.(-1)
+  const content=last?.role==='user'?last.content:undefined
+  const text=Array.isArray(content)&&content.length===1&&['input_text','text'].includes(content[0]?.type)?
+    content[0].text:content
+  const goal=enabled&&lookupInspection(text)
+  let next
+  if(goal&&editorQuestion(text,goal.query)){
+    const properties={}
+    for(const [name,value] of Object.entries({version:3,op:'lookup',appHint:goal.app,query:goal.query}))
+      properties[name]={type:name==='version'?'integer':'string',enum:[value]}
+    const description='Use this one local lookup plan for the requested search, selection and editor inspection. It never edits the destination or submits. Call once.'
+    next={...definition,description,[key]:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}}
+  }else{
+    const schema=ordinarySchema(definition[key])
+    if(schema===definition[key])return
+    next={...definition,[key]:schema}
+  }
+  return {...payload,tools:payload.tools.map(t=>t!==tool?t:tool.function?{...tool,function:next}:next)}
+}
+
+export function resultRef(frame,query,user){
+  const ref=queryMatch(frame),rows=frame.popup?.rows
+  const i=rows?.findIndex(r=>r.ref===ref&&r.text===query)??-1
+  if(!ref||i<0||rows.filter(r=>r.text===query).length!==1)return
+  const clause=user.split(/[，,。；;！？!?]|\.(?:\s|$)/u).filter(s=>s.trim())[1]
+  if(/(?:联系人|contact\s+)\s*[“「"]/iu.test(clause)){
+    // A matching label in a different group can denote a file or action.
+    if(!/^(?:最常使用|联系人|Contacts|Frequently Used)$/iu.test(rows[i-1]?.text??''))return
+  }
+  return ref
+}
+
+// One lease, no provider round trips between actions. Each readback becomes
+// the next snapshot. Native dispatch still rechecks pixels, layer and focus.
+export async function visualRun({engine,user,query,step,confirm,metrics}){
+  const timed=async(name,fn)=>{
+    const start=performance.now()
+    try{return await fn()}finally{metrics[name]=Math.round(performance.now()-start)}
+  }
+  const initial=await timed('locate',()=>engine.observe(true))
+  const frame=initial.frame
+  const field=searchFocus(frame,frame.nodes)
+  check(field&&!frame.popup,'search_unavailable')
+  const [x,y,w,h]=field.box
+  step.window=identity(frame.root)
+  step.box=field.box
+  const type={action:'visualType',text:query}
+  const execute=async(name,snapshot,action,validate,op)=>{
+    const result=await timed(name,async()=>{
+      await confirm()
+      return engine.executeOne(snapshot,action,validate,op?{id:'n1',op,label:query}:undefined)
+    })
+    check(result.state==='verified',result.extra?.reason??'readback_changed')
+    return result.next
+  }
+  const focused=await execute('focus',initial,{action:'click',x:x+w/2,y:y+h/2},
+    next=>check(inspectionAction(next.frame,type,user,field.box),'need_visual_focus'),'focus')
+  step.phase='focused'
+  const typed=await execute('search',focused,type)
+  step.phase='searched'
+  const ref=resultRef(typed.frame,query,user)
+  check(ref,'no_unique_result')
+  let data
+  await execute('select',typed,{action:'click',ref},next=>{
+    data=page(next.frame,{})
+    data.popupReadback=popupReadback({visual:true,frame:typed.frame,identity:step.window},next.frame,data,ref)
+    check(data.popupReadback?.alignedAbove,'destination_unverified')
+  },'popup')
+  step.phase='selected'
+  check(editorReport(user,data),'inspection_inconclusive')
+  return data
+}

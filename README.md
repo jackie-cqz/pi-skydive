@@ -35,6 +35,12 @@ The preview prints the steps Pi would take to find Calculator, bring it to the f
 
 Pi runs desktop actions without asking for confirmation at each step. **Press Ctrl+Shift+X or enter `/dive-stop`** in Pi to stop the task. Stopping cannot undo actions already sent to an app.
 
+## Search and inspect in 0.13
+
+> Open Example, search for item "PINE", select the item from search results, check whether the editor is empty, preserve the draft, do not submit.
+
+Replace Example and PINE with the application and exact result name. On supported custom interfaces, Pi can issue one `lookup` call. The executor checks the search focus, query and unique result locally, then inspects the destination without typing in it. This path needs a visible search placeholder, a separate results panel and a detectable editor caret. A blank area near the caret cannot prove the whole draft is empty. The [daily guide](docs/daily.md) covers limits and fallback settings.
+
 ## Try the 0.12 preview modes
 
 The default remains the 0.9 streaming planner. To try local field planning and UI-based decisions in a new Pi terminal, run

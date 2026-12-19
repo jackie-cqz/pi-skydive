@@ -14,20 +14,29 @@ const count=(map,key)=>{
 }
 
 export function progressGuard(){
-  const seen=new Set(),reads=new Map(),actions=new Map()
+  const seen=new Set(),reads=new Map(),actions=new Map(),corrections=new Map()
   let failures=0,idle=0,halted=false
   return {
     get halted(){return halted},
-    record(state,request,effect,dispatched){
+    record(state,request,effect,dispatched,correction){
       if(halted||state==='cancelled')return halted
       if(effect&&!seen.has(effect)){
         seen.add(effect)
         failures=idle=0
         reads.clear()
         actions.clear()
+        corrections.clear()
         return false
       }
       idle++
+      // Distinct preflight errors are not failed deliveries. Keep a separate
+      // small budget and the shared idle ceiling even across fresh views.
+      if(correction&&!dispatched){
+        const key=digest([correction,request.action?.action])
+        const total=count(corrections,'total')
+        if(count(corrections,key)>=3||total>=6||idle>=12)halted=true
+        return halted
+      }
       if(['changed','paused','unverified'].includes(state))failures++
       if(dispatched){
         // Interleaving observations with different pointer operations is normal.

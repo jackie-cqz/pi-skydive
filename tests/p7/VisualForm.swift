@@ -21,7 +21,7 @@ private final class Choices:NSView {
     }
 }
 final class VisualForm:NSView {
-    var suggestOnFocus=false
+    var lookup=false,suggestOnFocus=false
     var focused=false,blink=false
     var value="",selected=""
     var clicks=0
@@ -45,6 +45,14 @@ final class VisualForm:NSView {
     override func draw(_ rect:NSRect){
         NSColor.white.setFill()
         bounds.fill()
+        if lookup && !selected.isEmpty {
+            label(selected,100,48)
+            if blink {
+                NSColor.systemBlue.setFill()
+                NSRect(x:108,y:241,width:2,height:30).fill()
+            }
+            return
+        }
         label("Catalog",60,15)
         NSColor.darkGray.setStroke()
         NSBezierPath(rect:field).stroke()
@@ -69,7 +77,7 @@ final class VisualForm:NSView {
         value+=text
         needsDisplay=true
         record("key")
-        if value.count==5 && panel==nil {showResults()}
+        if value.count==(lookup ? 4 : 5) && panel==nil {showResults()}
     }
     func showResults(){
         guard let window else{return}
@@ -87,7 +95,7 @@ final class VisualForm:NSView {
     func choose(_ name:String){
         selected=name
         clicks+=1
-        focused=false
+        focused=lookup
         panel?.orderOut(nil)
         needsDisplay=true
         record("chosen")

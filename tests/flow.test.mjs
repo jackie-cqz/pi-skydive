@@ -26,7 +26,8 @@ function fixture(userText='执行示例操作'){
     return {frame,tiles:f.tiles,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:f.image??'image-marker'}}
   }
   const flow=createFlow({
-    runningApp:async()=>({bundleId:q.bundleId}),
+    openNamedApp:async()=>{f.activations=(f.activations??0)+1;return {state:'app_active'}},
+    runningApp:async()=>({bundleId:q.bundleId,...f.process}),
     openDaily:async({drive})=>{
       f.opens++
       return {close:async()=>f.closed++,async invoke(name,args){
@@ -460,7 +461,7 @@ test('local pixel comparison rejects a changed target or drag path and accepts a
   }
 })
 
-test('alternating stale, changed and invalid actions with reads terminate once and reset only for a new turn',async()=>{
+test('stale arguments have a separate budget while three real failures still halt until a new turn',async()=>{
   const {flow,f,observe,act}=fixture()
   const old=await observe()
   await observe()
@@ -470,8 +471,10 @@ test('alternating stale, changed and invalid actions with reads terminate once a
   assert.equal((await act(v,send)).state,'changed')
   const bad=await act(await observe(),{action:'typeText',ref:'@e1',text:'example'})
   assert.equal(bad.reason,'need_focused_editor')
-  assert.equal(bad.halt,'no_progress')
-  assert.equal(bad.raw.terminate,true)
+  assert.equal(bad.halt,undefined)
+  const stopped=await act(await observe(),{action:'typeText',ref:'@e1',text:'example'})
+  assert.equal(stopped.halt,'no_progress')
+  assert.equal(stopped.raw.terminate,true)
   const opens=f.opens
   assert.equal((await observe()).reason,'no_progress')
   assert.equal(f.opens,opens)
@@ -693,4 +696,311 @@ test('no typing with an unbound caret, wrong text, or changed focus',async()=>{
       assert.ok(f.writes.every(a=>a.action==='click'))
     }finally{await flow.stop()}
   }
+})
+
+test('one local lookup uses one worker, three effects and no editor input',async()=>{
+  const {invoke,f,flow}=lookupFixture()
+  f.process={pid:42,processStart:'now'}
+  f.observations=[]
+  try{
+    const result=await invoke({op:'lookup',query:'Catalog'},true)
+    assert.equal(result.state,'verified',JSON.stringify(result.raw))
+    assert.equal(result.verified,3)
+    assert.equal(result.unknown,0)
+    assert.equal(result.raw.terminate,true)
+    assert.equal(result.inspection,'no_visible_text_near_caret')
+    assert.equal(f.activations,1)
+    assert.equal(f.opens,1)
+    assert.equal(f.observations.length,4)
+    assert.equal(f.observations[0].sequence,true)
+    assert.deepEqual(f.writes.map(a=>a.action),['click','visualType','click'])
+    assert.equal(f.writes[1].text,'Catalog')
+    assert.equal(f.writes[2].ref,'@p1')
+    assert.doesNotMatch(JSON.stringify(result.raw),/Catalog|image-marker/)
+    await invoke({op:'lookup',query:'Catalog'})
+    assert.equal(f.activations,1)
+  }finally{await flow.stop()}
+})
+
+test('lookup narrows only the explicit provider turn and rejects expanded operands before launch',async()=>{
+  const tool={type:'function',function:{name:'dive_task',parameters:{type:'object'}}}
+  const payload={tools:[tool,{}],messages:[{role:'user',content:inspection}]}
+  for(const change of [{appHint:'Elsewhere'},{query:'Other'},{vision:true},{windowId:22},{goal:'rewrite'},{query:undefined}]){
+    const {invoke,f,flow}=lookupFixture()
+    try{
+      const plan=flow.answerRequest(payload)
+      assert.deepEqual(plan.tools[0].function.parameters.properties.query.enum,['Catalog'])
+      assert.equal(plan.tools[1],payload.tools[1])
+      assert.equal(flow.answerRequest({...payload,messages:[{role:'user',content:inspection+' 不要搜索。'}]}),undefined)
+      assert.equal((await invoke({op:'lookup',query:'Catalog',...change})).reason,'user_restricted')
+      assert.equal(f.opens,0)
+      assert.equal(f.activations,undefined)
+    }finally{await flow.stop()}
+  }
+})
+
+test('local lookups stop on drift, ambiguous rows and missing proof without repeating input',async()=>{
+  for(const [failure,count] of [['focus',1],['duplicate',2],['title',3],['lost',1],['multi',0]]){
+    const {f,flow,invoke}=lookupFixture()
+    f.process={pid:42,processStart:'now'}
+    if(failure==='multi')f.windows.push({...window,windowId:32,windowRef:'@r2'})
+    if(failure==='lost')f.lost=true
+    const decorate=f.decorate
+    f.decorate=frame=>{
+      decorate(frame)
+      if(failure==='focus'&&f.writes.length===1)frame.caret.box[1]=350
+      if(failure==='duplicate'&&frame.popup)frame.popup.rows.push({...frame.popup.rows[0],ref:'@p2'})
+      if(failure==='title'&&f.writes.length===3)frame.nodes[0].ocr=[]
+    }
+    try{
+      const res=await invoke({op:'lookup',query:'Catalog'})
+      assert.notEqual(res.state,'verified')
+      assert.equal(res.raw.terminate,true)
+      assert.equal(f.writes.length,count,failure)
+      assert.equal(res.data,null)
+      assert.ok(f.writes.filter(a=>a.action==='visualType').length<=1)
+      assert.equal(flow.readOnly,true)
+    }finally{await flow.stop()}
+  }
+})
+
+test('visible destination text stays local and is not treated as whole editor contents',async()=>{
+  const {invoke,f,flow}=lookupFixture()
+  f.process={pid:42,processStart:'now'}
+  const decorate=f.decorate
+  f.decorate=frame=>{
+    decorate(frame)
+    if(f.writes.length===3)frame.caret.line=[{text:'private draft',box:[160,300,48,18]}]
+  }
+  try{
+    const result=await invoke({op:'lookup',query:'Catalog'},true)
+    assert.equal(result.inspection,'visible_text_near_caret')
+    assert.equal(result.data,null)
+    assert.equal(result.raw.terminate,true)
+    assert.doesNotMatch(JSON.stringify(result.raw),/private draft|Catalog|image-marker/)
+  }finally{await flow.stop()}
+})
+
+test('only terminal search inspections expose lookup across provider formats',async()=>{
+  const {flow}=fixture()
+  const branch={properties:{op:{anyOf:[{const:'open'},{const:'lookup'},{const:'observe'}]}}}
+  const other={type:'function',function:{name:'other',parameters:branch}}
+  try{
+    for(const api of ['chat','responses','messages']){
+      const schema=api==='messages'?branch:{anyOf:[branch,{properties:{op:{const:'run'}}}]}
+      const tool=api==='chat'?{type:'function',function:{name:'dive_task',parameters:schema}}:
+        api==='messages'?{name:'dive_task',input_schema:schema}:{type:'function',name:'dive_task',parameters:schema}
+      const request=text=>({tools:[other,tool],[api==='responses'?'input':'messages']:[{role:'user',
+        content:api==='chat'?text:[{type:api==='responses'?'input_text':'text',text}]}]})
+      for(const text of ['打开我的音乐应用并搜索蓝色并播放','Open Example and search for "Catalog"','仅查看内容']){
+        const result=flow.answerRequest(request(text))
+        assert.equal(result.tools[0],other)
+        assert.doesNotMatch(JSON.stringify(result.tools[1]),/lookup/)
+        assert.match(JSON.stringify(result.tools[1]),/observe/)
+        assert.match(JSON.stringify(tool),/lookup/)
+      }
+      const allowed=flow.answerRequest(request(inspection)).tools[1]
+      const spec=allowed.input_schema??allowed.parameters??allowed.function.parameters
+      assert.deepEqual(spec.properties.op.enum,['lookup'])
+      assert.deepEqual(spec.properties.query.enum,['Catalog'])
+    }
+  }finally{await flow.stop()}
+})
+
+test('an inappropriate search plan can be corrected before dispatch without overriding restrictions',async()=>{
+  const raw={op:'lookup',query:'Blue'}
+  const {invoke,f,flow}=fixture('打开Example并搜索Blue并播放')
+  try{
+    const res=await invoke(raw)
+    assert.equal(res.reason,'lookup_not_applicable')
+    assert.equal(res.attempts,0)
+    assert.equal(f.activations,undefined)
+    assert.equal(f.opens,0)
+    assert.equal(flow.readOnly,false)
+    assert.ok(!res.raw.terminate)
+    assert.equal((await invoke({op:'open'})).state,'app_active')
+    assert.equal(f.activations,1)
+  }finally{await flow.stop()}
+  const denied=fixture('不要搜索，保持只读')
+  try{
+    assert.equal((await denied.invoke(raw)).reason,'user_restricted')
+    assert.equal(denied.flow.readOnly,true)
+    assert.equal(denied.f.activations,undefined)
+    assert.equal(denied.f.opens,0)
+  }finally{await denied.flow.stop()}
+})
+
+test('window find works from filtered views and repairs legacy press without AXPress',async()=>{
+  for(const a of [{action:'keypress',keys:['cmd','f']},{action:'press',ref:'@e1',keys:['Command','F']}]){
+    const {flow,observe,act,f}=fixture()
+    try{
+      const v=await observe(a.ref?{}:{query:'no matches',vision:true})
+      if(!a.ref)assert.equal(v.data.controls.length,0)
+      const result=await act(v,a)
+      assert.equal(result.attempts,1)
+      assert.equal(result.unknown,undefined)
+      assert.deepEqual(f.writes,[{action:'keypress',ref:'@e1',keys:['cmd','f']}])
+      assert.equal((await act(v,a)).reason,'stale_frame')
+    }finally{await flow.stop()}
+  }
+})
+test('corrections retain the original frame only before dispatch and still rebind',async()=>{
+  const {flow,observe,act,f}=fixture()
+  try{
+    const v=await observe()
+    for(const a of [{action:'press',ref:'@e3',keys:['return']},{action:'keypress',keys:['cmd','s']},
+      {action:'press',ref:'@e1'},{action:'press',ref:'@e88'}]){
+      const out=await act(v,a)
+      assert.equal(out.state,'correctable',out.reason)
+      assert.equal(out.raw.terminate,undefined)
+      assert.equal(out.data.frame,v.data.frame)
+      assert.equal(out.attempts,0)
+    }
+    assert.equal(f.writes.length,0)
+    f.value='changed'
+    assert.equal((await act(v,send)).state,'changed')
+    assert.equal(f.writes.length,0)
+  }finally{await flow.stop()}
+})
+test('repeated and rotating syntax failures cannot keep a frame alive forever',async()=>{
+  for(const repeated of [true,false]){
+    const {flow,observe,act,f}=fixture()
+    const v=await observe()
+    const attempts=repeated?3:6
+    for(let i=1;i<=attempts;i++){
+      const a=repeated?{action:'press',ref:'@e1'}:
+        {action:['press','click','moveMouse','scroll','drag','visualType'][i-1],keys:['return']}
+      const out=await act(v,a)
+      assert.equal(!!out.raw.terminate,i===attempts)
+    }
+    assert.equal(f.writes.length,0)
+    await flow.stop()
+  }
+})
+test('implicit Find never crosses an overlay or a read-only grant',async()=>{
+  for(const mode of ['read','partial','multiple','popup']){
+    const {flow,observe,act,f}=fixture(mode==='read'?'只读查看':'执行查找')
+    f.decorate=frame=>{
+      if(mode==='partial')frame.partial=true
+      if(mode==='multiple')frame.nodes.push({...frame.nodes[0],ref:'@e9'})
+      if(mode==='popup')frame.obstructed=true
+    }
+    try{
+      const r=await act(await observe(),{action:'keypress',keys:['cmd','f']})
+      assert.equal(r.attempts,0)
+      assert.equal(f.writes.length,0)
+    }finally{await flow.stop()}
+  }
+})
+
+test('Find is offered once on custom search surfaces and confirmed queries are not retyped',async()=>{
+  const {flow,invoke,observe,act,f}=fixture('打开Example并搜索Blue并播放')
+  f.process={pid:42,processStart:'now'}
+  f.mutate=nodes=>nodes.splice(0)
+  f.decorate=frame=>{
+    if(f.writes.length===1){
+      frame.caret={box:[153,30,2,22],phases:['on','off'],line:[]}
+      frame.nodes[0].ocr=[{text:'Blue',box:[110,30,43,20]},
+        {text:'Q Blue Sky',box:[99,100,100,20]},{text:'Q Blue Sea',box:[99,140,100,20]}]
+    }
+  }
+  try{
+    const view=await observe({vision:true})
+    assert.equal(view.data.navigation[0].op,'find')
+    const found=await invoke(view.data.nextNavigation)
+    assert.equal(found.findDispatched,true)
+    assert.equal(found.data.navigation[0].op,'confirmSearch')
+    const confirmed=await invoke(found.data.nextNavigation)
+    assert.equal(confirmed.searchDispatched,true)
+    assert.equal(confirmed.data.nextNavigation,undefined)
+    assert.deepEqual(f.writes,[{action:'keypress',ref:'@e1',keys:['cmd','f']},{action:'confirmSearch',text:'Blue'}])
+    assert.equal((await act(confirmed,{action:'confirmSearch',text:'Blue'})).attempts,0)
+  }finally{await flow.stop()}
+})
+
+test('a match in a normal editor never grants Return, even with unrelated suggestions',async()=>{
+  const {flow,observe,act,f}=fixture('打开Example并搜索Blue并播放')
+  f.process={pid:42,processStart:'now'}
+  f.decorate=frame=>{
+    frame.caret={box:[153,30,2,22],phases:['on','off'],line:[]}
+    frame.nodes[0].ocr=[{text:'Blue',box:[110,30,43,20]},
+      {text:'Q Other',box:[99,100,100,20]},{text:'Q Another',box:[99,140,100,20]}]
+  }
+  try{
+    const v=await observe({vision:true})
+    assert.equal(v.data.nextNavigation,undefined)
+    assert.equal((await act(v,{action:'keypress',keys:['return']})).attempts,0)
+  }finally{await flow.stop()}
+})
+
+test('playback requires two matched titles and moving progress, with no click retry',async()=>{
+  for(const mode of ['moving','stuck','wrong','existing']){
+    const {flow,f,observe,act}=fixture('Open Example, search for "Blue" and play it')
+    f.mutate=nodes=>nodes.splice(0)
+    const sample=end=>({words:[{text:'Blue',box:[35,420,42,20]}],bars:[[400,3,end]]})
+    f.decorate=frame=>{
+      frame.nodes[0].ocr=[{text:'Blue',box:[25,40,42,20]},{text:'Blue',box:[80,180,42,20]}]
+      if(mode==='existing'||f.writes.length){
+        frame.footer=[sample(102),sample(mode==='stuck'?102:107)]
+        if(mode==='wrong')frame.footer[1].words[0].text='Blue Live'
+      }
+    }
+    try{
+      const v=await observe({vision:true})
+      const out=mode==='existing'?v:await act(v,{action:'click',x:98,y:190,clickCount:2})
+      assert.equal(f.writes.length,mode==='existing'?0:1)
+      if(['moving','existing'].includes(mode)){
+        assert.equal(out.state,'verified',JSON.stringify(out.raw))
+        assert.equal(out.raw.terminate,true)
+        assert.equal(out.playback.end,107)
+      }else{
+        assert.equal(out.state,'unverified')
+        assert.equal(out.reason,'playback_unconfirmed')
+      }
+    }finally{await flow.stop()}
+  }
+})
+
+test('one full custom-window session finds, types once, confirms and double-clicks once',async()=>{
+  const {flow,f,invoke,observe,act}=fixture('打开我的Example并搜索蓝天并播放')
+  f.process={pid:42,processStart:'now'}
+  f.mutate=nodes=>nodes.splice(0)
+  let paints=0
+  f.decorate=frame=>{
+    const n=f.writes.length
+    if(n===1||n===2)frame.caret={box:[n===1?110:153,30,2,22],phases:['on','off'],line:[]}
+    if(n>=2)frame.nodes[0].ocr=[{text:'蓝天',box:[110,30,43,20]}]
+    if(n===2)frame.nodes[0].ocr.push({text:'Q 蓝天 Live',box:[99,100,100,20]},{text:'Q蓝天伴奏',box:[99,140,100,20]})
+    if(n>=3)frame.nodes[0].ocr.push({text:'蓝天',box:[80,185,55,20]})
+    if(n===4&&++paints===2)frame.footer=[12,16].map(end=>({words:[{text:'蓝天',box:[33,422,48,18]}],bars:[[405,3,end]]}))
+  }
+  try{
+    await invoke({op:'open'})
+    const empty=await observe({vision:true})
+    const focused=await invoke(empty.data.nextNavigation)
+    const typed=await act(focused,{action:'visualType',text:'蓝天'})
+    assert.equal(typed.state,'verified',JSON.stringify(typed.raw.details))
+    const results=await invoke(typed.data.nextNavigation)
+    assert.equal(results.data.nextNavigation,undefined)
+    const play=await act(results,{action:'click',x:100,y:195,clickCount:2})
+    assert.equal(play.state,'verified',JSON.stringify(play.raw.details))
+    assert.equal(play.raw.terminate,true)
+    assert.equal(play.playback.end,16)
+    assert.equal(paints,2)
+    assert.deepEqual(f.writes.map(a=>a.action),['keypress','visualType','confirmSearch','click'])
+  }finally{await flow.stop()}
+})
+
+test('provider offers only canonical key syntax while the decoder still handles old calls',async()=>{
+  const {flow}=fixture()
+  const click={properties:{action:{const:'press'},ref:{type:'string'}}}
+  const keypress={properties:{action:{const:'keypress'},keys:{type:'array'}}}
+  const bad={properties:{...click.properties,keys:{type:'array'}}}
+  const action={anyOf:[click,keypress,bad]}
+  const tool={type:'function',function:{name:'dive_task',parameters:{anyOf:[{properties:{action}}]}}}
+  try{
+    const result=flow.answerRequest({tools:[tool],messages:[{role:'user',content:'Open Example'}]})
+    assert.deepEqual(result.tools[0].function.parameters.anyOf[0].properties.action.anyOf,[click,keypress])
+    assert.equal(action.anyOf.length,3)
+  }finally{await flow.stop()}
 })

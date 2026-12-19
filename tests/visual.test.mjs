@@ -384,3 +384,40 @@ test('early blink hints require a return, with an intact fallback and cancellabl
   await assert.rejects(sampleBurst(samples,async()=>{controller.abort();return {data:'B'}},controller.signal),{name:'AbortError'})
   assert.equal(samples.length,1)
 })
+
+import {exactEcho} from '../core/visual.mjs'
+import {resultRef} from '../core/visual-run.mjs'
+test('an echo is anchored to the search line and cannot grant typing or select an unrelated category',()=>{
+  const f=frame()
+  delete f.caret
+  const origin=[40,50,2,18]
+  f.nodes[0].ocr=[{text:'PINE',box:[41,50,45,18]}]
+  f.popup={scope:{main,layer},rows:[{text:'Contacts',ref:'@p1'},{text:'PINE',ref:'@p2',box:[25,50,45,18]}]}
+  const user='Open Example, find contact "PINE", select it from search results, check if editor is empty, do not submit'
+  assert.equal(exactEcho(f,[41,80,2,18],'PINE'),undefined)
+  f.queryEcho=exactEcho(f,origin,'PINE')
+  assert.equal(resultRef(f,'PINE',user),'@p2')
+  assert.throws(()=>prepare(f,type),/need_visual_focus/)
+  f.popup.rows[0].text='Files'
+  assert.equal(resultRef(f,'PINE',user),undefined)
+  f.popup.rows[0].text='Contacts'
+  f.nodes[0].ocr[0].text='PINEAPPLE'
+  assert.equal(resultRef(f,'PINE',user),undefined)
+})
+test('incremental OCR reuses only unchanged tiles and rejects missing regions',async()=>{
+  const cache=createVisualOCR(),signal=new AbortController().signal,calls=[]
+  const probe=async args=>{
+    calls.push(args)
+    return {words:[],regions:[{key:'A',...(!args[1]?{words:[{text:'Filter'}]}:{})},
+      {key:'B',words:[{text:'New'}]}]}
+  }
+  const read=hash=>cache.read(probe,signal,root,{main},{data:'YQ=='},hash,true,[480,96])
+  await read('a')
+  assert.deepEqual(await read('b'),[{text:'Filter'},{text:'New'}])
+  assert.deepEqual(calls,[['regions'],['regions','A','B']])
+  cache.clear()
+  await read('c')
+  assert.deepEqual(calls.at(-1),['regions'])
+  await assert.rejects(cache.read(async()=>({words:[],regions:[{key:'X'},{key:'B'}]}),
+    signal,root,{main},{data:'YQ=='},'d',true,[480,96]),/visual_ocr_failed/)
+})

@@ -115,10 +115,11 @@ guard CommandLine.arguments.count==3 else {exit(2)}
 let app=NSApplication.shared
 app.setActivationPolicy(.regular)
 let sample=Probe()
-if ["visual","suggest"].contains(sample.scenario) {
+if ["visual","suggest","lookup"].contains(sample.scenario) {
     let w=sample.window
     w.title="SkydiveForm "+sample.marker
     let form=VisualForm(frame:w.contentView!.bounds)
+    form.lookup=sample.scenario=="lookup"
     form.suggestOnFocus=sample.scenario=="suggest"
     w.contentView=form
     w.center()

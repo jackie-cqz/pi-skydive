@@ -183,7 +183,7 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
       },{additionalProperties:false}),{minItems:1,maxItems:12})
     },{additionalProperties:false}))
   }, {additionalProperties:false})
-  const v3=flowSchema(actions)
+  const v3=flowSchema(actions,true)
   const parameters=!daily?Type.Union([v2,legacy]):acceleration?
     Type.Union([v3,config.plan==='auto'?ticketSchema:runSchema,v2,legacy]):Type.Union([v3,v2,legacy])
   pi.registerTool({
@@ -214,8 +214,6 @@ Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with
         if(args.version===3){
           const result=await session.desktopTask({id,raw:args,signal,userText,userEntry:entry?.id,update:onUpdate,ctx,...options()})
           if(result.details)result.details.build=build.slice(0,12)
-          if(result.details?.inspection==='no_visible_text_near_caret'&&result.terminate)
-            ctx.ui.notify(result.content[0].text,'info')
           return result
         }
         return session.desktopTask({id,raw:args,userText,signal,update:onUpdate,ctx,...options()})

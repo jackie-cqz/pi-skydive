@@ -11,16 +11,21 @@ export function editorReport(user,data){
   const p=data?.popupReadback,focus=data?.visualFocus
   if(!p?.closed||!p.focusMoved||!p.alignedAbove||!focus||data.partial||data.overlayBlocked||
     !focus.uniformBox&&!focus.line?.length||typeof user!=='string'||user.length>2048)return false
+  return editorQuestion(user,p.label)
+}
+
+export function editorQuestion(user,label){
+  if(typeof user!=='string'||user.length>2048)return false
   const parts=user.trim().split(/[，,。；;！？!?\n]+|\.\s+/u).map(s=>s.trim()).filter(Boolean)
   const checkAt=parts.findIndex(s=>/^(?:请|再|并|然后)?(?:核对|确认|检查|查看|verify\b|check\b|tell me\b)/iu.test(s))
   if(checkAt<1)return false
   const lead=parts.slice(0,checkAt).join(' '),question=parts[checkAt],tail=parts.slice(checkAt+1)
   const subjects=[...lead.matchAll(/[「“"]([^」”"]+)[」”"]/gu)]
-  if(subjects.length!==1||subjects[0][1]!==p.label||!/(?:搜索|查找|search|find|look up)/iu.test(lead))return false
+  if(subjects.length!==1||subjects[0][1]!==label||!/(?:搜索|查找|search|find|look up)/iu.test(lead))return false
   if(!/(?:输入框|编辑区|编辑器|草稿|文本框|field|editor|draft|text ?box)/iu.test(question)||
      !/(?:是否|有没有|是不是|有无|if\b|whether\b)/iu.test(question)||
      /(?:然后|再|并|之后|否则|如果|等待|直到|修改|清空|填写|点击|发送|提交|删除|\b(?:then|and|else|wait|until|change|write|click|send|submit|delete)\b)/iu.test(question))return false
-  const preserve=/^(?:(?:只读|只核对|核对后停止|保留(?:现有|原有|当前)?(?:草稿|内容|文本))|(?:不要|禁止|勿|不)(?:重复)?(?:输入|修改|编辑|清空|发送|提交|写入)|(?:preserve|keep) (?:the )?(?:existing |current )?(?:draft|text|content)(?: unchanged)?|(?:do not|don't) (?:edit|write|type|send|submit|change|clear)(?: anything)?|read.only)\.?$/iu
+  const preserve=/^(?:(?:只读|只核对|核对后停止|保留(?:现有|原有|当前)?(?:草稿|内容|文本))|(?:不要|禁止|勿|不)(?:重复)?(?:输入|修改|编辑|清空|发送|提交|写入)|(?:preserve|keep) (?:the )?(?:existing |current )?(?:draft|text|content)(?: unchanged)?|(?:do not|don't) (?:edit|write|type(?: again)?|send|submit|change|clear)(?: anything)?|read.only)\.?$/iu
   return tail.length>0&&tail.every(s=>preserve.test(s))
 }
 const end=/^(?:核对后停止|核对后停下|检查无误就停|核对|完成后停止|verify(?: both values| all values)? and stop)$/iu

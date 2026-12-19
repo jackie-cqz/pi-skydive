@@ -23,6 +23,9 @@ test ! -e .git
 test -f README_cn.md
 test -f core/semantic-run.mjs
 test -f core/navigation.mjs
+test -f core/visual-run.mjs
+test -f core/action.mjs
+test -f core/playback.mjs
 node scripts/check-pi.mjs
 python3 scripts/check-tui.py
 sh scripts/build-system.sh
