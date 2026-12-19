@@ -72,6 +72,7 @@ test('a visible send button cannot override a draft restriction',async()=>{
 
 async function openedCatalog(userText){
   const {f,act,observe,flow}=fixture(userText)
+  f.observations=[]
   f.mutate=nodes=>nodes.splice(0)
   f.decorate=frame=>{
     const text='Catalog'
@@ -97,11 +98,15 @@ async function openedCatalog(userText){
 }
 
 test('a terminal check can only switch its own single result to an answer',async()=>{
-  const {again,flow}=await openedCatalog('搜索「Catalog」，检查编辑器是否有内容，禁止修改。')
+  const {again,flow,f}=await openedCatalog('搜索「Catalog」，检查编辑器是否有内容，禁止修改。')
+  // Search focus can skip an unrelated caret. The result click must
+  // re-establish the query, and both readbacks need full evidence.
+  assert.deepEqual(f.observations.map(o=>!!o.checkClick),[false,true,false,false,false,false])
   const id=again.m.toolCallId,call={id,function:{name:'dive_task'}}
   const tool={role:'tool',tool_call_id:id},request={role:'assistant',tool_calls:[call]}
   const payload={messages:[request,tool],tools:[{type:'function',function:{name:'dive_task'}}]}
   assert.equal(flow.answerRequest(payload).tool_choice,'none')
+  assert.equal(payload.tools.length,1)
   assert.equal(payload.tool_choice,undefined)
   for(const messages of [[request,{...tool,tool_call_id:'other'}],[{...request,tool_calls:[call,call]},tool],
     [...payload.messages,{role:'user'}]])assert.equal(flow.answerRequest({...payload,messages}),undefined)

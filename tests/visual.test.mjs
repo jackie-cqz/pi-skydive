@@ -142,7 +142,7 @@ test('a newly read exact insertion at the caret is required, never a background 
   assert.equal(visualReceipt(b,b,'52727'),false)
 })
 
-import {createVisualOCR,detectBlink,visualDispatch} from '../drivers/visual-session.mjs'
+import {createVisualOCR,detectBlink,visualDispatch,sampleBurst} from '../drivers/visual-session.mjs'
 import {digest} from '../core/surface.mjs'
 test('visual OCR reuses one identical surface only within a lease and keeps observations independent',async()=>{
   const ocr=createVisualOCR(),controller=new AbortController(),calls=[]
@@ -346,4 +346,41 @@ test('OCR refs reject changed pixels, conflicts, unsupported actions and occlusi
     assert.equal(page(b).controls[0].ocr[0].ref,undefined)
     assert.throws(()=>bind(old,{...old,frame:b},click),/target_changed/)
   }
+})
+
+test('a visual burst absorbs capture latency and never overlaps two looks',async()=>{
+  for(const latency of [90,260]){
+    const samples=[{data:'A'}],starts=[]
+    let now=0,busy=false
+    const wait=async ms=>{now+=ms}
+    const next=async()=>{
+      assert.equal(busy,false)
+      starts.push(now)
+      busy=true
+      await Promise.resolve()
+      now+=latency
+      busy=false
+      return {data:'A'}
+    }
+    await sampleBurst(samples,next,new AbortController().signal,6,()=>now,wait)
+    assert.equal(samples.length,6)
+    assert.deepEqual(starts,[0,1,2,3,4].map(n=>n*Math.max(latency,195)))
+  }
+})
+
+test('early blink hints require a return, with an intact fallback and cancellable sampling',async()=>{
+  const signal=new AbortController().signal
+  for(const [series,length] of [['ABAAAAAA',4],['AABBAAAA',5],['AABBBBBB',6],['AAAAAAAA',6]]){
+    const samples=[{data:series[0]}],next=async()=>({data:series[samples.length]})
+    const fill=n=>sampleBurst(samples,next,signal,n,()=>0,async()=>{})
+    await fill(6)
+    assert.equal(samples.length,length)
+    if(length<6)await fill(6)
+    assert.equal(samples.length,6)
+    await fill(8)
+    assert.equal(samples.map(v=>v.data).join(''),series)
+  }
+  const controller=new AbortController(),samples=[{data:'A'}]
+  await assert.rejects(sampleBurst(samples,async()=>{controller.abort();return {data:'B'}},controller.signal),{name:'AbortError'})
+  assert.equal(samples.length,1)
 })

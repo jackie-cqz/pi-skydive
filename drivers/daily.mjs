@@ -179,6 +179,7 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
       PI_OFFLINE:'1',PI_CODING_AGENT_DIR:join(tmp,'agent'),PI_CU_SOCKET_PATH:path,
       PI_COMPUTER_USE_HELPER_APP_PATH:helper,PI_COMPUTER_USE_CURSOR_OVERLAY:'false',
       PI_COMPUTER_USE_HEADLESS:String(!drive),PI_COMPUTER_USE_BROWSER_USE:String(browser),
+      SKY_VISUAL_METRICS:trace?.enabled?'1':'0',
       SKY_DAILY_FLOW:flow?drive?'drive':'flow':'',SKY_DAILY_IMAGES:String(flow&&images),
       SKY_LEASE_ID:leaseId,SKY_DAILY_NONCE:nonce,SKY_DAILY_ACCESS:writes?'write':vision?'vision':'read'}
     trace?.mark("workerStart")
@@ -200,6 +201,9 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
       if(wait.metrics&&wait.metrics.enabled!==false){
         wait.metrics.mark('ipcBytes',Buffer.byteLength(JSON.stringify(row)))
         if(Number.isFinite(row.dispatched))wait.metrics.mark('workerDispatch',1,row.dispatched+clockOffset)
+        for(const key of ['visualSamples','visualBurst','visualOCR','visualBlink']){
+          if(Number.isFinite(row.metrics?.[key]))wait.metrics.mark(key,row.metrics[key])
+        }
         if(row.rss)wait.metrics.mark('rss',row.rss)
         if(row.value?.ack==='BEGIN'){
           const error=(performance.now()-wait.sent)/2

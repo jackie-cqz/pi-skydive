@@ -306,6 +306,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         if(name!=='act_ui')reads++
         if(name==='observe_ui')observedAt=performance.now()
         const result=await worker.invoke(name,args,executionSignal)
+        if(name==='observe_ui'&&visual)trace.mark(!writes?'visualObserve':stats.attempts?'visualReadback':'visualRecheck',performance.now()-observedAt)
         if(result.frame){
           attachIdentity(result.frame.root,resolved,profile)
           if(name==='observe_ui'&&config.plan==='auto')await api.enrichControls?.(result.frame,executionSignal)
@@ -559,7 +560,10 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         return result.latest?await publish(result.latest,result.state,result.extra):finish(result.state,result.extra)
       }
       const revisit=op==='act'&&!choice&&destinationPoint(previous,r.action)
-      const quick=op==='act'&&permission==='normal'&&!revisit&&(!choice||['popup','pickMenu'].includes(choice.op))&&
+      // Focusing an isolated search label needs fresh text and tiles, not
+      // a caret in another field. Popup selection still needs queryMatch.
+      const checkPoint=permission==='normal'||permission==='inspect'&&!previous?.frame.popup
+      const quick=op==='act'&&checkPoint&&!revisit&&(!choice||['popup','pickMenu'].includes(choice.op))&&
         clickCheck(previous,choice?.action??r.action)
       current=await observe(quick)
       if(!writes){

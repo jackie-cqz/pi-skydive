@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto'
 
-const names=new Set(('clockError turnStart outerToolStart leaseAcquire packageChecked signatureChecked directoryReady helperStart helperReady workerStart workerHello observeReady requestStart firstDelta firstValidLine admitted ipcSend workerDispatch receiverEffect readbackOK readbackProbe readbackEarly readbackLag readbackRecovered modelDone finalVerify release outerAnswerEnd cleanupDone leaseHit leaseMiss invalidate axRead axWrite ipcBytes queuePeak rss cleanupFailed').split(' '))
+const names=new Set(('clockError turnStart outerToolStart leaseAcquire packageChecked signatureChecked directoryReady helperStart helperReady workerStart workerHello observeReady visualObserve visualRecheck visualReadback visualSamples visualBurst visualOCR visualBlink requestStart firstDelta firstValidLine admitted ipcSend workerDispatch receiverEffect readbackOK readbackProbe readbackEarly readbackLag readbackRecovered modelDone finalVerify release outerAnswerEnd cleanupDone leaseHit leaseMiss invalidate axRead axWrite ipcBytes queuePeak rss cleanupFailed').split(' '))
 
 export function settings(env=process.env){
   const reuse=env.PI_SKYDIVE_REUSE??'turn',plan=env.PI_SKYDIVE_PLAN??'stream'

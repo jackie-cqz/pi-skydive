@@ -195,18 +195,19 @@ export default function localWorker(pi){
             const x=d.execution
             const visualHash=image?digest(image.data):undefined
             let tiles
+            const metrics=image&&process.env.SKY_VISUAL_METRICS==='1'?{}:undefined
             visualSession=undefined
             if(image){
               const {currentPlatformBackend:platform}=await import(platformEntry)
               const results=await Promise.all([
                 pixelTiles(image,frame.size,active),
-                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash})
+                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash,metrics})
               ])
               tiles=results[0]
               visualSession=results[1]
               readbackOrigin=undefined
             }
-            replyToParent({value:{frame,tiles,alternate:visualSession?.alternate,alternateHash:visualSession?.alternateHash,visualHash,
+            replyToParent({metrics,value:{frame,tiles,alternate:visualSession?.alternate,alternateHash:visualSession?.alternateHash,visualHash,
               image:!checkClick&&process.env.SKY_DAILY_IMAGES==='true'?image:undefined,
               outcome:x?.outcome,delivery:x?.steps?.[0]?.delivery}})
             return
