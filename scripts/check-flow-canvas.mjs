@@ -15,6 +15,7 @@ execFileSync('/usr/bin/codesign',['--verify','--strict',app])
 const sample=spawn(app+'/Contents/MacOS/Canvas',['trial'])
 const reader=createInterface({input:sample.stdout})
 const signal=AbortSignal.timeout(80000)
+const userText=`在测试画布点击、移动、拖动和滚动，输入 52727 后按左方向键`
 const appHint='local.pi.skydive.canvas'
 async function ask(line='status'){
   const response=once(reader,'line',{signal})
@@ -29,7 +30,7 @@ const events=[]
 let i=0,view
 async function step(op,params={}){
   const id='call-'+(++i)
-  const result=await flow.run({signal,id,images:true,raw:{version:3,appHint,op,...params}})
+  const result=await flow.run({userText,signal,id,images:true,raw:{version:3,appHint,op,...params}})
   const {state,reason,delivery,attempts,localMatch}=result.details
   const action=params.action?.action
   console.log({op,action,state,reason,delivery,attempts})
@@ -67,7 +68,7 @@ try{
       // A pixel-only target changes under the old coordinates. No event may land.
       const start=await ask('marker')
       await sleep(250)
-      const rejected=await flow.run({signal,id:'negative',raw:{version:3,appHint,op:'act',action:cmd,frame:view.frame}})
+      const rejected=await flow.run({userText,signal,id:'negative',raw:{version:3,appHint,op:'act',action:cmd,frame:view.frame}})
       console.log('changed target',rejected.details)
       assert.equal(rejected.details.reason,'pixels_changed')
       assert.equal(rejected.details.attempts,0)

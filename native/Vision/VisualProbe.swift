@@ -176,16 +176,22 @@ for x in 0..<w {
     }
 }
 let thin=candidates.filter{$0[2]<=5 && $0[3]>=4*$0[2]}
-guard thin.count==1 else {emit([:])}
-let c=thin[0]
-// Do not treat a vertical edge of a changing icon or word as an editor.
-var outside=0
-for y in max(0,c[1]-4)..<min(h,c[1]+c[3]+4) {
-    for x in max(0,c[0]-10)..<min(w,c[0]+c[2]+10) {
-        if (x<c[0]-1 || x>c[0]+c[2]) && mask[y*w+x] != 0 {outside+=1}
+// Reject edges of changing icons and animations before testing uniqueness.
+// A second isolated stroke anywhere on the surface remains ambiguous.
+func isolated(_ c:[Int])->Bool {
+    var outside=0
+    for y in max(0,c[1]-4)..<min(h,c[1]+c[3]+4) {
+        for x in max(0,c[0]-10)..<min(w,c[0]+c[2]+10) {
+            if (x<c[0]-1 || x>c[0]+c[2]) && mask[y*w+x] != 0 {
+                outside+=1
+                if outside>=6 {return false}
+            }
+        }
     }
+    return true
 }
-guard outside<6 else {emit([:])}
+let isolatedStrokes=thin.lazy.filter(isolated).prefix(2)
+guard let c=isolatedStrokes.first,isolatedStrokes.count==1 else {emit([:])}
 // Hash the two real phases of the caret, without masking any image region.
 // Both phases must match again before input is allowed.
 let ix=c[1]*w+c[0]
@@ -215,7 +221,10 @@ func uniformStrip()->[Int]? {
 }
 withExtendedLifetime(frames) {
     let phases=[patch(pixels[0],w,h,c),patch(pixels[changed],w,h,c)].sorted()
-    guard phases.contains(patch(pixels[pixels.count-1],w,h,c)) else {emit([:])}
+    guard phases[0] != phases[1],phases.contains(patch(pixels[pixels.count-1],w,h,c)) else {emit([:])}
+    // When discarding noisy edges, require a stable neighbourhood in
+    // every distinct frame. A third local state cannot support input.
+    if thin.count>1 && !distinct.allSatisfy({phases.contains(patch($0,w,h,c))}) {emit([:])}
     var result:[String:Any]=["box":c,"phases":phases,"alternate":changed]
     if args.dropFirst().first=="detail" {
         // Compare both phases at the old insertion point. Mere blinking

@@ -33,6 +33,28 @@ export async function detectBlink(samples,probe,origin){
   return probe(['blink','detail',...(origin??[]).map(String)],JSON.stringify(samples.map(s=>s.data)))
 }
 
+// Schedule from the start of the last capture. A slow platform look
+// already consumed the interval. Never overlap two looks on one helper.
+// An exact change and return is only a hint to try the native detector
+// early. It still has to prove a unique caret and both real pixel phases.
+export async function sampleBurst(samples,next,signal,limit=6,clock=performance.now.bind(performance),wait=sleep){
+  const initial=samples[0].data,firstPass=samples.length===1&&limit===6
+  let previous,changed=false
+  while(samples.length<limit){
+    if(previous!==undefined){
+      const remaining=195-(clock()-previous)
+      if(remaining>0)await wait(Math.ceil(remaining),undefined,{signal})
+    }
+    signal.throwIfAborted()
+    previous=clock()
+    const image=await next()
+    signal.throwIfAborted()
+    samples.push(image)
+    if(image.data!==initial)changed=true
+    else if(firstPass&&changed&&samples.length>=4)return
+  }
+}
+
 // Keep only the last recognition for each surface in the current worker
 // lease. No screenshots, caret evidence, AX refs or hit tests are cached.
 export function createVisualOCR(){
@@ -54,39 +76,47 @@ export function createVisualOCR(){
 
 // Extra samples stay inside the isolated worker. A transient's AX tree may
 // be the host window's, so use only its own window image and OCR boxes.
-export async function inspectVisual(platform,frame,image,signal,{origin,checkClick,ocr,visualHash}){
+export async function inspectVisual(platform,frame,image,signal,{origin,checkClick,ocr,visualHash,metrics}){
   const root=frame.root
   if(root.kind!=='window'||frame.partial||!matches(await platform.getFrontmost(signal),root))return
   const probe=await visualProbe(signal)
   const scope=await layers(probe,root)
   if(!scope||scope.blocked){frame.obstructed=true;return}
   const read=async (image,hash,detail=false)=>{
+    const start=performance.now()
     try{return await ocr.read(probe,signal,root,scope,image,hash,detail)}
     catch{signal.throwIfAborted();check(false,'visual_ocr_failed')}
+    finally{if(metrics)metrics.visualOCR=Math.max(metrics.visualOCR??0,performance.now()-start)}
   }
   const session={scope,probe}
-  let panel
-  if(scope.layer){
+  let panel,alternateHash
+  const inspectEditor=editorAllowed(frame)
+  const samples=inspectEditor&&!checkClick?[image]:undefined
+  const sample=async limit=>{
+    const start=performance.now()
+    await sampleBurst(samples,async()=>{
+      const next=await capture(platform,root,root.windowId,signal)
+      check(same(sizeOf(next),frame.size)&&same(bounds(next.window.framePoints),scope.main.box),'target_changed')
+      return imageOf(next)
+    },signal,limit)
+    if(metrics){
+      metrics.visualSamples=samples.length
+      metrics.visualBurst=(metrics.visualBurst??0)+performance.now()-start
+    }
+  }
+  // Start recognition on the immutable main frame while locating the
+  // panel. The panel capture itself must finish before the next look.
+  const capturePanel=async()=>{
+    if(!scope.layer)return
     const look=await capture(platform,root,scope.layer.id,signal)
     check(same(bounds(look.window.framePoints),scope.layer.box),'overlay_changed')
     panel={size:sizeOf(look),image:imageOf(look),hash:digest(look.image.jpegBase64)}
   }
-  let alternateHash
-  const inspectEditor=editorAllowed(frame)
-  // Keep capture calls sequential. OCR and hashing only consume immutable
-  // samples and can overlap the real time needed to see a blink cycle.
-  const sample=async(samples,count)=>{
-    for(let i=0;i<count;i++){
-      if(i)await sleep(195,undefined,{signal})
-      const next=await capture(platform,root,root.windowId,signal)
-      check(same(sizeOf(next),frame.size)&&same(bounds(next.window.framePoints),scope.main.box),'target_changed')
-      samples.push(imageOf(next))
-    }
-    return samples
-  }
-  const [rows,words,samples]=await Promise.all([
-    panel?read(panel.image,panel.hash):[],inspectEditor?read(image,visualHash,true):[],
-    inspectEditor&&!checkClick?sample([image],5):undefined
+  const located=capturePanel()
+  const [words,rows]=await Promise.all([
+    inspectEditor?read(image,visualHash,true):[],
+    located.then(()=>panel?read(panel.image,panel.hash):[]),
+    samples&&located.then(()=>sample(6))
   ])
   if(panel)frame.popup={rows:popupRows(rows,panel.size),scope,size:panel.size,hash:panel.hash}
   if(inspectEditor){
@@ -94,12 +124,23 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
     const seen=frame.nodes.flatMap(n=>n.ocr)
     frame.nodes[0].ocr.unshift(...mergeWords(seen,words))
     if(samples&&editorAllowed(frame)){
-      let caret=await detectBlink(samples,probe,origin)
-      // A panel opening can delay the first blink. Extend the same
-      // observation once, without a second model call or another click.
+      const detect=async()=>{
+        const started=performance.now()
+        const caret=await detectBlink(samples,probe,origin)
+        if(metrics)metrics.visualBlink=(metrics.visualBlink??0)+performance.now()-started
+        return caret
+      }
+      let caret=await detect()
+      // An animation can return to its initial image too. If the early
+      // probe fails, retain the entire timeline and fill the normal budget.
+      if(!caret.box&&samples.length<6){
+        await sample(6)
+        caret=await detect()
+      }
+      // Slow panel openings or focus changes can delay the first blink.
       if(!caret.box&&(panel||origin)){
-        await sample(samples,2)
-        caret=await detectBlink(samples,probe,origin)
+        await sample(8)
+        caret=await detect()
       }
       if(caret.box&&await hitCaret(probe,root,caret.box,frame.size,scope)){
         const line=mergeWords([],caret.line??[])

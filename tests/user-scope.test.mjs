@@ -112,3 +112,15 @@ test('app activation is also denied for model-proposed V2 and V3 requests',async
     }
   }finally{await session.shutdown()}
 })
+
+test('explicit search and preservation are scoped to one original request',()=>{
+  const request='打开Example，用搜索框搜索联系人“样本”，从搜索结果进入这个聊天，核对输入框里是否有内容。保留现有草稿，不要重复输入，不要发送。'
+  assert.equal(userScope(request),'inspect')
+  assert.equal(userScope('Open Example, find file "Blue", select it from search results, check whether the editor is blank, preserve the draft, do not send.'),'inspect')
+  for(const changed of ['暂时不要搜索联系人','仅查看','先停止然后搜索联系人','搜索联系人“另一个”和','搜索联系人，禁止搜索']){
+    assert.equal(userScope(request.replace('搜索联系人',changed)),'read')
+  }
+  for(const tail of ['只读','取消','不要打开','不要点击','然后发送','清空草稿']){
+    assert.equal(userScope(request+tail),'read')
+  }
+})

@@ -1,11 +1,12 @@
 // Isolated, signed AppKit fixture. No cloud model, raw screenshots or clipboard.
+import {settings} from '../core/trace.mjs'
 import {createFlow} from '../core/flow.mjs'
 import {spawn,execFileSync} from 'node:child_process'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {randomBytes} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
-import {runningApp} from '../drivers/applications.mjs'
+import {runningApp,openNamedApp} from '../drivers/applications.mjs'
 const app=fileURLToPath(new URL('../dist/p7/SkydiveForm.app',import.meta.url))
 execFileSync('codesign',['--verify','--strict',app])
 const marker='Visual-'+randomBytes(6).toString('hex')
@@ -13,16 +14,22 @@ const suggest=process.argv.includes('--suggest')
 const sample=spawn(app+'/Contents/MacOS/SkydiveForm',[marker,suggest?'suggest':'visual'])
 let log=''
 sample.stdout.setEncoding('utf8').on('data',s=>log+=s)
-const flow=createFlow(),signal=AbortSignal.timeout(100000)
+const timings=process.argv.includes('--timings')
+const flow=createFlow(undefined,timings?{
+  config:settings({...process.env,PI_SKYDIVE_TRACE:'metrics'}),
+  sink:e=>{if(e.name.startsWith('visual'))console.log(e.name,Math.round(e.value))}
+}:undefined)
+const signal=AbortSignal.timeout(100000)
+const userText=`在样本的 Filter 框输入 ${suggest?'1':'52727'}，选择 PINE`
 const appHint='local.pi.skydive.form'
 let view,count=0
 async function step(action){
   const raw={version:3,appHint,windowTitle:'SkydiveForm '+marker,...(action?{op:'act',action,frame:view.frame}:{op:'observe',vision:true})}
   const id='visual-'+(++count)
-  const result=await flow.run({id,signal,raw})
+  const result=await flow.run({userText,id,signal,raw})
   const line=flow.context([{role:'toolResult',toolName:'dive_task',toolCallId:id,...result}])?.messages[0].content[1]?.text
   const data=line&&JSON.parse(line.slice(line.indexOf('{')))
-  console.log(result.details,{focus:data?.visualFocus,options:data?.popup?.items,blocked:data?.overlayBlocked,
+  if(!timings)console.log(result.details,{focus:data?.visualFocus,options:data?.popup?.items,blocked:data?.overlayBlocked,
     ocr:data?.controls.flatMap(n=>n.ocr??[])})
   if(!data)console.log('events',log.trim().split('\n').map(s=>JSON.parse(s).event))
   assert.ok(data)
@@ -32,6 +39,7 @@ async function step(action){
 try{
   await sleep(1100)
   assert.equal((await runningApp(appHint,signal)).pid,sample.pid)
+  assert.equal((await openNamedApp({name:appHint,query:appHint},{signal})).state,'app_active')
   await step()
   const field=view.controls.flatMap(n=>n.ocr??[]).find(t=>t.text==='Filter')
   const [x,y,w,h]=field.box

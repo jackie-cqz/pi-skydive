@@ -72,6 +72,7 @@ test('a visible send button cannot override a draft restriction',async()=>{
 
 async function openedCatalog(userText){
   const {f,act,observe,flow}=fixture(userText)
+  f.observations=[]
   f.mutate=nodes=>nodes.splice(0)
   f.decorate=frame=>{
     const text='Catalog'
@@ -97,11 +98,15 @@ async function openedCatalog(userText){
 }
 
 test('a terminal check can only switch its own single result to an answer',async()=>{
-  const {again,flow}=await openedCatalog('搜索「Catalog」，检查编辑器是否有内容，禁止修改。')
+  const {again,flow,f}=await openedCatalog('搜索「Catalog」，检查编辑器是否有内容，禁止修改。')
+  // Search focus can skip an unrelated caret. The result click must
+  // re-establish the query, and both readbacks need full evidence.
+  assert.deepEqual(f.observations.map(o=>!!o.checkClick),[false,true,false,false,false,false])
   const id=again.m.toolCallId,call={id,function:{name:'dive_task'}}
   const tool={role:'tool',tool_call_id:id},request={role:'assistant',tool_calls:[call]}
   const payload={messages:[request,tool],tools:[{type:'function',function:{name:'dive_task'}}]}
   assert.equal(flow.answerRequest(payload).tool_choice,'none')
+  assert.equal(payload.tools.length,1)
   assert.equal(payload.tool_choice,undefined)
   for(const messages of [[request,{...tool,tool_call_id:'other'}],[{...request,tool_calls:[call,call]},tool],
     [...payload.messages,{role:'user'}]])assert.equal(flow.answerRequest({...payload,messages}),undefined)
@@ -632,4 +637,60 @@ test('visual readback counts matching pages, never a different filter, changed A
   assert.equal((await view('内容')).data.repeatRead,2)
   await flow.reset()
   assert.equal((await view('内容')).data.repeatRead,undefined)
+})
+
+const inspection='打开Example，用搜索框查找文档「Catalog」，从搜索结果中选择该文档，核对编辑器是否有内容。保留当前内容，禁止重复输入，不要提交。'
+function lookupFixture(){
+  const trial=fixture(inspection)
+  const {f}=trial
+  f.mutate=nodes=>nodes.splice(0)
+  f.decorate=frame=>{
+    if(f.writes.length===3){
+      frame.nodes[0].ocr=[{text:'Catalog',box:[200,10,60,18]},{text:'Search',box:[40,15,60,18]}]
+      frame.caret={box:[208,300,2,18],phases:['on','off'],line:[],uniformBox:[195,300,180,18]}
+      return
+    }
+    const results=f.writes.length===2
+    const text=results?'Catalog':'Search'
+    const line=[{text,box:[40,15,60,18]}]
+    frame.nodes[0].ocr=f.writes.length===1?[{text,box:[36,15,66,18]}]:line
+    frame.caret={box:[results?100:40,15,2,18],phases:['on','off'],exposed:true,line}
+    if(results)frame.popup={scope:{main:{box:[0,0,640,480]},layer:{box:[20,48,140,110]}},
+      hash:'panel',size:[140,110],rows:[{text,ref:'@p1',box:[4,6,60,18]}]}
+  }
+  return trial
+}
+test('a preserved destination permits one search and its exact result only',async()=>{
+  const {observe,act,f,flow,invoke}=lookupFixture()
+  try{
+    assert.equal((await invoke({op:'open',appHint:'Other'})).reason,'user_restricted')
+    const focus={action:'click',x:45,y:20}
+    const focused=await act(await observe({vision:true}),focus)
+    const typed=await act(focused,{action:'visualType',text:'Catalog'})
+    assert.equal(typed.state,'verified',JSON.stringify(typed.raw.details))
+    const selected=await act(typed,{action:'click',ref:'@p1'})
+    assert.equal(selected.raw.terminate,true)
+    assert.equal(selected.inspection,'no_visible_text_near_caret')
+    assert.match(selected.raw.content[0].text,/光标附近未见文字，无法确认/)
+    assert.doesNotMatch(JSON.stringify(selected.raw),/Catalog/)
+    assert.equal((await act(await observe({vision:true}),focus)).reason,'user_restricted')
+    assert.equal(f.writes.length,3)
+  }finally{await flow.stop()}
+})
+test('no typing with an unbound caret, wrong text, or changed focus',async()=>{
+  for(const failure of ['unbound','text','caret']){
+    const {observe,act,f,flow}=lookupFixture()
+    try{
+      let v=await observe({vision:true})
+      if(failure!=='unbound')v=await act(v,{action:'click',x:45,y:20})
+      if(failure==='caret'){
+        const decorate=f.decorate
+        f.decorate=frame=>{decorate(frame);frame.caret.box=[45,200,2,18]}
+        v=await observe({vision:true})
+      }
+      const result=await act(v,{action:'visualType',text:failure==='text'?'other':'Catalog'})
+      assert.equal(result.reason,'user_restricted')
+      assert.ok(f.writes.every(a=>a.action==='click'))
+    }finally{await flow.stop()}
+  }
 })
