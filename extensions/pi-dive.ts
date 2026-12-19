@@ -1,4 +1,4 @@
-import {restoreV3Schema,v3InputSchema,flowSchema,flowDescription,flowPrompt,ticketSchema,ticketPrompt,runSchema,runPrompt} from './flow.ts'
+import {executeSchema,executePrompt,restoreV3Schema,v3InputSchema,flowSchema,flowDescription,flowPrompt,ticketSchema,ticketPrompt,runSchema,runPrompt} from './flow.ts'
 import {loadRuntime,fingerprint} from '../core/bootstrap.mjs'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
@@ -8,7 +8,7 @@ export default function (pi: ExtensionAPI) {
 }
 
 export async function installDive(pi: ExtensionAPI, simulation=false,resolveRecipe?:Function,formProbe?:any,metricsSink?:Function) {
-  const {settings,userScope,stateStatus,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
+  const {settings,dailySettings,effectiveGeneral,userScope,stateStatus,dailyStatus,verifyDaily,build,stepRoles,actions,localCommand,installNestedPrivacy,createSession,
     testedPi,doctor,backend,backendVersion,diagnose,interlock,tools}=await loadRuntime()
   const currentBuild=()=>{try{return build===fingerprint()}catch{return false}}
   const step=(op:string,fields:Record<string,ReturnType<typeof Type.String>>={})=>Type.Object({
@@ -31,9 +31,9 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
   let gate=interlock()
   if(enabled) pi.on('tool_call',async e=>gate.check(e))
   pi.on('session_start',async()=>{gate.shutdown();gate=interlock()})
-  const config=settings()
+  const config=daily?dailySettings():settings()
   const acceleration=daily&&config.plan!=="step"
-  const session = createSession(VERSION,metricsSink?{sink:metricsSink}:undefined)
+  const session = createSession(VERSION,daily?{sink:metricsSink,config}:undefined)
   const options=()=>({registered:()=>pi.getAllTools(),gate,enabled,simulation,resolveRecipe,formProbe,
     daily:daily?dailyStatus():undefined})
   async function localInput(text,ctx){
@@ -54,16 +54,16 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
     pi.on('before_agent_start',(event,ctx)=>{
       session.flow.reset()
       if(ctx.mode==='tui'&&pi.getActiveTools().includes('dive_task'))
-        event.systemPromptOptions.appendSystemPrompt+=flowPrompt+(session.flow.config.plan==='auto'?ticketPrompt:'')
+        event.systemPromptOptions.appendSystemPrompt+=flowPrompt+(session.flow.config.plan==='auto'?ticketPrompt:'')+(session.flow.config.general?executePrompt:'')
     })
     pi.on('tool_call',e=>{
       if(e.toolName==='dive_task'&&session.flow.halted)
         return {block:true,terminate:true,reason:'no_progress'}
     })
     pi.on('context',({messages})=>session.flow.context(messages))
-    const schema=v3InputSchema(actions,config.plan)
+    const schema=()=>v3InputSchema(actions,session.flow.config.plan,!!session.flow.config.general)
     pi.on('before_provider_request',({payload})=>{
-      const restored=restoreV3Schema(payload,schema)
+      const restored=restoreV3Schema(payload,schema())
       return session.flow.answerRequest(restored??payload)??restored
     })
     pi.on('agent_end',async()=>{await session.flow.reset()})
@@ -110,6 +110,8 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
           'V3 · 模型依据窗口控件和 OCR 规划，按最新画面逐次操作',
           '复用 '+active.reuse+' · 规划 '+active.plan+' · 自主 '+(active.autonomous??'off')+' · 统计 '+active.trace,
+          '通用执行 '+(active.general??'off')+' · 生效 '+(effectiveGeneral(active.general,ctx.model?.provider)??'off')+
+            ' · 规划模型 '+(ctx.model&&ctx.modelRegistry?.hasConfiguredAuth?.(ctx.model)!==false?'可用':'缺失或未配置')+' · 上次停止原因 '+(session.flow.lastStop??'无'),
           '同帧索引 '+(active.index===false?'关':'开')+' · 连续填写回读 '+(active.fixedReadback||active.plan==='step'?'固定':'自适应')+
             ' · 已配置的试点 '+(pilots.join('、')||'无'),
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
@@ -185,10 +187,10 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
   }, {additionalProperties:false})
   const v3=flowSchema(actions,true)
   const parameters=!daily?Type.Union([v2,legacy]):acceleration?
-    Type.Union([v3,config.plan==='auto'?ticketSchema:runSchema,v2,legacy]):Type.Union([v3,v2,legacy])
+    Type.Union([v3,...(config.general?[executeSchema,runSchema]:[]),config.plan==='auto'?ticketSchema:runSchema,v2,legacy]):Type.Union([v3,v2,legacy])
   pi.registerTool({
     name:'dive_task', label:'Pi Dive',
-    description:daily?flowDescription+(acceleration?(config.plan==='auto'?ticketPrompt:runPrompt):''):`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
+    description:daily?(config.general?executePrompt:'')+flowDescription+(acceleration?(config.plan==='auto'?ticketPrompt:runPrompt):''):`Use dive_task for macOS desktop requests. Interpret the user's own words and issue one structured version 2 operation. Keep goal verbatim for local review. appHint is ONLY the target application's actual name or bundle ID, without possessives, verbs or Dock locations. Ask if ambiguous. Never substitute another app.
 open = launch, show or bring ONE named app to foreground (including 打开、唤起、切换、调出来). No steps, constraints or until. apps = list installed apps locally, optional appHint filter. windows = list windows ONLY when explicitly requested. For control inspection call observe directly. For a literal text wait call watch with until directly. No preliminary windows call.
 act = ordered steps, apply = independent fields, task = steps with barriers. Translate natural language into explicit steps. set field/search/document always requires old (old="" for a blank field) and value. toggle check uses 0/1 strings. wait uses role and label. press button last needs a new visible text receipt. Use only user-specified labels, values and conditions. Without steps task can only preview. Never guess missing evidence. No shell, credentials, destructive operations or sending. Open and list directly without asking for confirmation, including translated names and aliases. Window operations run directly on the unique eligible window. Use windowTitle only for an exact title supplied by the user. Never guess a title or request confirmation. Set preview=true for a requested preview. Stop on pause, denial or preview. app_active verifies foreground only.
 Legacy only: goal form for the fixed sample, 7+2 for a calculation, desktop with desktop.app and desktop.steps for explicit P5.`,

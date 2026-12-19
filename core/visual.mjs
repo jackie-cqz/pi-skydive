@@ -5,6 +5,25 @@ const same=(a,b)=>digest(a)===digest(b)
 const rect=box=>Array.isArray(box)&&box.length===4&&box.every(Number.isFinite)&&box[2]>0&&box[3]>0
 const overlaps=([x,y,w,h],[a,b,c,d])=>x<a+c&&a<x+w&&y<b+d&&b<y+h
 const secure=/password|passcode|密码|验证码|one.time.code|private key|api[ _-]?key|[•●]{3}/iu
+// CG level 103 is used for small hover tips. For observations,
+// discard one bounded tip belonging to the same process. Do not discard
+// menus, multiple layers or a tip over the main-window hit-test point.
+// Point preflight additionally checks the projected click neighbourhood.
+export function observationLayers(rows,root,point){
+  if(rows.length!==2)return rows
+  const [tip,main]=rows
+  if(main.id!==root.windowId||main.layer!==0||tip.layer!==103||!Number.isSafeInteger(tip.id)||
+    tip.id<=0||tip.id===main.id||!rect(tip.box)||!rect(main.box)||!overlaps(tip.box,main.box))return rows
+  const [x,y,w,h]=main.box,[,,a,b]=tip.box
+  if(a>Math.min(280,w/4)||b>Math.min(48,h/8)||overlaps(tip.box,[x+w/2,y+h/2,1,1]))return rows
+  if(point){
+    const {size,input}=point
+    const px=x+input.x*w/size[0],py=y+input.y*h/size[1]
+    if(point.caret&&overlaps(tip.box,[x,py-point.caret[3]*h/size[1],w,2*point.caret[3]*h/size[1]]))return rows
+    if(!Number.isFinite(px)||!Number.isFinite(py)||overlaps(tip.box,[px-8,py-8,16,16]))return rows
+  }
+  return [main]
+}
 export function layerScope(rows,root){
   const main=rows.at(-1)
   if(!main||main.id!==root.windowId||!rect(main.box))return
@@ -206,6 +225,11 @@ export function searchSuggestions(frame,query){
     Math.abs(t.box[1]+t.box[3]/2-y-height/2)<height*.45)
   if(hits.length!==1||y>frame.size[1]*.25)return false
   const x=hits[0].box[0]
+  // Produced only by the worker that typed into a proven search field.
+  // The full original query, start position and live end caret must agree.
+  const origin=frame.caret.origin
+  if(frame.searchEcho===query&&origin&&Math.abs(origin[0]-x)<=height*.35&&
+    Math.abs(origin[1]-y)<=3&&Math.abs(origin[3]-height)<=3)return true
   const below=words.filter(t=>t.box[1]>y+height&&t.box[1]<y+height*20&&Math.abs(t.box[0]-x)<height*5)
   const labels=below.filter(t=>/^(?:搜索建议|搜索历史|建议搜索|search suggestions|recent searches)$/iu.test(t.text))
   const suggestions=below.filter(t=>/^[Q🔍🔎]/u.test(t.text)&&t.text.slice(1).trimStart().startsWith(query))

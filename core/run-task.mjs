@@ -40,7 +40,7 @@ export function grant(r,ticket,user,config,ctx){
     }else check(literal(t.value,1024),'invalid_value')
     return {node,label:node.label,copy:copying?profile.copy:undefined,value:t.value,done:false}
   })
-  authorize(user,r.appHint,initial.root,items)
+  authorize(user,r.appHint,initial.root,items,initial.nodes)
   return {initial,pageKey:page.key,items,writes,rounds,expires:ticket.expires,model:ctx.model,mode:r.mode}
 }
 

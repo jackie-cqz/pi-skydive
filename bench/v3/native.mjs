@@ -11,11 +11,12 @@ import {createFlow} from '../../core/flow.mjs'
 
 export async function receiver(count,interruptAt){
   const recovery=Number.isInteger(interruptAt)||['fold','ready','satisfied','ambiguous','prefs','pair'].includes(interruptAt)
-  const appHint=recovery?'SkydiveDraft':'SkydiveBench'
+  const general=/^(?:closed|selected|open|edit|media|playing|form|menu|page|duplicate)2?$/.test(interruptAt)
+  const appHint=general?'SkydiveLab':recovery?'SkydiveDraft':'SkydiveBench'
   const app=fileURLToPath(new URL('../../dist/v3/'+appHint+'.app',import.meta.url))
   execFileSync('/usr/bin/codesign',['--verify','--strict',app])
   const nonce=randomBytes(8).toString('hex'),title=appHint+' '+nonce
-  const child=spawn(app+'/Contents/MacOS/'+appHint,[nonce,String(count),...(recovery?[String(interruptAt)]:[])])
+  const child=spawn(app+'/Contents/MacOS/'+appHint,[nonce,...(general?[interruptAt]:[String(count)]),...(recovery?[String(interruptAt)]:[])])
   const exit=once(child,'exit')
   const reader=createInterface({input:child.stdout})
   const rows=[]
@@ -37,7 +38,7 @@ export async function receiver(count,interruptAt){
     assert.equal(process.pid,child.pid)
     assert.ok(process.processStart,'missing process identity')
     assert.equal(process.path,app)
-    assert.equal(!!await verifiedProfile(process),!recovery)
+    assert.equal(!!await verifiedProfile(process),!recovery&&!general)
     if(recovery){
       // Wait for the new sample to appear on the active Space before a
       // trial. Never reset an interrupted write or move a user's window.

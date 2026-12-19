@@ -1,13 +1,13 @@
 import {serialWriter} from './serial-writer.mjs'
 import {Fault,requireThat as check} from './policy.mjs'
-import {plan} from './semantic-plan.mjs'
+import {plan as semanticPlan} from './semantic-plan.mjs'
 
 // Model cancellation seals this generation only. The grant's signal is
 // independent, so an in-flight delivery can still be settled exactly once.
-export async function generation({ctx,scope,projection,live,current,trace,dispatch,usage,complete}){
+export async function generation({ctx,scope,projection,live,current,trace,dispatch,usage,complete,plan=semanticPlan}){
   const controller=new AbortController()
   const signal=AbortSignal.any([live,controller.signal])
-  const timer=setTimeout(()=>freeze(new Fault('model_timeout')),25000)
+  const timer=setTimeout(()=>freeze(new Fault('model_timeout')),Math.min(25000,Math.max(1,(scope.expires??Infinity)-performance.now())))
   const epoch=projection.view.epoch
   const batch=[]
   let stopped,internal,running=true

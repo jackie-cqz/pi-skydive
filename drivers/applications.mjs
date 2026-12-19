@@ -107,14 +107,18 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false,reo
     // Only an explicit V3 open may request a Dock-style reopen. Never
     // promote observe/list into a write, or launch a second instance.
     let reopened=false
-    if(reopenTokens&&!wasRunning&&app.visibleWindow===false){
-      for(let i=0;i<6&&app.visibleWindow===false;i++){
-        await sleep(250,undefined,{signal})
+    // An activation can precede the window-server update. Give an existing
+    // window a chance to reappear before requesting a Dock-style reopen.
+    const waitForWindow=async(count,ms)=>{
+      for(let i=0;i<count&&app.visibleWindow===false;i++){
+        await sleep(ms,undefined,{signal})
         const fresh=await one()
-        requireThat(fresh.token===app.token&&fresh.front&&!fresh.hidden,'app_changed')
+        requireThat(fresh.token===app.token&&fresh.pid===app.pid&&fresh.front&&!fresh.hidden,'app_changed')
         app=fresh
       }
     }
+    if(reopenTokens&&!wasRunning)await waitForWindow(6,250)
+    else if(reopenTokens&&verified)await waitForWindow(2,100)
     if(reopenTokens&&wasRunning&&app.visibleWindow===false&&!reopenTokens.has(app.token)){
       const fresh=await one()
       requireThat(fresh.token===app.token&&fresh.front&&!fresh.hidden&&fresh.pid===app.pid,'app_changed')
@@ -131,9 +135,16 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false,reo
         requireThat(after.token===app.token&&after.pid===app.pid&&after.front&&!after.hidden,'app_unverified')
         if(reopened)verified++
         app=after
+        if(reopened)await waitForWindow(2,120)
       }else app=fresh
     }
     const result=report(simulated?'simulation':'app_active')
+    // Pass signed launch evidence to the immediate window lookup only.
+    // Non-enumerable so it cannot be spread into tool history or metrics.
+    if(!simulated&&!probe&&/^[a-f0-9]{64}$/.test(app.instance??'')){
+      const process=processForWindow({bundleId:app.bundle,pid:app.pid,instances:[app]},app.pid)
+      Object.defineProperty(result,'process',{value:process})
+    }
     if(reopenTokens&&typeof app.visibleWindow==='boolean'){
       result.visibleWindow=app.visibleWindow
       result.reopened=reopened

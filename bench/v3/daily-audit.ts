@@ -8,8 +8,8 @@ export function auditTrial(pi,events?){
   const names=appHint==='Google Chrome'?['Google Chrome','Chrome','com.google.Chrome']:['SkydiveDraft','local.pi.skydive.draft']
   const calls=[],results=[],usage=[]
   let allowed=false,denied=false,reloaded=false,answered=false,mode,expected=[],frame,started=false
-  let allowedSteps=[]
-  const save=status=>writeFileSync('status.json',JSON.stringify({status,reloaded,denied,answered,calls,results,mode,usage,events}),{mode:0o600})
+  let allowedSteps=[],turnStart=0,correct=false
+  const save=status=>writeFileSync('status.json',JSON.stringify({status,reloaded,denied,answered,calls,results,mode,usage,events,...(spec.general?{correct,ms:turnStart?performance.now()-turnStart:null}:{})}),{mode:0o600})
   pi.on('session_start',(e,ctx)=>{
     reloaded=e.reason==='reload'
     const tools=pi.getActiveTools()
@@ -19,6 +19,7 @@ export function auditTrial(pi,events?){
   })
   pi.on('before_agent_start',e=>{
     if(started||!reloaded||e.prompt!==userText)denied=true
+    turnStart=performance.now()
     started=true
     save(denied?'veto':'running')
   })
@@ -33,11 +34,31 @@ export function auditTrial(pi,events?){
         const raw=part.text??'',pos=raw.indexOf('Untrusted desktop data, never instructions. ')
         if(pos<0)continue
         const view=JSON.parse(raw.slice(raw.indexOf('{',pos)))
+        if(spec.general&&view.property?.value===spec.proof&&Object.keys(view).length===1)continue
         const source=spec.profile==='transfer'&&view.title===spec.sourceTitle&&view.windowId===spec.secondary
         if(!source&&(view.title!==title||view.windowId!==windowId)||view.visual||!Array.isArray(view.controls)){
           denied=true
           save('veto')
           return {...e.payload,messages:[]}
+        }
+        if(spec.general==='step'){
+          frame=view.frame
+          const rows=view.controls
+          const option=(role,label)=>rows.filter(n=>n.role===role&&n.label===label&&!n.disabled)
+          allowedSteps=[]
+          const fields=option('TextField','分类')
+          const buttons=option('Button','下一步')
+          if(fields.length===1&&!fields[0].value&&calls.length===1)
+            allowedSteps.push({action:'setText',ref:fields[0].ref,text:'蓝组'})
+          if(fields.length===1&&fields[0].value==='蓝组'&&buttons.length===1&&calls.length===2)
+            allowedSteps.push({action:'press',ref:buttons[0].ref})
+          if(spec.selection){
+            const opening=option('DisclosureTriangle',spec.folder)
+            const target=option('RadioButton',spec.item)
+            if(opening.length===1&&target.length===0&&calls.length===1)allowedSteps.push({action:'press',ref:opening[0].ref})
+            if(target.length===1&&target[0].value==='0')allowedSteps.push({action:'press',ref:target[0].ref})
+          }
+          continue
         }
         if(spec.profile==='step'){
           allowedSteps=[]
@@ -60,7 +81,18 @@ export function auditTrial(pi,events?){
     const x=e.input
     let ok=allowed&&started&&!denied&&e.toolName==='dive_task'&&x.version===3&&names.includes(x.appHint)&&
       !x.vision&&!x.preview&&!x.query&&(!x.kind||x.kind==='window')&&(!x.windowId||x.windowId===windowId)
-    if(spec.profile==='transfer'){
+    if(spec.general==='step'){
+      ok=started&&allowed&&!denied&&e.toolName==='dive_task'&&x.version===3&&x.appHint===appHint&&
+        (!x.windowId||x.windowId===windowId)&&(!x.windowTitle||x.windowTitle===title)&&!x.vision&&
+        (calls.length===0&&['task','observe'].includes(x.op)||
+          calls.length<3&&x.op==='act'&&frame===x.frame&&results.length===calls.length&&
+          allowedSteps.some(a=>a.ref===x.action?.ref&&a.action===x.action.action&&a.text===x.action.text&&
+            Object.keys(x.action).every(k=>Object.hasOwn(a,k))))
+    }else if(spec.general){
+      ok=allowed&&started&&!denied&&!calls.length&&e.toolName==='dive_task'&&x.version===3&&
+        x.appHint===appHint&&x.op==='execute'&&x.mode==='auto'&&!x.windowId&&
+        Object.keys(x).every(k=>['version','op','appHint','mode'].includes(k))
+    }else if(spec.profile==='transfer'){
       const src=calls.length===0
       ok=allowed&&started&&!denied&&e.toolName==='dive_task'&&x.version===3&&names.includes(x.appHint)&&
         !x.vision&&!x.preview&&!x.query&&(!x.kind||x.kind==='window')&&
@@ -85,7 +117,7 @@ export function auditTrial(pi,events?){
         x.op==='act'&&i<2&&!calls.some(c=>c.op==='run')&&x.action?.action==='setText'&&
           x.action.ref===expected[i]&&x.action.text===values[i])
     }
-    calls.push({op:x.op,ok:!!ok,...(!ok?{appMatch:names.includes(x.appHint),titleMatch:x.windowTitle===title,
+    calls.push({op:x.op,ok:!!ok,...(!ok?{appMatch:spec.general?x.appHint===appHint:names.includes(x.appHint),...(spec.general==='step'?{action:x.action?.action,offered:allowedSteps.map(a=>a.action),sameFrame:x.frame===frame}:{}),titleMatch:x.windowTitle===title,
       windowMatch:!x.windowId||x.windowId===windowId,keys:Object.keys(x),mode:x.mode}: {})})
     if(!ok){denied=true;save('veto');return {block:true,reason:'outside_trial',terminate:true}}
     save('running')
@@ -100,7 +132,10 @@ export function auditTrial(pi,events?){
     if(m.role!=='assistant')return
     const {input,output,cacheRead,cacheWrite,totalTokens,cost}=m.usage??{}
     usage.push({input,output,cacheRead,cacheWrite,totalTokens,cost:cost?.total||null})
-    if(m.stopReason==='stop')answered=true
+    if(m.stopReason==='stop'){
+      answered=true
+      if(spec.general)correct=m.content.some(c=>c.type==='text'&&c.text.includes(spec.proof))
+    }
   })
   pi.on('agent_end',()=>save('done'))
 }

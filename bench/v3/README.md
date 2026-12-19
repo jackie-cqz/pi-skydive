@@ -144,3 +144,18 @@ python3 -B scripts/check-flow.py --visual-plan --paid-deepseek
 ```
 
 此项使用真实前台指针和输入。在自建窗口上识别 Filter，输入测试数字，再从随机排列的相似项中选择 PINE。运行期间请保持自建窗口在前台，暂时不要使用鼠标和键盘。单窗截图留在本机，合成 OCR 文本和候选会交给 DeepSeek，可能计费。
+
+## 0.14 通用入口
+
+| 命令 | 验证内容 |
+| --- | --- |
+| `npm run bench:v3:general` | 内存接收器与回放规划。四族各 30 个正例，两种模式，另测 100 次停止、80 次故障 |
+| `node bench/v3/general-coverage.mjs /path/to/0.13.0` | 对照本机解包的旧源码，统计首次观察给出的连续操作入口。旧版单步能力另计 |
+| `node bench/v3/general-model.mjs --paid-deepseek 30` | 真实 Pi 模型与内存接收器。独立留出布局每族 30 条，batch 与 stream 各一组。限官方 DeepSeek V4 Flash，可能计费 |
+| `npm run build:general` | 构建一次性 AppKit 样本，不覆盖已授权的助手 |
+| `node bench/v3/general-native.mjs batch closed page edit form menu media` | 回放规划与真实原生窗口。需要辅助功能、录屏及已解锁的前台 |
+| `node bench/v3/general-daily.mjs --paid-deepseek default closed edit selected duplicate` | 从已安装的 Pi 交互入口重载并发送一条自然语言指令。每例一个临时会话，外层模型和内部规划都可能计费 |
+| `node bench/v3/general-daily.mjs --paid-deepseek batch closed edit --measure` | 加载同一扩展并挂接数值时钟。另跑 stream 配对。step 只接受 closed、open、edit 的受控动作 |
+| `node bench/v3/general-report.mjs batch.jsonl stream.jsonl` | 汇总上一行重定向保存的输出。按构建、布局和出现顺序配对。实际动作、接收时钟与模型正常完成必须可对应 |
+
+只在获得相应授权后运行付费和实机命令。page、menu、media 和 playing 会占用前台。后缀 2 改变布局或目标。样本没有提交、发消息和外部播放能力。保留全部失败和未知费用，模拟接收时间、真实窗口时间与实际发送请求数分开统计。stream 主动截流时可能缺少用量和结束时间，这些轮次不计入有效重叠的分母。

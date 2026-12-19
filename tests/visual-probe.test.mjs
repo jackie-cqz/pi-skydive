@@ -14,17 +14,45 @@ function chunk(name,data){
   out.writeUInt32BE(crc32(out.subarray(4,-4)),out.length-4)
   return out
 }
-function frame(...strokes){
-  const w=480,h=96,header=Buffer.alloc(13)
+function grayscale(w,h,draw){
+  const header=Buffer.alloc(13)
   header.writeUInt32BE(w)
   header.writeUInt32BE(h,4)
   header[8]=8
   const pixels=Buffer.alloc((w+1)*h)
-  for(const x of strokes)for(let y=24;y<(x<0?27:44);y++)pixels[(w+1)*y+Math.abs(x)+1]=255
+  draw((x,y,gray=255)=>{pixels[(w+1)*y+x+1]=gray})
   return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),
     chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]).toString('base64')
 }
+function frame(...strokes){
+  return grayscale(480,96,put=>{
+    for(const x of strokes)for(let y=24;y<(x<0?27:44);y++)put(Math.abs(x),y)
+  })
+}
 const built=existsSync(new URL('../native/.build/vision/VisualProbe',import.meta.url))
+test('a toolbar caret needs the adjacent lens, its handle and a free input strip',
+  {skip:!built},async()=>{
+    const probe=await visualProbe(AbortSignal.timeout(20000),true)
+    const input=(on,mode)=>grayscale(480,260,put=>{
+      if(mode!=='plain'){
+        for(let x=-8;x<=8;x++)for(let y=-8;y<=8;y++)
+          if(Math.abs(Math.hypot(x,y)-7)<=1)put(102+x,33+y,170)
+        if(mode!=='ring')for(let k=5;k<=9;k++)put(102+k,33+k,170)
+      }
+      for(let y=24;y<44;y++){
+        if(on)put(120,y)
+        put(140,y,mode==='occupied'?245:60)
+      }
+    })
+    try{
+      for(const mode of ['empty','occupied','ring','plain']){
+        const off=input(false,mode),on=input(true,mode)
+        const result=await probe(['blink','detail'],JSON.stringify([off,on,off,on]))
+        assert.deepEqual(result.box,[120,24,1,20])
+        assert.equal(!!result.searchStart,mode==='empty',mode)
+      }
+    }finally{probe.close()}
+  })
 test('native blink detector excludes distant animated edges but rejects ambiguous or unstable local evidence',
   {skip:!built&&'run npm run build:vision first'},async()=>{
     const probe=await visualProbe(AbortSignal.timeout(10000))

@@ -78,10 +78,7 @@ export function inspectionAction(frame,action,user,focusBox){
       Math.min(x+w,a+c)-Math.max(x,a)<.75*Math.max(w,c)||
       Math.min(y+h,b+d)-Math.max(y,b)<.75*Math.max(h,d))return false
     // A blinking caret alone does not distinguish an editor from search.
-    const line=frame.caret.line
-    return line?.length===1&&line[0].box&&Math.abs(line[0].box[0]-x)<=h&&
-      Math.abs(line[0].box[1]-y)<=h/2&&
-      /^(?:search|find|filter|搜索|查找|筛选)(?:…|\.\.\.)?$/iu.test(line[0].text.trim())
+    return placeholderLine(frame,field.box)
   }
   if(!query||action.action!=='click'||(action.button??'left')!=='left'||(action.clickCount??1)!==1)return false
   if(frame.popup)return !!action.ref&&action.ref===queryMatch(frame)&&
@@ -90,4 +87,11 @@ export function inspectionAction(frame,action,user,focusBox){
   if(!box||action.ref)return false
   const [x,y,w,h]=box
   return action.x>=x&&action.x<x+w&&action.y>=y&&action.y<y+h
+}
+
+export function placeholderLine(frame,[x,y,,h]){
+  const line=frame.caret.line
+  return line?.length===1&&line[0].box&&Math.abs(line[0].box[0]-x)<=h&&
+    Math.abs(line[0].box[1]-y)<=h/2&&
+    /^(?:search|find|filter|搜索|查找|筛选)(?:…|\.\.\.)?$/iu.test(line[0].text.trim())
 }

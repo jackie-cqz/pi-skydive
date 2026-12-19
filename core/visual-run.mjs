@@ -1,3 +1,4 @@
+import {executeHint} from './task-scope.mjs'
 import {page,identity} from './surface.mjs'
 import {queryMatch,searchFocus,popupReadback} from './visual.mjs'
 import {editorQuestion,editorReport} from './goal-spec.mjs'
@@ -37,7 +38,7 @@ function ordinarySchema(schema){
   return out
 }
 
-export function lookupRequest(payload,enabled=true){
+export function lookupRequest(payload,enabled=true,general=false){
   if(!Array.isArray(payload?.tools))return
   const matches=payload.tools.filter(t=>(t?.function??t)?.name==='dive_task')
   if(matches.length!==1)return
@@ -49,12 +50,13 @@ export function lookupRequest(payload,enabled=true){
   const text=Array.isArray(content)&&content.length===1&&['input_text','text'].includes(content[0]?.type)?
     content[0].text:content
   const goal=enabled&&lookupInspection(text)
+  const execute=enabled&&general&&!goal&&executeHint(text)
   let next
-  if(goal&&editorQuestion(text,goal.query)){
+  if(execute||goal&&editorQuestion(text,goal.query)){
     const properties={}
-    for(const [name,value] of Object.entries({version:3,op:'lookup',appHint:goal.app,query:goal.query}))
+    for(const [name,value] of Object.entries(execute||{version:3,op:'lookup',appHint:goal.app,query:goal.query}))
       properties[name]={type:name==='version'?'integer':'string',enum:[value]}
-    const description='Use this one local lookup plan for the requested search, selection and editor inspection. It never edits the destination or submits. Call once.'
+    const description=execute?'Call execute once for this desktop goal. Keep appHint exactly as given in the schema. No other actions.':'Use this one local lookup plan for the requested search, selection and editor inspection. It never edits the destination or submits. Call once.'
     next={...definition,description,[key]:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}}
   }else{
     const schema=ordinarySchema(definition[key])

@@ -98,15 +98,11 @@ export function localSteps(frame,goals){
 export function semanticGoals(ticket,user){
   const {frame,app}=ticket
   check(!ticket.visual&&localDocument(frame),'scope_required')
-  const goals=scopedGoals(user,app,frame.root)
+  const goals=scopedGoals(user,app,frame.root,frame.nodes)
   check(goals.some(g=>g.op!=='set')&&goals.every(g=>!restricted.test(g.label)&&g.op!=='copy'),'unsupported_goal')
-  if(ticket.policy?.autonomous==='local'){
+  if(ticket.policy?.autonomous==='local'||goals.some(g=>binding(frame,g).missing)){
     localSteps(frame,goals)
     return goals
-  }
-  for(const g of goals){
-    const b=binding(frame,g)
-    if(b.missing)check(goals.some(t=>t.op==='ensure'&&t.value&&!binding(frame,t).done),'missing_group')
   }
   return goals
 }
@@ -125,13 +121,16 @@ export function semanticGrant(r,ticket,user,config,ctx){
 // field values never leave the executor. Include competitors in a radio group.
 export function project(frame,scope,epoch,stats,previous){
   const aliases=new Map(),controls=[],verified=[],goals=[]
+  const waiting=new Set()
   for(const g of scope.items){
     const b=binding(frame,g)
     if(b.done){verified.push(g.id);continue}
+    const blocked=g.after.some(id=>waiting.has(id))
     const missing=b.missing===true
+    if(missing||blocked)waiting.add(g.id)
     goals.push({id:g.id,op:g.op,label:g.label,after:g.after,
-      target:g.op==='set'?'v'+g.id.slice(1):g.value,missing})
-    if(missing)continue
+      target:g.op==='set'?'v'+g.id.slice(1):g.value,missing,...(blocked?{waiting:true}:{})})
+    if(missing||blocked)continue
     for(const node of b.options??[b.node]){
       const id='e'+epoch+'_'+(controls.length+1)
       const can=node===b.node?[g.op]:[]

@@ -8,7 +8,7 @@ export default function probe(pi){
   let count=0
   pi.on('session_start',()=>{
     const entries=pi.getAllTools().filter(t=>t.name==='dive_task')
-    log({ready:entries.length,run:JSON.stringify(entries[0]?.parameters??{}).includes('"run"')})
+    log({ready:entries.length,general:JSON.stringify(entries[0]?.parameters??{}).includes('"execute"'),run:JSON.stringify(entries[0]?.parameters??{}).includes('"run"')})
   })
   pi.on('before_agent_start',()=>{count=0})
   pi.on('agent_end',()=>log({done:count}))
@@ -32,6 +32,7 @@ export default function probe(pi){
             args={version:3,op:'run',appHint:'Sample',windowId:1,mode:'stream',goal:'offline',frame:'000000000000',
               targets:[{ref:'@e2',value:'a'},{ref:'@e3',value:'b'}]}
           }
+          if(request==='general')args={version:3,op:'execute',mode:'auto',appHint:'Sample',windowId:123}
           if(title){
             args={version:3,op:'observe',appHint:'local.pi.skydive.form',windowTitle:title}
             const line=prev.role==='toolResult'&&prev.content[1]?.text

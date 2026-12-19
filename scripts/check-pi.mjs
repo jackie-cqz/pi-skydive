@@ -20,6 +20,9 @@ try {
     export default function (pi) {
       for(const plan of ['auto','step','stream']){
         const schema=v3InputSchema(actions,plan)
+        const general=v3InputSchema(actions,plan,true)
+        assert.equal(general.properties.op.anyOf.some(o=>o.const==='execute'),plan==='auto')
+        assert.equal(schema.properties.op.anyOf.some(o=>o.const==='execute'),false)
         const empty={type:'object',properties:{},required:[]}
         const payload={tools:[{name:'other',input_schema:empty},{name:'dive_task',input_schema:empty}],messages:[]}
         const fixed=restoreV3Schema(payload,schema)

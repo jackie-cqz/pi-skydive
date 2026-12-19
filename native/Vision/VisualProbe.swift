@@ -105,12 +105,80 @@ func recognize(_ source:CGImage, region:CGRect? = nil) throws -> [[String:Any]] 
     }
     return words
 }
+// Locate a high-contrast, right-facing transport glyph between the
+// previous/next controls. A button label, colour or screen centre by
+// itself is not evidence. Keep the bounding box only, never the pixels.
+func playGlyph(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int)->[Int]? {
+    guard w>=240,h>=80 else {return nil}
+    let top=max(0,h-100),left=w/4,right=w-left
+    let stride=right-left
+    var matches=[[Int]]()
+    for light in [true,false] {
+        var mask=[Bool](repeating:false,count:stride*(h-top))
+        for y in top..<h {
+            for x in left..<right {
+                let j=(y*w+x)*4
+                let r=Int(px[j]),g=Int(px[j+1]),b=Int(px[j+2])
+                mask[(y-top)*stride+x-left]=light ? min(r,g,b)>184 : max(r,g,b)<70
+            }
+        }
+        for seed in mask.indices where mask[seed] {
+            var pending=[seed],points=[Int]()
+            mask[seed]=false
+            var x0=stride,x1=0,y0=h,y1=0
+            while let p=pending.popLast() {
+                let x=p%stride,y=p/stride
+                x0=min(x0,x);x1=max(x1,x);y0=min(y0,y);y1=max(y1,y)
+                if points.count<1200 {points.append(p)}
+                for q in [p-1,p+1,p-stride,p+stride] where mask.indices.contains(q) && mask[q] && abs(q%stride-x)<=1 {
+                    mask[q]=false
+                    pending.append(q)
+                }
+            }
+            let width=x1-x0+1,height=y1-y0+1
+            guard (10...32).contains(width),(12...38).contains(height),
+                  width*10>=height*6,width*10<=height*11,
+                  (40...68).contains(points.count*100/(width*height)) else {continue}
+            // A play triangle has a vertical left edge, a centred tip
+            // and a decreasing, contiguous vertical span towards the tip.
+            var columns=[[Int]](repeating:[],count:width)
+            for p in points {columns[p%stride-x0].append(p/stride-y0)}
+            let shape=columns.enumerated().allSatisfy { i,col in
+                guard let a=col.min(),let b=col.max(),b-a+1==col.count else {return false}
+                let expected=height*(width-i)/width
+                return abs(a+b-height+1)<=3 && abs(col.count-expected)<=max(3,height/4)
+            }
+            guard shape else {continue}
+            let mid=(x0+x1)/2,cy=(y0+y1)/2
+            func neighbour(_ direction:Int)->Bool {
+                var count=0
+                for offset in height*2...height*5 {
+                    let x=mid+direction*offset
+                    if x<0 || x>=stride {continue}
+                    for y in max(0,cy-height/2)...min(h-top-1,cy+height/2) {
+                        let j=((top+y)*w+left+x)*4
+                        let a=Int(px[j]),b=Int(px[j+1]),c=Int(px[j+2])
+                        if light ? min(a,b,c)>184 : max(a,b,c)<70 {count+=1}
+                    }
+                }
+                return count>=height
+            }
+            if neighbour(-1) && neighbour(1) {matches.append([left+x0,top+y0,width,height])}
+        }
+    }
+    return matches.count==1 ? matches[0] : nil
+}
+
 // Small persistent status text (titles, elapsed and total time) often
 // disappears during full-window recognition. Keep original image coordinates.
 if op=="footer" {
     let img=decode(data),top=max(0,img.height-100)
     var words=[[String:Any]]()
     for x in stride(from:0,to:img.width,by:288) {
+        // Spinning cover art or a progress animation can suppress an
+        // adjacent title. Also read the inset text area without the art.
+        // Preserve absolute boxes for overlap deduplication by the worker.
+        words+=try recognize(img,region:CGRect(x:x+80,y:top+20,width:256,height:80))
         words+=try recognize(img,region:CGRect(x:x,y:top,width:352,height:100))
     }
     // Measure a thin, continuous coloured track above the bottom controls.
@@ -139,7 +207,9 @@ if op=="footer" {
             } else {bars.append([y,1,end])}
         }
     }
-    return ["words":words,"bars":bars.filter{(2...8).contains($0[1])}] as [String:Any]
+    var result:[String:Any]=["words":words,"bars":bars.filter{(2...8).contains($0[1])}]
+    result["play"]=withExtendedLifetime(ctx) {playGlyph(ctx.data!.assumingMemoryBound(to:UInt8.self),w,h)}
+    return result
 }
 if op=="ocr" || op=="regions" {
     let img=decode(data)
@@ -277,6 +347,47 @@ let ix=c[1]*w+c[0]
 guard let changed=(1..<pixels.count).first(where:{mask[ix] & (1<<$0) != 0}) else {return [String:Any]()}
 // Report a local, low-contrast strip only. Include the caret itself in
 // the off phase, so a narrow glyph under it cannot be mistaken for space.
+// An empty search field can contain rotating, muted recommendations.
+// Require a complete magnifier immediately before a live toolbar caret,
+// an empty gap, and no foreground ink to the right. This is evidence
+// for local search only, never for writing in a generic editor.
+func searchStart(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int,_ c:[Int])->Bool {
+    let x=c[0],y=c[1],em=c[3]
+    guard (14...44).contains(em),y+em<=h/5,x>=2*em,x+9*em<w,y>=em else {return false}
+    func tone(_ u:Int,_ v:Int)->Int {
+        let j=(v*w+u)*4
+        return (Int(px[j])+Int(px[j+1])+Int(px[j+2]))/3
+    }
+    let base=tone(x-4,y+em/2)
+    func ink(_ u:Int,_ v:Int)->Int {abs(tone(u,v)-base)}
+    var peak=0
+    for v in y..<(y+em) {
+        for u in (x-2*em)..<(x-em/3) {peak=max(peak,ink(u,v))}
+        for u in (x-em/4)..<(x-1) where ink(u,v)>32 {return false}
+    }
+    guard peak>52 else {return false}
+    for v in y..<(y+em) {
+        for u in (x+c[2]+1)..<(x+9*em) where ink(u,v)>min(140,peak+24) {return false}
+    }
+    for cy in (y+em/3)...(y+em/2) {
+        for cx in (x-em)...(x-em*3/4) {
+            for r in (em*3/10)...(em*2/5) {
+                let ring=(0..<16).allSatisfy { i in
+                    let a=Double(i)*Double.pi/8
+                    func sample(_ radius:Int)->Int {
+                        let dx=Int((Double(radius)*cos(a)).rounded())
+                        let dy=Int((Double(radius)*sin(a)).rounded())
+                        return ink(cx+dx,cy+dy)
+                    }
+                    return sample(r/2)<30 && max(sample(r-1),sample(r),sample(r+1))>peak*2/5
+                }
+                if ring && ink(cx+r,cy+r)>peak/2 && ink(cx-r,cy+r)<peak/3 {return true}
+            }
+        }
+    }
+    return false
+}
+
 func uniformStrip()->[Int]? {
     // A full em before the caret can include the border of an empty field.
     let left=c[0]-c[3]*2/3,right=c[0]+8*c[3],top=c[1],bottom=c[1]+c[3]
@@ -323,6 +434,9 @@ return withExtendedLifetime(frames) { () -> [String:Any] in
             words+=(try? recognize(images[timeline[i]],region:small)) ?? []
         }
         result["line"]=words
+        if searchStart(pixels[0],w,h,c) && searchStart(pixels[changed],w,h,c) {
+            result["searchStart"]=true
+        }
         if words.isEmpty,let strip=uniformStrip(){result["uniformBox"]=strip}
     }
     return result
