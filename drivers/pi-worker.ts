@@ -1,3 +1,4 @@
+import {findShortcut} from '../core/action.mjs'
 import {requestGate,capabilities,protocol} from './lease.mjs'
 // Launched by daily.mjs with a private IPC pipe and a blank Pi profile.
 // The local provider issues one fixed call and never sees a desktop payload.
@@ -42,10 +43,12 @@ export default function localWorker(pi){
       const leaseId=process.env.SKY_LEASE_ID,capability=capabilities(process.env)
       const connection=requestGate(leaseId,capability)
       const ocr=createVisualOCR()
-      let candidates,frame,lookId,visualSession,checkMain,scope,readbackOrigin,previewed=false
+      let probe,queryText,sequence,candidates,frame,lookId,visualSession,checkMain,scope,readbackOrigin,previewed=false
       const scrub=()=>{
+        probe?.close()
+        probe=undefined
         ocr.clear()
-        candidates=frame=lookId=visualSession=checkMain=scope=readbackOrigin=undefined
+        queryText=sequence=candidates=frame=lookId=visualSession=checkMain=scope=readbackOrigin=undefined
         previewed=false
       }
       const stop=()=>{connection.revoke();life.abort()}
@@ -76,9 +79,12 @@ export default function localWorker(pi){
           }
           check(required.includes(name),'unexpected_tool')
           const visual=name==='observe_ui'&&args.mode==='visual'
+          const footer=flow&&visual&&args.footer===true
+          if(footer){args={...args};delete args.footer}
           const checkClick=visual&&args.checkClick===true
           if(checkClick){
             check(flow&&drive&&writes&&!frame,'bad_scope')
+            if(args.sequence===true)sequence=0
             // This hint is private to the worker, never a backend argument.
             args={root:args.root,mode:args.mode}
           }
@@ -87,6 +93,9 @@ export default function localWorker(pi){
             if(scope)check(args.pid===scope.pid&&args.bundleId===scope.bundleId&&args.kind===scope.kind,'lease_scope')
             check(!candidates&&(args.kind==='window'||flow&&['sheet','dialog','popover','menu'].includes(args.kind))&&(args.app||args.bundleId),'bad_scope')
           }else if(name==='observe_ui'){
+            // The local probe provides bilingual full-frame OCR plus toolbar
+            // detail. Do not serialize a second OCR pass in the backend.
+            if(visual&&sequence!==undefined)args={...args,readText:'never'}
             chosen??=candidates?.find(w=>w.ref===args.root)
             check(chosen?.available&&args.root===chosen.ref,'bad_scope')
             if(scope)check(chosen.windowId===scope.windowId&&digest(chosen.title)===scope.documentKey,'lease_scope')
@@ -98,7 +107,9 @@ export default function localWorker(pi){
             const a=args.actions[0]
             if(flow){
               check(writes&&frame&&args.stateId===frame.id&&performance.now()-frame.at<5000&&
-                args.actions.length===1&&drive===needsDrive(a.action),'bad_scope')
+                args.actions.length===1&&(drive===needsDrive(a.action)||sequence===1&&a.action==='visualType'),'bad_scope')
+              if(sequence!==undefined)check(sequence===0&&a.action==='click'&&!a.ref||
+                sequence===1&&a.action==='visualType'||sequence===2&&a.action==='click'&&a.ref?.startsWith('@p'),'bad_scope')
               args={stateId:frame.id,actions:[prepare(frame,a)]}
             }else check(writes&&frame?.complete&&args.stateId===frame.id&&performance.now()-frame.at<2000&&
               args.actions.length===1&&['setText','press'].includes(a.action)&&
@@ -110,10 +121,23 @@ export default function localWorker(pi){
           // The public act_ui uses PID delivery for wheel/drag, which AppKit
           // canvases may silently ignore. Choose one physical delivery up front.
           const input=name==='act_ui'?args.actions[0]:undefined
-          if(input?.action==='visualType'||input?.ref?.startsWith('@p')){
+          if(input?.action==='keypress'&&findShortcut(input.keys)){
             const {currentPlatformBackend:platform}=await import(platformEntry)
+            const front=await platform.getFrontmost(active)
+            if(front.pid!==frame.root.pid||front.windowId!==frame.root.windowId||front.bundleId!==frame.root.bundleId){
+              replyToParent({value:{blocked:'focus_changed'}})
+              return
+            }
+          }
+          if(input&&(sequence!==undefined||['visualType','confirmSearch'].includes(input.action)||input.ref?.startsWith('@p'))){
+            const {currentPlatformBackend:platform}=await import(platformEntry)
+            dispatched=performance.timeOrigin+performance.now()
             const value=await visualDispatch(platform,visualSession,frame,input,active)
-            if(!value.blocked&&input.action==='visualType')readbackOrigin=frame.caret.box
+            if(sequence!==undefined)sequence=value.blocked?3:sequence+1
+            if(!value.blocked&&input.action==='visualType'){
+              readbackOrigin=frame.caret.box
+              if(sequence===2)queryText=input.text
+            }
             visualSession=undefined
             replyToParent({value})
             return
@@ -199,13 +223,15 @@ export default function localWorker(pi){
             visualSession=undefined
             if(image){
               const {currentPlatformBackend:platform}=await import(platformEntry)
+              probe??=await visualProbe(active,true)
               const results=await Promise.all([
-                pixelTiles(image,frame.size,active),
-                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash,metrics})
+                sequence===undefined||sequence===0?pixelTiles(image,frame.size,active):undefined,
+                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer})
               ])
               tiles=results[0]
               visualSession=results[1]
-              readbackOrigin=undefined
+              if(sequence===0&&visualSession)visualSession.tiles=tiles
+              queryText=readbackOrigin=undefined
             }
             replyToParent({metrics,value:{frame,tiles,alternate:visualSession?.alternate,alternateHash:visualSession?.alternateHash,visualHash,
               image:!checkClick&&process.env.SKY_DAILY_IMAGES==='true'?image:undefined,

@@ -1,4 +1,5 @@
-import {usableCaret,visualAction,searchFocus,queryMatch} from './visual.mjs'
+import {canonicalAction,findShortcut,findWindow} from './action.mjs'
+import {usableCaret,visualAction,searchFocus,queryMatch,searchSuggestions} from './visual.mjs'
 import {digest,identity} from './frame-id.mjs'
 export {digest,identity} from './frame-id.mjs'
 import {requireThat as check} from './policy.mjs'
@@ -171,7 +172,14 @@ export function ambiguousField(frame,label){
 // Reconstruct native arguments from a narrow typed vocabulary, never forward a
 // model-provided stateId, delivery policy, script or backend request.
 export function prepare(frame,a){
-  check(a&&actions.includes(a.action),'invalid_action')
+  // Private navigation only. The external action decoder excludes this op.
+  if(a?.action==='confirmSearch'){
+    check(searchSuggestions(frame,a.text),'need_visual_focus')
+    return {action:'confirmSearch',text:a.text}
+  }
+  a=canonicalAction(a)
+  check(actions.includes(a.action),'invalid_action')
+  if(a.action==='keypress'&&a.ref===undefined&&findShortcut(a.keys))a={...a,ref:findWindow(frame)}
   const visual=visualAction(frame,a)
   if(visual)return visual
   check(!frame.popup&&!frame.obstructed,'overlay_present')

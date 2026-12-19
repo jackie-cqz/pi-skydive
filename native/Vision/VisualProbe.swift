@@ -4,13 +4,39 @@ import CryptoKit
 
 // No screen capture or input here. Images arrive on stdin from the signed
 // window backend. Return only geometry, OCR and hashes to the private worker.
-func emit(_ result: Any) -> Never {
-    guard let data=try? JSONSerialization.data(withJSONObject:result,options:.sortedKeys) else {exit(3)}
-    FileHandle.standardOutput.write(data)
-    exit(0)
+// The private worker may reuse Vision initialization for one lease.
+// Frames are length-prefixed on stdin. No socket, files or global cache.
+func readBytes(_ length:Int)->Data {
+    var value=Data()
+    while value.count<length {
+        let part=FileHandle.standardInput.readData(ofLength:length-value.count)
+        if part.isEmpty {exit(value.isEmpty ? 0 : 3)}
+        value.append(part)
+    }
+    return value
+}
+func reply(_ result:Any) throws {
+    var bytes=try JSONSerialization.data(withJSONObject:result,options:.sortedKeys)
+    bytes.append(10)
+    FileHandle.standardOutput.write(bytes)
+}
+let arguments=Array(CommandLine.arguments.dropFirst())
+if arguments==["serve"] {
+    while true {
+        try autoreleasepool {
+            let header=readBytes(8)
+            let size=header.prefix(4).reduce(0){$0*256+Int($1)}
+            let length=header.suffix(4).reduce(0){$0*256+Int($1)}
+            guard (1...4096).contains(size),length<=64*1024*1024,
+                  let args=try JSONSerialization.jsonObject(with:readBytes(size)) as? [String] else {exit(2)}
+            try reply(execute(args,readBytes(length)))
+        }
+    }
+} else {
+    try reply(execute(arguments,nil))
 }
 
-let args=Array(CommandLine.arguments.dropFirst())
+func execute(_ args:[String],_ payload:Data?) throws -> Any {
 guard let op=args.first else {exit(2)}
 if op=="layers" {
     guard args.count==3,let pid=Int(args[1]),let main=Int(args[2]),
@@ -21,9 +47,9 @@ if op=="layers" {
               let b=r["kCGWindowBounds"] as? NSDictionary,let rect=CGRect(dictionaryRepresentation:b),
               !rect.isEmpty,(r["kCGWindowAlpha"] as? Double ?? 0)>0 else {continue}
         rows.append(["id":id,"layer":layer,"box":[rect.minX,rect.minY,rect.width,rect.height]])
-        if id==main {emit(rows)}
+        if id==main {return rows}
     }
-    emit([])
+    return [[String:Any]]()
 }
 
 if op=="hit" {
@@ -31,14 +57,14 @@ if op=="hit" {
     guard args.count==5,let id=Int(args[1]),let pid=Int(args[2]),let x=Double(args[3]),let y=Double(args[4]),
           let list=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] else {exit(3)}
     // AppKit hit testing excludes click-through windows and the cursor.
-    guard let screen=NSScreen.screens.first else {exit(3)}
-    let point=NSPoint(x:x,y:screen.frame.maxY-y)
+    let screen=CGDisplayBounds(CGMainDisplayID())
+    let point=NSPoint(x:x,y:screen.height-y)
     let top=NSWindow.windowNumber(at:point,belowWindowWithWindowNumber:0)
     let owned=list.contains { r in r["kCGWindowNumber"] as? Int==id && r["kCGWindowOwnerPID"] as? Int==pid }
-    emit(["hit":owned && top==id])
+    return (["hit":owned && top==id])
 }
 
-let data=FileHandle.standardInput.readDataToEndOfFile()
+let data=payload ?? FileHandle.standardInput.readDataToEndOfFile()
 guard !data.isEmpty,data.count<=64*1024*1024 else {exit(3)}
 func decode(_ bytes: Data)->CGImage {
     guard let img=NSBitmapImageRep(data:bytes)?.cgImage,img.width<=4096,img.height<=4096,
@@ -79,25 +105,78 @@ func recognize(_ source:CGImage, region:CGRect? = nil) throws -> [[String:Any]] 
     }
     return words
 }
-if op=="ocr" {
+// Small persistent status text (titles, elapsed and total time) often
+// disappears during full-window recognition. Keep original image coordinates.
+if op=="footer" {
+    let img=decode(data),top=max(0,img.height-100)
+    var words=[[String:Any]]()
+    for x in stride(from:0,to:img.width,by:288) {
+        words+=try recognize(img,region:CGRect(x:x,y:top,width:352,height:100))
+    }
+    // Measure a thin, continuous coloured track above the bottom controls.
+    // A small gap can occur at a divider. Keep only geometry, never pixels.
+    let w=img.width,h=img.height
+    let ctx=render(img,w,h)
+    var bars=[[Int]]()
+    withExtendedLifetime(ctx) {
+        let px=ctx.data!.assumingMemoryBound(to:UInt8.self)
+        for y in max(0,h-144)..<h {
+            var end=0,gap=0
+            for x in 0..<w {
+                let j=(y*w+x)*4
+                let a=Int(px[j]),b=Int(px[j+1]),c=Int(px[j+2])
+                if max(a,b,c)-min(a,b,c)>55 {
+                    end=x+1
+                    gap=0
+                } else {
+                    gap+=1
+                    if gap>3 {break}
+                }
+            }
+            guard end>=3,end<w-2 else {continue}
+            if let last=bars.last,last[0]+last[1]==y,abs(last[2]-end)<=2 {
+                bars[bars.count-1][1]+=1
+            } else {bars.append([y,1,end])}
+        }
+    }
+    return ["words":words,"bars":bars.filter{(2...8).contains($0[1])}] as [String:Any]
+}
+if op=="ocr" || op=="regions" {
     let img=decode(data)
     var words=try recognize(img)
-    if args.dropFirst().first=="detail" {
+    let incremental=op=="regions"
+    let previous=Array(args.dropFirst())
+    var regions=[[String:Any]]()
+    if incremental || args.dropFirst().first=="detail" {
         // Overlapping toolbar crops keep small, low-contrast placeholders
         // legible without scaling the entire screenshot or saving an image.
         for x in stride(from:0,to:min(1600,img.width),by:288) {
             let area=CGRect(x:x,y:0,width:352,height:96)
-            let tile=try recognize(img,region:area)
-            words+=tile
+            // Hash the complete crop, including overlap and the inner retry.
+            // Full-window recognition above is always fresh on changed images.
+            var key=""
+            if incremental, let crop=img.cropping(to:area.intersection(CGRect(x:0,y:0,width:img.width,height:img.height))) {
+                let ctx=render(crop,crop.width,crop.height)
+                let bytes=Data(bytes:ctx.data!,count:ctx.bytesPerRow*ctx.height)
+                key=Data(SHA256.hash(data:bytes)).base64EncodedString()
+                if regions.count<previous.count && previous[regions.count]==key {
+                    regions.append(["key":key])
+                    continue
+                }
+            }
+            var tile=try recognize(img,region:area)
             if tile.count<=1 {
                 // A single OCR run can be a window decoration, or an icon
                 // fused to a placeholder. Resample inside the toolbar tile.
                 let inner=CGRect(x:x+64,y:0,width:256,height:80)
-                words+=try recognize(img,region:inner)
+                tile+=try recognize(img,region:inner)
             }
+            if incremental {regions.append(["key":key,"words":tile])}
+            else {words+=tile}
         }
     }
-    emit(words)
+    if incremental {return (["words":words,"regions":regions] as [String:Any])}
+    return words
 }
 
 func patch(_ pixels:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int,_ c:[Int])->String {
@@ -120,7 +199,7 @@ if op=="patch" {
     guard c.count==4,c[0]>=0,c[0]<img.width,c[1]>=0,c[1]<img.height,(10...72).contains(c[3]) else {exit(2)}
     let ctx=render(img,img.width,img.height)
     let value=withExtendedLifetime(ctx){patch(ctx.data!.assumingMemoryBound(to:UInt8.self),img.width,img.height,c)}
-    emit(["value":value])
+    return (["value":value])
 }
 guard op=="blink",let encoded=try JSONSerialization.jsonObject(with:data) as? [String],
       (4...8).contains(encoded.count) else {exit(2)}
@@ -137,7 +216,7 @@ for (i,jpeg) in encoded.enumerated() {
     timeline.append(slot)
     positions[slot] |= 1<<i
 }
-guard images.count>1 else {emit([:])}
+guard images.count>1 else {return [String:Any]()}
 let w=images[0].width,h=images[0].height
 let frames=images.map{render($0,w,h)}
 let distinct=frames.map{$0.data!.assumingMemoryBound(to:UInt8.self)}
@@ -191,11 +270,11 @@ func isolated(_ c:[Int])->Bool {
     return true
 }
 let isolatedStrokes=thin.lazy.filter(isolated).prefix(2)
-guard let c=isolatedStrokes.first,isolatedStrokes.count==1 else {emit([:])}
+guard let c=isolatedStrokes.first,isolatedStrokes.count==1 else {return [String:Any]()}
 // Hash the two real phases of the caret, without masking any image region.
 // Both phases must match again before input is allowed.
 let ix=c[1]*w+c[0]
-guard let changed=(1..<pixels.count).first(where:{mask[ix] & (1<<$0) != 0}) else {emit([:])}
+guard let changed=(1..<pixels.count).first(where:{mask[ix] & (1<<$0) != 0}) else {return [String:Any]()}
 // Report a local, low-contrast strip only. Include the caret itself in
 // the off phase, so a narrow glyph under it cannot be mistaken for space.
 func uniformStrip()->[Int]? {
@@ -219,12 +298,12 @@ func uniformStrip()->[Int]? {
     }
     return uniform ? [left,top,right-left,bottom-top] : nil
 }
-withExtendedLifetime(frames) {
+return withExtendedLifetime(frames) { () -> [String:Any] in
     let phases=[patch(pixels[0],w,h,c),patch(pixels[changed],w,h,c)].sorted()
-    guard phases[0] != phases[1],phases.contains(patch(pixels[pixels.count-1],w,h,c)) else {emit([:])}
+    guard phases[0] != phases[1],phases.contains(patch(pixels[pixels.count-1],w,h,c)) else {return [String:Any]()}
     // When discarding noisy edges, require a stable neighbourhood in
     // every distinct frame. A third local state cannot support input.
-    if thin.count>1 && !distinct.allSatisfy({phases.contains(patch($0,w,h,c))}) {emit([:])}
+    if thin.count>1 && !distinct.allSatisfy({phases.contains(patch($0,w,h,c))}) {return [String:Any]()}
     var result:[String:Any]=["box":c,"phases":phases,"alternate":changed]
     if args.dropFirst().first=="detail" {
         // Compare both phases at the old insertion point. Mere blinking
@@ -246,5 +325,6 @@ withExtendedLifetime(frames) {
         result["line"]=words
         if words.isEmpty,let strip=uniformStrip(){result["uniformBox"]=strip}
     }
-    emit(result)
+    return result
+}
 }

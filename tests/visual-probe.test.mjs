@@ -41,3 +41,17 @@ test('native blink detector excludes distant animated edges but rejects ambiguou
       [idle,active,frame(70,-120,320,325),idle], [idle,idle,active,active]
     ])assert.deepEqual(await detect(...timeline),{})
   })
+
+test('the scoped native probe handles concurrent queued requests and revocation',
+  {skip:!built},async()=>{
+    const controller=new AbortController()
+    const probe=await visualProbe(controller.signal,true)
+    try{
+      const patch=x=>probe(['patch','70','24','1','20'],Buffer.from(frame(x),'base64'))
+      const [on,off,same]=await Promise.all([patch(70),patch(150),patch(70)])
+      assert.notEqual(on.value,off.value)
+      assert.deepEqual(on,same)
+      controller.abort()
+      await assert.rejects(patch(70),{name:'AbortError'})
+    }finally{probe.close()}
+  })

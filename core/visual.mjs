@@ -109,7 +109,24 @@ export function popupTarget(previous,current,ref){
   return target
 }
 
+// A fresh echo at the original verified search caret is evidence for
+// selecting one row, never evidence of a currently writable insertion point.
+export function exactEcho(frame,origin,text){
+  if(!origin||!text||!frame.popup?.scope?.layer||frame.partial||frame.obstructed||
+    !exposedCaret(origin,frame.size,frame.popup.scope)||!editorAllowed(frame))return
+  const [x,y,,h]=origin
+  const near=frame.nodes.flatMap(n=>n.ocr).filter(t=>rect(t.box)&&
+    Math.abs(t.box[1]+t.box[3]/2-y-h/2)<=Math.max(6,h*.6)&&Math.abs(t.box[0]-x)<=Math.max(10,h*.65))
+  if(near.length!==1||near[0].text!==text||!exposedCaret(near[0].box,frame.size,frame.popup.scope))return
+  const rows=frame.popup.rows.filter(r=>r.text===text)
+  if(rows.length===1)return {origin,text,ref:rows[0].ref}
+}
+
 export function queryMatch(frame){
+  if(frame.queryEcho){
+    const {origin,text}=frame.queryEcho
+    return exactEcho(frame,origin,text)?.ref
+  }
   if(!frame.popup||frame.obstructed||frame.partial||!usableCaret(frame))return
   const hits=frame.popup.rows.filter(r=>atCaret(frame,r.text))
   if(hits.length===1)return hits[0].ref
@@ -125,10 +142,10 @@ export function popupReadback(previous,frame,data,ref){
     const before=previous.frame
     const row=before.popup?.rows.find(r=>r.ref===ref)
     if(!row||queryMatch(before)!==ref)return
-    const [,y,,h]=before.caret.box,[,nextY,,height]=frame.caret.box
+    sourceBox=before.queryEcho?.origin??before.caret.box
+    const [,y,,h]=sourceBox,[,nextY,,height]=frame.caret.box
     if(nextY<y+h&&y<nextY+height)return
     label=row.text
-    sourceBox=before.caret.box
   }else{
     if(!data.sameWindowPixels||!previous.popupReadback||
       !same(previous.frame.caret.box,frame.caret.box))return
@@ -175,6 +192,25 @@ export function recheckDestination(ticket,current,action){
     !sameCaret(ticket.frame,current.frame)||current.frame.partial||current.frame.obstructed)return false
   const matches=f=>f.nodes.flatMap(n=>n.ocr).filter(t=>t.text===ticket.popupReadback.label).map(t=>t.box)
   return [ticket.frame,current.frame].every(f=>same(matches(f),ticket.popupReadback.matches))
+}
+
+// A general editor is never a search box solely because text matches.
+// Require the whole visible query ending at the live caret, together with
+// separate aligned search suggestions or an explicitly labelled search list.
+export function searchSuggestions(frame,query){
+  if(!query||!usableCaret(frame)||frame.popup||frame.obstructed||!editorAllowed(frame)||
+    !atCaret(frame,query))return false
+  const [end,y,,height]=frame.caret.box
+  const words=frame.nodes.flatMap(n=>n.ocr).filter(t=>rect(t.box))
+  const hits=words.filter(t=>t.text===query&&Math.abs(t.box[0]+t.box[2]-end)<height*.4&&
+    Math.abs(t.box[1]+t.box[3]/2-y-height/2)<height*.45)
+  if(hits.length!==1||y>frame.size[1]*.25)return false
+  const x=hits[0].box[0]
+  const below=words.filter(t=>t.box[1]>y+height&&t.box[1]<y+height*20&&Math.abs(t.box[0]-x)<height*5)
+  const labels=below.filter(t=>/^(?:搜索建议|搜索历史|建议搜索|search suggestions|recent searches)$/iu.test(t.text))
+  const suggestions=below.filter(t=>/^[Q🔍🔎]/u.test(t.text)&&t.text.slice(1).trimStart().startsWith(query))
+  return suggestions.some(a=>labels.length||suggestions.some(b=>a.text!==b.text&&
+    Math.abs(a.box[0]-b.box[0])<height&&Math.abs(a.box[1]-b.box[1])>height))
 }
 
 export function visualAction(frame,a){

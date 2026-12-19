@@ -10,8 +10,9 @@ import {runningApp,openNamedApp} from '../drivers/applications.mjs'
 const app=fileURLToPath(new URL('../dist/p7/SkydiveForm.app',import.meta.url))
 execFileSync('codesign',['--verify','--strict',app])
 const marker='Visual-'+randomBytes(6).toString('hex')
+const lookup=process.argv.includes('--lookup')
 const suggest=process.argv.includes('--suggest')
-const sample=spawn(app+'/Contents/MacOS/SkydiveForm',[marker,suggest?'suggest':'visual'])
+const sample=spawn(app+'/Contents/MacOS/SkydiveForm',[marker,lookup?'lookup':suggest?'suggest':'visual'])
 let log=''
 sample.stdout.setEncoding('utf8').on('data',s=>log+=s)
 const timings=process.argv.includes('--timings')
@@ -40,6 +41,21 @@ try{
   await sleep(1100)
   assert.equal((await runningApp(appHint,signal)).pid,sample.pid)
   assert.equal((await openNamedApp({name:appHint,query:appHint},{signal})).state,'app_active')
+  if(lookup){
+    const raw={version:3,appHint,op:'lookup',query:'PINE'}
+    const userText='Open '+appHint+', search for item "PINE", select the item from search results, check whether the editor is empty, preserve the draft, do not submit'
+    const result=await flow.run({id:'lookup',userText,signal,raw})
+    console.log(result.details)
+    const events=log.trim().split('\n').map(s=>JSON.parse(s))
+    console.log(events.map(s=>s.event))
+    assert.equal(result.details.verified,3)
+    assert.equal(result.details.inspection,'no_visible_text_near_caret')
+    assert.deepEqual(events.at(-1),{event:'chosen',value:'PINE',selected:'PINE',clicks:1})
+    console.log('PASS local search and inspection')
+  }else await checkSteps()
+}finally{await flow.stop();sample.kill()}
+
+async function checkSteps(){
   await step()
   const field=view.controls.flatMap(n=>n.ocr??[]).find(t=>t.text==='Filter')
   const [x,y,w,h]=field.box
@@ -71,4 +87,4 @@ try{
   assert.equal(rows.at(-1).selected,'PINE')
   assert.equal(rows.at(-1).clicks,1)
   console.log('PASS visual')
-}finally{flow.stop();sample.kill()}
+}

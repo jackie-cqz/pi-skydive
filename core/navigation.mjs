@@ -5,7 +5,7 @@ import {independentFields,documentScope} from './acceleration.mjs'
 import {localDocument} from './direct.mjs'
 import {unique} from './planner-view.mjs'
 import {userScope,lookupInspection,searchPhrase} from './user-scope.mjs'
-import {atCaret,searchFocus,usableCaret} from './visual.mjs'
+import {atCaret,searchFocus,usableCaret,searchSuggestions} from './visual.mjs'
 
 const dangerous=/password|secret|token|pay(?:ment)?|submit|send|login|delete|publish|buy|confirm|save|allow|发送|确认|提交|删除|支付|购买|授权|登录|密码|验证码|保存|发布/iu
 const same=(a,b)=>digest(a)===digest(b)
@@ -89,6 +89,11 @@ export function navigation(ticket,user,ledger){
   const lookup=scope==='inspect'?lookupInspection(user):undefined
   const search=lookup?{index:user.indexOf(lookup.query)}:searchPhrase.exec(user)
   const term=lookup?.query??search?.[1]
+  const plain=/(?:搜索|查找|\bsearch(?: for)? |\bfind )\s*([^，。！？,;；「“"\n]{1,96}?)(?=并播放|然后播放|再播放| and play\b|[，。！？,;；]|$)/iu.exec(user)
+  const query=term??plain?.[1].trim()
+  if(scope==='normal'&&!ledger.confirmedSearch&&!select&&query&&!dangerous.test(query)&&
+    searchSuggestions(f,query))
+    add(search??plain,'confirmSearch',query,{action:'confirmSearch',text:query})
   if(term&&!dangerous.test(term)&&!f.popup){
     const input=unique(f.nodes.filter(n=>['SearchField','TextField'].includes(n.role)&&
       /search|搜索|查找/iu.test(n.label+' '+n.subrole)&&n.can.includes('setText')))
@@ -134,6 +139,14 @@ export function navigation(ticket,user,ledger){
       add(type,'visualType','focused editor',{action:'visualType',text:type[1]})
     }
   }
+  // A filtered OCR page may contain no controls. Find is scoped to the
+  // bound window itself and never implies permission to type into it.
+  const find=/(?:搜索|查找|\bsearch\b|\bfind\b)/iu.exec(user)
+  if(scope==='normal'&&find&&!candidates.length&&!select&&!choice&&!clicks.length&&
+     !ledger.find&&!ledger.confirmedSearch&&f.visual&&!f.popup&&!f.caret&&!searchFocus(f,f.nodes)&&
+     f.root.kind==='window'&&f.nodes[0]?.role==='Window'&&!f.nodes[0].picture&&
+     !f.nodes.some(n=>n.can?.includes('typeText')||n.can?.includes('setText')))
+    add(find,'find','Find (⌘F)',{action:'keypress',keys:['cmd','f']})
   // Convey the user's ordering without disclosing the command or values
   // to the optional visual ranker.
   return candidates.sort((a,b)=>a.offset-b.offset).map(({offset,...c},i)=>({...c,id:'n'+(i+1)}))
