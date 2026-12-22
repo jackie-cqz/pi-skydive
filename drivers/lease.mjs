@@ -5,7 +5,7 @@ import {interruptible} from '../core/controller.mjs'
 
 export const protocol=2
 export function capabilities(env){
-  return digest(['SKY_DAILY_ACCESS','SKY_DAILY_FLOW','SKY_DAILY_IMAGES','PI_COMPUTER_USE_HEADLESS',
+  return digest(['SKY_DAILY_ACCESS','SKY_DAILY_FLOW','SKY_DAILY_IMAGES','SKY_DAILY_NATIVE','PI_COMPUTER_USE_HEADLESS',
     'PI_COMPUTER_USE_BROWSER_USE','PI_COMPUTER_USE_HELPER_APP_PATH','PI_CU_SOCKET_PATH'].map(k=>env[k]))
 }
 

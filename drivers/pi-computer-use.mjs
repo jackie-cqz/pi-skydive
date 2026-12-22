@@ -20,6 +20,8 @@ const blobs = {
 }
 export const reads = Object.freeze(['find_roots','observe_ui','search_ui','expand_ui','inspect_ui','read_text'])
 export const tools = Object.freeze([...reads,'wait_for','act_ui'])
+export const outlineTools=Object.freeze(['search_ui','inspect_ui','expand_ui','read_text','wait_for'])
+export const workerTools=(writes,native)=>['find_roots','observe_ui',...(native?outlineTools:[]),...(writes?['act_ui']:[])]
 const restricted = new Set([...tools,'launch_browser','navigate_browser','evaluate_browser'])
 export function auditPackage(dir) {
   const pkg=JSON.parse(readFileSync(resolve(dir,'package.json'),'utf8'))

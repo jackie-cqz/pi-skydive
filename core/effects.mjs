@@ -52,6 +52,13 @@ export function createEffects(){
     if(category==='commit')records.set(fence,row)
     return {
       cancelBeforeSend(){if(row.state==='pending'){records.delete(body);if(records.get(fence)===row)records.delete(fence)}},
+      confirmUI(){
+        if(row.state!=='pending'||transition)return false
+        row.state='confirmed'
+        records.delete(body)
+        if(records.get(fence)===row)records.delete(fence)
+        return true
+      },
       confirmTransition(){
         check(transition&&row.state==='pending','invalid_reservation')
         row.state='confirmed'

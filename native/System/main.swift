@@ -16,6 +16,7 @@ struct Candidate: Encodable {
     let hidden, front: Bool
     let visibleWindow: Bool?
     let instance: String?
+    let canRestore = true
 }
 
 func hash(_ bytes: Data) -> String {
@@ -57,18 +58,22 @@ func localizedMatch(_ bundle: Bundle, matches: (String) -> Bool) -> Bool {
     }
     return false
 }
-func applications(_ query: String, exact: Bool) -> [Installed] {
+func applications(_ query: String, exact: Bool, processes: [NSRunningApplication]? = nil) -> [Installed] {
     let workspace = NSWorkspace.shared
     let manager = FileManager.default
-    let running = workspace.runningApplications.filter { $0.activationPolicy == .regular }
+    // A live window cannot belong to a non-running app. Match aliases
+    // against the same process snapshot that supplies the signed instances.
+    let running = processes ?? workspace.runningApplications.filter { $0.activationPolicy == .regular }
     var urls = Set(running.compactMap(\.bundleURL))
-    for path in ["/Applications","/System/Applications","/System/Applications/Utilities",
-                 "/System/Library/CoreServices",manager.homeDirectoryForCurrentUser.path+"/Applications"] {
-        let entries = try? manager.contentsOfDirectory(at:URL(fileURLWithPath:path),
-            includingPropertiesForKeys:nil,options:[.skipsHiddenFiles])
-        urls.formUnion(entries ?? [])
+    if processes == nil {
+        for path in ["/Applications","/System/Applications","/System/Applications/Utilities",
+                     "/System/Library/CoreServices",manager.homeDirectoryForCurrentUser.path+"/Applications"] {
+            let entries = try? manager.contentsOfDirectory(at:URL(fileURLWithPath:path),
+                includingPropertiesForKeys:nil,options:[.skipsHiddenFiles])
+            urls.formUnion(entries ?? [])
+        }
+        if query.contains(".") { urls.formUnion(workspace.urlsForApplications(withBundleIdentifier:query)) }
     }
-    if query.contains(".") { urls.formUnion(workspace.urlsForApplications(withBundleIdentifier:query)) }
     let needle = normalize(query)
     func matches(_ alias: String) -> Bool {
         exact ? normalize(alias) == needle : normalize(alias).contains(needle)
@@ -108,10 +113,10 @@ func instanceTime(_ pid:Int32) -> String? {
     guard proc_pidinfo(pid,PROC_PIDTBSDINFO,0,&info,size)==size,info.pbi_start_tvsec>0 else{return nil}
     return String(info.pbi_start_tvsec)+"."+String(info.pbi_start_tvusec)
 }
-func discover(_ query: String) -> [Candidate] {
+func discover(_ query: String, live: Bool = false) -> [Candidate] {
     let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
     var result = [Candidate]()
-    for app in applications(query,exact:true) {
+    for app in applications(query,exact:true,processes:live ? running : nil) {
         let (url,id,name) = (app.url,app.id,app.name)
         guard let signature = signedID(url,id) else { continue }
         let instances = running.filter {
@@ -122,7 +127,7 @@ func discover(_ query: String) -> [Candidate] {
             let stamp = pid.flatMap(instanceTime) ?? process?.launchDate.map{String($0.timeIntervalSince1970)} ?? ""
             let key = [id,url.path,signature,String(pid ?? 0),String(stamp)].joined(separator:"\u{0}")
             result.append(Candidate(name:name,bundle:id,path:url.path,token:hash(Data(key.utf8)),pid:pid,
-                hidden:process?.isHidden ?? false,front:process?.isActive ?? false,visibleWindow:pid.flatMap(visibleWindow),
+                hidden:process?.isHidden ?? false,front:process?.isActive ?? false,visibleWindow:live ? nil : pid.flatMap(visibleWindow),
                 instance:!stamp.isEmpty ? hash(Data(key.utf8)) : nil))
         }
         if instances.isEmpty { record(nil) }
@@ -142,14 +147,21 @@ func run(_ req: Request) {
         emit(applications(req.query,exact:false).prefix(500).map { [$0.name,$0.id] })
         return
     }
+    if req.operation == "running" {
+        emit(discover(req.query,live:true).filter { $0.pid != nil })
+        return
+    }
     let candidates = discover(req.query)
     if req.operation == "find" { emit(candidates);return }
     guard candidates.count == 1, let chosen=candidates.first, chosen.token==req.token else { exit(3) }
     switch req.operation {
-    case "launch","reopen":
-        let reopen=req.operation=="reopen"
+    case "launch","reopen","restore":
+        // Opening a running, windowless background app in one Workspace
+        // request avoids an activation that macOS can immediately undo.
+        let restore=req.operation=="restore"
+        let reopen=req.operation=="reopen" || restore
         if reopen {
-            guard let pid=chosen.pid, chosen.front, !chosen.hidden, chosen.visibleWindow==false,
+            guard let pid=chosen.pid, chosen.front != restore, !chosen.hidden, chosen.visibleWindow==false,
                   NSRunningApplication.runningApplications(withBundleIdentifier:chosen.bundle).count==1 else {exit(3)}
             guard visibleWindow(pid)==false else {emit(["accepted":false]);return}
         } else {

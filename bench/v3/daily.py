@@ -5,12 +5,14 @@ from pathlib import Path
 if sys.argv[1:]!=['--paid-deepseek']:raise SystemExit('Requires --paid-deepseek')
 spec=json.loads(os.environ['SKY_TRIAL'])
 measure=spec.get('measure',False)
-audit=Path(__file__).with_name('paired.ts' if measure else 'daily-audit.ts').resolve()
+native=spec.get('native',False)
+audit=Path(__file__).with_name('native-audit.ts' if native else 'paired.ts' if measure else 'daily-audit.ts').resolve()
 with tempfile.TemporaryDirectory(dir='/private/tmp',prefix='sky-tui-') as tmp:
     master,slave=pty.openpty()
     fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',60,200,0,0))
     env={k:os.environ[k] for k in ('PATH','HOME','SKY_TRIAL')}
     env.update(TMPDIR=tmp,TERM='xterm-256color')
+    if not native:env['PI_SKYDIVE_MODE']='planned'
     if spec.get('profile') in ('direct','local','batch','stream','shadow','transfer','step'):
         mode=spec['profile']
         env.update(PI_SKYDIVE_PLAN='auto',

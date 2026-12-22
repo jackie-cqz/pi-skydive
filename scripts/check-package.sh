@@ -26,7 +26,8 @@ test -f core/navigation.mjs
 test -f core/visual-run.mjs
 test -f core/action.mjs
 test -f core/playback.mjs
-for component in task-scope task-port task-view task-router general-run general-plan action-evidence execute-task task-media; do
+test -f extensions/computer-use.ts
+for component in computer-use native-view task-scope task-port task-view task-router general-run general-plan action-evidence execute-task task-media; do
   test -f "core/$component.mjs"
 done
 sh scripts/build-bench.sh --general

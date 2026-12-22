@@ -1,5 +1,6 @@
 import {setTimeout as sleep} from 'node:timers/promises'
 import {localPixels} from '../core/anchors.mjs'
+import {transportControl} from '../core/native-view.mjs'
 import {pixelTiles,visualProbe} from './local-preview.mjs'
 import {digest} from '../core/surface.mjs'
 import {atCaret,exactEcho,editorAllowed,exposedCaret,layerScope,observationLayers,mergeWords,popupRows,usableCaret} from '../core/visual.mjs'
@@ -68,18 +69,20 @@ export function createVisualOCR(){
   const slots=new Map()
   return {
     clear:()=>slots.clear(),
-    async read(probe,signal,root,scope,image,hash,detail,size){
+    async read(probe,signal,root,scope,image,hash,detail,size,bands=false){
       signal.throwIfAborted()
-      const key=digest([root.bundleId,root.pid,root.windowId,scope,hash])
+      const key=digest([root.bundleId,root.pid,root.windowId,scope,hash,size,bands])
       const slot=slots.get(detail)
       if(slot?.key===key)return structuredClone(slot.words)
       let words,regions
-      const surface=digest([root.bundleId,root.pid,root.windowId,scope.main,size])
+      const surface=digest([root.bundleId,root.pid,root.windowId,scope,size,bands])
       if(detail&&size){
         const previous=slot?.surface===surface?slot.regions??[]:[]
-        const result=await probe(['regions',...previous.map(t=>t.key)],raw(image)).catch(()=>null)
+        const args=bands?['regions','bands']:['regions']
+        const result=await probe([...args,...previous.map(t=>t.key)],raw(image)).catch(()=>null)
         signal.throwIfAborted()
-        if(result?.regions?.length===Math.ceil(Math.min(size[0],1600)/288)){
+        const expected=Math.ceil(Math.min(size[0],1600)/288)+(bands?Math.ceil(size[1]/320):0)
+        if(result?.regions?.length===expected&&Array.isArray(result.words)){
           regions=result.regions.map((tile,i)=>{
             if(Array.isArray(tile.words))return tile
             check(tile.key&&tile.key===previous[i]?.key,'visual_ocr_failed')
@@ -90,34 +93,66 @@ export function createVisualOCR(){
       }
       words??=await probe(detail?['ocr','detail']:['ocr'],raw(image))
       signal.throwIfAborted()
-      slots.set(detail,{key,surface,regions,words:structuredClone(words)})
-      return words
+      // Keep region references private even when a caller annotates a word.
+      slots.set(detail,{key,surface,regions,words})
+      return structuredClone(words)
     }
   }
 }
 
+// A moving bar can prove playback early. A stationary bar needs the
+// full interval. Never replace a changed glyph with an older observation.
+export async function sampleTransport(frame,first,take,signal,clock=()=>performance.now(),wait=sleep){
+  const start=frame.at??clock()
+  const sample=async deadline=>{
+    const remaining=deadline-(clock()-start)
+    if(remaining>0)await wait(Math.ceil(remaining),undefined,{signal})
+    signal.throwIfAborted()
+    const last=await take()
+    signal.throwIfAborted()
+    return last
+  }
+  if(first?.pause&&first.bars?.length===1){
+    const early=await sample(280)
+    if(!early?.pause||early.play||!same(first.pause,early.pause))return early
+    if(transportControl({...frame,footer:[first,early]})?.label==='pause')return early
+    // Extend only a plausible slow tick, never conflicting evidence.
+    const [y,h,x]=first.bars[0],bar=early.bars?.[0]
+    if(early.bars?.length!==1||bar[0]!==y||bar[1]!==h||bar[2]<x||bar[2]-x>=2)return early
+  }
+  return sample(710)
+}
+
 // Extra samples stay inside the isolated worker. A transient's AX tree may
 // be the host window's, so use only its own window image and OCR boxes.
-export async function inspectVisual(platform,frame,image,signal,{origin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer,mediaStage,statusProbe}){
+export async function inspectVisual(platform,frame,image,signal,{origin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer,mediaStage,statusProbe,native=false,iconScan}){
   const root=frame.root
   if(root.kind!=='window'||frame.partial)return
   const front=await platform.getFrontmost(signal)
   if(!matches(front,root)){
+    if(native)frame.visualIssue='not_frontmost'
     if(sequence!==undefined)check(false,front.pid!==root.pid?'front_process_changed':front.windowId!==root.windowId?'front_window_changed':'front_bundle_changed')
     return
   }
   probe??=await visualProbe(signal)
   const scope=await layers(probe,root,true)
   if(!scope||scope.blocked){frame.obstructed=true;return}
+  if(native)frame.pointSize=scope.main.box.slice(2)
   const read=async (image,hash,detail=false)=>{
     const start=performance.now()
-    try{return await ocr.read(probe,signal,root,scope,image,hash,detail,frame.size)}
+    try{return await ocr.read(probe,signal,root,scope,image,hash,detail,frame.size,native&&detail)}
     catch{signal.throwIfAborted();check(false,'visual_ocr_failed')}
     finally{if(metrics)metrics.visualOCR=Math.max(metrics.visualOCR??0,performance.now()-start)}
   }
   const session={scope,probe}
   let panel,alternateHash
-  const inspectEditor=mediaStage!=='results'&&editorAllowed(frame)
+  const inspectEditor=!iconScan&&mediaStage!=='results'&&editorAllowed(frame)
+  // A bound glyph is revalidated by shape, motion, local pixel tiles,
+  // window and hit tests. Initial and successor views still carry OCR.
+  // A focused semantic editor suppresses visual typing. The lookup still
+  // needs independent title OCR to bind a read-only AX value to its page.
+  const destination=sequence===3&&frame.nodes.some(n=>n.focus&&n.can.includes('typeText'))
+  const needText=(inspectEditor||footer||destination)&&!(native&&iconScan==='verify'&&!scope.layer)
   const samples=(footer||inspectEditor)&&!checkClick?[image]:undefined
   const sample=async limit=>{
     const start=performance.now()
@@ -141,38 +176,52 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
   }
   const located=capturePanel()
   const status=async (img,reader=probe)=>{
-    const result=await reader(['footer'],raw(img)).catch(()=>null)
+    // Native observations already read the window once. Geometry and motion
+    // don't require OCR on every overlapping strip of every sample.
+    const result=await reader([native?'transport':'footer'],raw(img)).catch(()=>null)
     signal.throwIfAborted()
     if(Array.isArray(result?.bars)&&Array.isArray(result?.words))
-      return {bars:result.bars,words:mergeWords([],result.words),play:result.play}
+      return {bars:result.bars,words:mergeWords([],result.words),play:result.play,pause:result.pause}
   }
+  const initial=(mediaStage==='results'||native&&footer)&&!scope.layer?status(image,statusProbe):undefined
   let first
   const recognize=async()=>{
     const [words,rows,initialStatus]=await Promise.all([
-      inspectEditor||footer?read(image,visualHash,true):[],
+      needText?read(image,visualHash,true):[],
       located.then(()=>panel?read(panel.image,panel.hash):[]),
-      mediaStage==='results'&&!scope.layer?status(image,statusProbe):undefined
+      initial
     ])
     if(footer&&samples&&!panel&&(!mediaStage||mediaStage==='results')){
       first=initialStatus??await status(image)
       if(first)words.unshift(...first.words)
     }
     if(panel)frame.popup={rows:popupRows(rows,panel.size),scope,size:panel.size,hash:panel.hash}
-    if(inspectEditor||footer){
+    if(inspectEditor||footer||destination){
       const seen=frame.nodes.flatMap(n=>n.ocr)
       frame.nodes[0].ocr.unshift(...mergeWords(seen,words))
       if(sequence===2)frame.queryEcho=exactEcho(frame,origin,queryText)
     }
   }
+  let shortBurst=false,noGlyph=false
   const [,endStatus]=await Promise.all([recognize(),samples&&located.then(async()=>{
-    if(mediaStage==='results'&&!panel){
+    const glyph=native&&!inspectEditor&&initial?await initial:undefined
+    if(iconScan==='locate'&&(panel||glyph&&(!glyph.pause&&!glyph.play||glyph.bars.length!==1))){
+      noGlyph=true
+      return
+    }
+    if(!panel&&(mediaStage==='results'||glyph?.bars.length===1&&(glyph.pause||glyph.play))){
+      shortBurst=true
       // Progress needs two independently timed images, not a blink burst.
       // The second capture also rechecks the main window dimensions.
+      const take=async()=>{
+        const next=await capture(platform,root,root.windowId,signal)
+        check(same(sizeOf(next),frame.size)&&same(bounds(next.window.framePoints),scope.main.box),'target_changed')
+        samples.push(imageOf(next))
+        return status(samples.at(-1),statusProbe)
+      }
+      if(native)return sampleTransport(frame,await initial,take,signal)
       await sleep(710,undefined,{signal})
-      const next=await capture(platform,root,root.windowId,signal)
-      check(same(sizeOf(next),frame.size)&&same(bounds(next.window.framePoints),scope.main.box),'target_changed')
-      samples.push(imageOf(next))
-      return status(samples.at(-1))
+      return take()
     }
     await sample(6)
   })])
@@ -192,7 +241,10 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
         caret=await detect()
       }
       // Slow panel openings or focus changes can delay the first blink.
-      if(!caret.box&&(panel||origin||mediaStage==='entry')){
+      if(!caret.box&&(panel||origin||mediaStage==='entry'||sequence===1||sequence===3)){
+        // The extension starts a new burst. Space its first capture too,
+        // otherwise fast helpers see virtually the same sixth frame twice.
+        await sleep(145,undefined,{signal})
         await sample(8)
         caret=await detect()
       }
@@ -200,16 +252,18 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
         const line=mergeWords([],caret.line??[])
         if(editorAllowed(frame,line)){
           frame.caret={box:caret.box,phases:caret.phases,searchStart:caret.searchStart===true,exposed:true,line,origin,oldPhases:caret.oldPhases}
+          if(Number.isInteger(caret.lensStart))frame.caret.lensStart=caret.lensStart
           if(!line.length&&exposedCaret(caret.uniformBox,frame.size,scope))
             frame.caret.uniformBox=caret.uniformBox
           alternateHash=digest(samples[caret.alternate].data)
           session.alternateHash=alternateHash
-          if(mediaStage==='echo'&&origin&&queryText&&!atCaret(frame,queryText)){
+          const toolbar={...frame,caret:{...frame.caret,line:[]}}
+          if(mediaStage==='echo'&&origin&&queryText&&!atCaret(toolbar,queryText)){
             // The blinking end caret may merge with the last glyph. Only
             // use the exact query on the same line in its other phase.
             const other=await read(samples[caret.alternate],alternateHash,true)
             const hits=other.filter(t=>t.text===queryText&&Math.abs(t.box[0]-origin[0])<=origin[3]*.35&&
-              atCaret({...frame,nodes:[{ocr:[t]}]},queryText))
+              atCaret({...toolbar,nodes:[{ocr:[t]}]},queryText))
             if(hits.length===1)frame.nodes[0].ocr.push(...mergeWords(frame.nodes.flatMap(n=>n.ocr),hits))
           }
           if(sequence===undefined&&!mediaStage)session.alternate=await pixelTiles(samples[caret.alternate],frame.size,signal)
@@ -222,10 +276,11 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
     first=await status(image)
     if(first)frame.nodes[0].ocr.push(...mergeWords(frame.nodes.flatMap(n=>n.ocr),first.words))
   }
-  if(first&&samples.length>=(mediaStage==='results'?2:4)&&first.bars.length&&first.words.length){
+  if(first&&samples.length>=(shortBurst?2:4)&&(native||first.bars.length&&first.words.length)){
     const last=endStatus??await status(samples.at(-1))
     if(last)frame.footer=[first,last]
   }
+  if(native&&footer&&!panel&&!frame.footer&&!checkClick&&!noGlyph)frame.visualIssue='sampling_unavailable'
   await confirmScope(platform,probe,root,scope,signal,true)
   if(performance.now()-frame.at>=3500){
     // Model initialization can be slow. Renew only an identical view.

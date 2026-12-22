@@ -16,7 +16,7 @@ def trial(mode,live=None):
         master,slave=pty.openpty()
         fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',62,192,0,0))
         env={k:os.environ[k] for k in ['PATH','HOME']}
-        env.update(TMPDIR=tmp,TERM='xterm-256color',PI_OFFLINE='1')
+        env.update(PI_SKYDIVE_MODE='planned',TMPDIR=tmp,TERM='xterm-256color',PI_OFFLINE='1')
         cmd=['pi','--no-session','--no-mcp','--no-context-files','--no-skills','--no-builtin-tools',
              '--no-themes','--no-prompt-templates','--tui-mode','regular','-e',str(root/'tests/daily-provider.ts'),
              '--tools','dive_task','--model','daily-check/dailycheck']

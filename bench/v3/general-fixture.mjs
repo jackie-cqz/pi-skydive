@@ -168,5 +168,5 @@ export function generalFixture(opts={}){
         family==='media'?state.stage===4:state.advanced&&state.input===value&&correct)
     return {response,details:response.details,ok,state,payloads,correct}
   }
-  return {state,flow,run,userText,app,ctx}
+  return {state,flow,run,userText,app,ctx,api}
 }

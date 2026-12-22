@@ -1,3 +1,4 @@
+import {setTimeout as sleep} from 'node:timers/promises'
 import {findShortcut} from '../core/action.mjs'
 import {requestGate,capabilities,protocol} from './lease.mjs'
 // Launched by daily.mjs with a private IPC pipe and a blank Pi profile.
@@ -6,7 +7,7 @@ import {createVisualOCR,inspectVisual,visualDispatch} from './visual-session.mjs
 import {VERSION} from '@earendil-works/pi-coding-agent'
 import {createAssistantMessageEventStream} from '@earendil-works/pi-ai'
 import {Type} from 'typebox'
-import {diagnose,interlock,releaseRevision} from './pi-computer-use.mjs'
+import {diagnose,interlock,releaseRevision,outlineTools,workerTools} from './pi-computer-use.mjs'
 import {previewWindow,pixelTiles,visualProbe} from './local-preview.mjs'
 import {fingerprint} from '../core/bootstrap.mjs'
 import {closeOrphan,platformEntry,build,pinned} from './daily.mjs'
@@ -22,7 +23,8 @@ export default function localWorker(pi){
   if(!process.send||!process.connected||VERSION!=='1.4.0'||process.env.PI_OFFLINE!=='1'||
     process.env.PI_COMPUTER_USE_HEADLESS!==String(!drive)||!process.env.PI_CU_SOCKET_PATH)return
   const writes=process.env.SKY_DAILY_ACCESS==='write'
-  const required=['find_roots','observe_ui',...(writes?['act_ui']:[])]
+  const native=flow&&process.env.SKY_DAILY_NATIVE==='true'
+  const required=workerTools(writes,native)
   const gate=interlock()
   pi.on('tool_call',e=>gate.check(e))
   pi.on('session_shutdown',()=>gate.shutdown())
@@ -44,7 +46,9 @@ export default function localWorker(pi){
       const connection=requestGate(leaseId,capability)
       const ocr=createVisualOCR()
       let mediaStage,probe,statusProbe,queryText,sequence,candidates,frame,lookId,visualSession,checkMain,scope,readbackOrigin,previewed=false
+      let echoReads=0
       const scrub=()=>{
+        echoReads=0
         statusProbe?.close()
         statusProbe=undefined
         probe?.close()
@@ -71,6 +75,7 @@ export default function localWorker(pi){
             scrub()
             if(op==='BEGIN'){
               scope=row.scope
+              if(scope?.discovery)check(native&&!writes&&!drive&&scope.pid>0&&scope.processStart&&scope.bundleId,'lease_scope')
               if(scope)check(scope.build===build&&scope.backendRevision===releaseRevision&&scope.helperHash===pinned&&
                 scope.access===(writes?'write':'read')&&scope.drive===drive&&
                 String(scope.browser)===process.env.PI_COMPUTER_USE_BROWSER_USE&&
@@ -80,6 +85,26 @@ export default function localWorker(pi){
             return
           }
           check(required.includes(name),'unexpected_tool')
+          if(native&&outlineTools.includes(name)){
+            check(frame&&!frame.obstructed&&!frame.popup&&args.stateId===frame.id,'stale_state')
+            for(const ref of [args.ref,args.scopeRef])if(ref!==undefined)
+              check(frame.nodes.some(n=>n.ref===ref&&!n.picture),'unseen_target')
+            if(checkMain)check(await checkMain(true),'window_uncertain')
+            const reply=await gate.invoke(ctx,id,name,args,active)
+            const d=reply.result?.details
+            check(!reply.isError&&d?.tool===name,'outline_unavailable')
+            // Never forward unfiltered outlines, notes or backend diagnostics.
+            // A search can trigger a new OCR capture and invalidate old refs.
+            if(name==='wait_for')check(d.baseStateId===frame.id,'stale_state')
+            else if(name!=='read_text')check(d.stateId===frame.id,'stale_state')
+            const visible=new Set(frame.nodes.map(n=>n.ref))
+            const value=name==='search_ui'?{refs:d.matches.map(n=>n.ref).filter(ref=>visible.has(ref)),more:d.hasMore}:
+              name==='wait_for'?{found:d.found===true,timedOut:d.timedOut===true}:
+              name==='read_text'?{text:d.text.slice(0,4096),offset:d.offset,more:d.hasMore||d.text.length>4096}:
+              {ref:d.target?.ref}
+            replyToParent({value})
+            return
+          }
           // Private single-action flag. It selects the stricter point
           // preflight, never a different delivery or a sequence grant.
           const verifyPoint=name==='act_ui'&&flow&&writes&&drive&&args.verifyPoint===true
@@ -87,10 +112,16 @@ export default function localWorker(pi){
             !args.actions[0].ref&&sequence===undefined,'bad_scope')
           const visual=name==='observe_ui'&&args.mode==='visual'
           const footer=flow&&visual&&args.footer===true
+          const iconScan=args.iconScan
+          if(iconScan!==undefined){
+            check(native&&footer&&(iconScan==='locate'&&!writes&&!drive||
+              iconScan==='verify'&&writes&&drive&&args.mediaStage==='results'&&!frame),'bad_scope')
+          }
           if(footer){
             mediaStage=args.mediaStage
             if(mediaStage!==undefined)check(drive&&writes&&['entry','echo','results'].includes(mediaStage)&&sequence===undefined,'bad_scope')
             args={...args}
+            delete args.iconScan
             delete args.footer
             delete args.mediaStage
           }else if(name==='observe_ui')mediaStage=undefined
@@ -111,6 +142,12 @@ export default function localWorker(pi){
             if(visual&&(sequence!==undefined||footer))args={...args,readText:'never'}
             chosen??=candidates?.find(w=>w.ref===args.root)
             check(chosen?.available&&args.root===chosen.ref,'bad_scope')
+            // Bind a read-only discovery lease on its first observation.
+            // A subsequent BEGIN must discover and bind the window again.
+            if(scope?.discovery&&!frame){
+              check(chosen.pid===scope.pid&&chosen.bundleId===scope.bundleId,'lease_scope')
+              scope={...scope,windowId:chosen.windowId,documentKey:digest(chosen.title)}
+            }
             if(scope)check(chosen.windowId===scope.windowId&&digest(chosen.title)===scope.documentKey,'lease_scope')
             if(visual&&!flow){
               check(process.env.SKY_DAILY_ACCESS==='vision'&&frame?.complete&&!previewed&&args.readText==='never','bad_scope')
@@ -155,8 +192,12 @@ export default function localWorker(pi){
             const {currentPlatformBackend:platform}=await import(platformEntry)
             dispatched=performance.timeOrigin+performance.now()
             const value=await visualDispatch(platform,visualSession,frame,input,active)
+            // Retain a dispatched insertion's origin only for its immediate
+            // readbacks. An intervening action or lease reset ends the proof.
+            queryText=readbackOrigin=undefined
             if(sequence!==undefined)sequence=value.blocked?3:sequence+1
             if(!value.blocked&&input.action==='visualType'){
+              echoReads=2
               readbackOrigin=frame.caret.box
               if(sequence===2||mediaStage==='entry'&&frame.caret.searchStart)queryText=input.text
             }
@@ -203,6 +244,12 @@ export default function localWorker(pi){
               }
             }
             d.mainVerified=!!checkMain&&await checkMain(true)
+            // AX and WindowServer may publish their foreground state a frame
+            // apart after a reopen. Retry the original geometry proof only.
+            if(main&&!d.mainVerified){
+              await sleep(120,undefined,{signal:active})
+              d.mainVerified=await checkMain(true)
+            }
             candidates=flow?flowRoots(d,args):roots(d,args)
           }else{
             if(name==='act_ui'&&!drive){
@@ -220,7 +267,7 @@ export default function localWorker(pi){
               // 0.5.1 also reports target_closed for a temporarily unlisted
               // window. Preserve the exact status after checking AX delivery
               // and the source state. Neither status proves a field value.
-              if(name==='act_ui'&&!drive&&input.action==='setText'&&d.status!=='ok'){
+              if(name==='act_ui'&&!drive&&(input.action==='setText'||native&&input.action==='press')&&d.status!=='ok'){
                 check(d.baseStateId===frame.id,'state_changed')
                 check(d.target.windowTitle===chosen.title,'title_changed')
                 check(d.execution.steps[0].delivery==='ax','pid_readback_unavailable')
@@ -252,15 +299,15 @@ export default function localWorker(pi){
             if(image){
               const {currentPlatformBackend:platform}=await import(platformEntry)
               probe??=await visualProbe(active,true)
-              if(mediaStage==='results')statusProbe??=await visualProbe(active,true)
+              if(mediaStage==='results'||native&&footer)statusProbe??=await visualProbe(active,true)
               const results=await Promise.all([
                 sequence===undefined||sequence===0?pixelTiles(image,frame.size,active):undefined,
-                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer,mediaStage,statusProbe})
+                inspectVisual(platform,frame,image,active,{origin:readbackOrigin,checkClick,ocr,visualHash,metrics,sequence,queryText,probe,footer,mediaStage,statusProbe,native,iconScan})
               ])
               tiles=results[0]
               visualSession=results[1]
               if(visualSession&&tiles)visualSession.tiles=tiles
-              queryText=readbackOrigin=undefined
+              if(readbackOrigin&&(--echoReads<=0||sequence!==2&&mediaStage!=='echo'))queryText=readbackOrigin=undefined
             }
             replyToParent({metrics,value:{frame,tiles,alternate:visualSession?.alternate,alternateHash:visualSession?.alternateHash,visualHash,
               image:!checkClick&&process.env.SKY_DAILY_IMAGES==='true'?image:undefined,

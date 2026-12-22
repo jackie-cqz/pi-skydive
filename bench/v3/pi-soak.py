@@ -11,7 +11,7 @@ def trial(title,base):
     master,slave=pty.openpty()
     fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',50,180,0,0))
     env=dict(HOME=os.environ['HOME'],PATH=os.environ['PATH'],TMPDIR=str(base),TERM='xterm-256color',
-        PI_CODING_AGENT_DIR=str(base/'pi'),PI_OFFLINE='1',PI_SKYDIVE_REUSE='turn',
+        PI_CODING_AGENT_DIR=str(base/'pi'),PI_OFFLINE='1',PI_SKYDIVE_MODE='planned',PI_SKYDIVE_REUSE='turn',
         PI_SKYDIVE_TRACE='metrics',SKY_SCOPE=title)
     host=subprocess.Popen(['pi','--no-session','--no-mcp','--no-extensions','--no-context-files','--no-skills',
         '--no-prompt-templates','--no-themes','--no-builtin-tools','--tui-mode','regular',

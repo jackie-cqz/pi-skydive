@@ -1,5 +1,6 @@
 import {executeSchema,executePrompt,restoreV3Schema,v3InputSchema,flowSchema,flowDescription,flowPrompt,ticketSchema,ticketPrompt,runSchema,runPrompt} from './flow.ts'
 import {loadRuntime,fingerprint} from '../core/bootstrap.mjs'
+import {registerComputerUse} from './computer-use.ts'
 import { VERSION, type ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 
@@ -22,14 +23,15 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
     step('press',{receipt:Type.String({description:'New static text proving the result.'})})
   ])
 
-  // Default daily sessions expose only the high-level tool. The existing
-  // dedicated probe and preview modes retain their original restrictions.
+  // Keep the native tools and the old goal planner mutually exclusive.
   const mode=process.env.PI_SKYDIVE_V2??'daily'
   const daily=!simulation&&!formProbe&&mode==='daily'&&VERSION===testedPi&&process.platform==='darwin'
+  const native=daily&&(process.env.PI_SKYDIVE_MODE==='native'||!process.env.PI_SKYDIVE_MODE&&
+    process.env.PI_SKYDIVE_PLAN===undefined&&process.env.PI_SKYDIVE_GENERAL===undefined)
   const enabled=daily||simulation||['observe','applications'].includes(mode)
   installNestedPrivacy(pi)
   let gate=interlock()
-  if(enabled) pi.on('tool_call',async e=>gate.check(e))
+  if(enabled&&!native) pi.on('tool_call',async e=>gate.check(e))
   pi.on('session_start',async()=>{gate.shutdown();gate=interlock()})
   const config=daily?dailySettings():settings()
   const acceleration=daily&&config.plan!=="step"
@@ -50,7 +52,8 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
     ctx.ui.notify(result.content[0].text,result.details.reason?'warning':'info')
     return true
   }
-  if(daily){
+  if(native)registerComputerUse(pi,{session,currentBuild,options,build,gate:()=>gate})
+  else if(daily){
     pi.on('before_agent_start',(event,ctx)=>{
       session.flow.reset()
       if(ctx.mode==='tui'&&pi.getActiveTools().includes('dive_task'))
@@ -108,12 +111,13 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
         ctx.ui.notify(['Pi '+VERSION+' · 日常桌面入口 · '+build.slice(0,12)+(current?'':' · 请运行 /reload'),
           '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
-          'V3 · 模型依据窗口控件和 OCR 规划，按最新画面逐次操作',
+          native?'0.15 · 原生 Computer Use · 当前模型直接选择桌面工具':'V3 · 兼容规划模式',
+          ...(native?['复用 '+active.reuse+' · 按状态编号逐步核验 · 内层规划关闭']:[
           '复用 '+active.reuse+' · 规划 '+active.plan+' · 自主 '+(active.autonomous??'off')+' · 统计 '+active.trace,
           '通用执行 '+(active.general??'off')+' · 生效 '+(effectiveGeneral(active.general,ctx.model?.provider)??'off')+
             ' · 规划模型 '+(ctx.model&&ctx.modelRegistry?.hasConfiguredAuth?.(ctx.model)!==false?'可用':'缺失或未配置')+' · 上次停止原因 '+(session.flow.lastStop??'无'),
           '同帧索引 '+(active.index===false?'关':'开')+' · 连续填写回读 '+(active.fixedReadback||active.plan==='step'?'固定':'自适应')+
-            ' · 已配置的试点 '+(pilots.join('、')||'无'),
+            ' · 已配置的试点 '+(pilots.join('、')||'无')]),
           '运行时权限 · 执行时检查，停止键 Ctrl+Shift+X',
           '可选数字控件状态 · '+({trusted:'已授权',untrusted:'未授权',unavailable:'未安装或校验失败'}[await stateStatus()]),
           '本机 OCR · '+(status.vision?'已安装':'未安装'),
@@ -160,6 +164,7 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
   pi.registerCommand('dive-bench', {description:'真实模型三组对照 · 需单独授权及计费', handler:session.bench})
   pi.registerShortcut('ctrl+shift+x', {description:'停止 Pi Dive', handler:session.stop})
   pi.on('session_shutdown',async()=>{await session.shutdown();gate.shutdown()})
+  if(native)return
   // Keep fixed tuples here. TypeBox loses the union's static type if
   // conditional arrays are spread before the first schema.
   const v2=Type.Object({

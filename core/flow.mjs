@@ -155,7 +155,7 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
     trace.mark('outerToolStart')
     const start=epoch,op=r.op,pixels={},multi=op==='run',timings={}
     const executing=op==='execute'
-    let continuous=op==='lookup',correctable
+    let continuous=op==='lookup',correctable,activatedProcess
     let notified=false,managed=false,effect,dispatched,worker,reads=0,current,healthy=false,evidence
     const active=()=>{signal.throwIfAborted();check(start===epoch&&!stopped,'cancelled')}
     const finish=(state,extra={},data,image)=>{
@@ -221,6 +221,11 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       if(!terminate&&extra.correction){
         text='派发前已拦截，未执行。'+corrections.get(extra.reason)+
           (data?.frame?' 可以在原有效期内用本次 frame 纠正参数，仍会重新核验窗口。':'')
+      }
+      if(continuous&&state==='verified'&&typeof data.editorMatches==='boolean'){
+        const inspection=data.editorMatches?'editor_matches':'editor_differs'
+        const text='已核对目标标题，两次读取的输入框内容一致，'+(data.editorMatches?'仅含所问数字。':'与所问数字不完全相同。')+'未修改或发送。'
+        return {content:[{type:'text',text}],details:{...details,inspection},terminate:true}
       }
       if(continuous&&state==='verified'&&data.visualFocus.line?.length){
         const digits=/(?:数字|digit)\s*([0-9]+)\s*(?:[。.,，；;!?！？]|$)/iu.exec(userText)?.[1]
@@ -348,7 +353,8 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         worker=lease.value
         active()
         if(launch.status==='rejected')throw launch.reason
-        check(launch.value.state==='app_active'&&launch.value.visibleWindow!==false,'window_unavailable')
+        check(launch.value.state==='app_active'&&launch.value.visibleWindow!==false,launch.value.reason??'window_unavailable')
+        activatedProcess=launch.value.process
       }
       if(op==='open'){
         check(permission==='normal'||lookup&&!lookupStep.phase,'user_restricted')
@@ -385,7 +391,9 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
       if(op==='watch')check(typeof r.until==='string'&&r.until.trim(),'missing_condition')
       const timeout=r.timeoutMs??10000
       check(Number.isInteger(timeout)&&timeout>0&&timeout<=120000,'invalid_timeout')
-      const appProcess=await api.runningApp(query,signal)
+      // A lookup must stay on the signed process that was activated. The
+      // independent process check before each dispatch remains mandatory.
+      const appProcess=activatedProcess??await api.runningApp(query,signal)
       let resolved=bound?processForWindow(appProcess,previous.identity[1]):appProcess
       if(bound&&previous.frame.root.processStart)
         check(resolved.pid===previous.identity[1]&&resolved.processStart===previous.frame.root.processStart,'target_changed')
@@ -429,7 +437,9 @@ export function createFlow(api=services,{effects=createEffects(),config=settings
         if(continuous&&name==='observe_ui'&&args.checkClick)args.sequence=true
         const result=await worker.invoke(name,args,executionSignal)
         if(continuous&&name==='observe_ui'){
-          timings['observe'+stats.attempts]=Math.round(performance.now()-observedAt)
+          const slot='observe'+stats.attempts
+          if(slot in timings)timings.resampled=true
+          timings[slot]=(timings[slot]??0)+Math.round(performance.now()-observedAt)
           if(result.frame?.queryEcho)timings.echo=1
         }
         if(name==='observe_ui'&&visual)trace.mark(!writes&&!(continuous&&stats.attempts)?'visualObserve':stats.attempts?'visualReadback':'visualRecheck',performance.now()-observedAt)

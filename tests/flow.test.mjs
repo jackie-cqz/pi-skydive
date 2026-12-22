@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {createComputerUse} from '../core/computer-use.mjs'
 import {createFlow,exactInsertion} from '../core/flow.mjs'
 import {prepare,flowRoots,surface,page} from '../core/surface.mjs'
 const window={kind:'window',windowId:22,windowRef:'@r1',nativeWindowRef:'w',windowTitle:'New',
@@ -25,7 +26,7 @@ function fixture(userText='执行示例操作'){
     f.decorate?.(frame)
     return {frame,tiles:f.tiles,visualHash:f.hash,image:{type:'image',mimeType:'image/jpeg',data:f.image??'image-marker'}}
   }
-  const flow=createFlow({
+  const api={
     openNamedApp:async()=>{f.activations=(f.activations??0)+1;return {state:'app_active'}},
     runningApp:async()=>({bundleId:q.bundleId,...f.process}),
     openDaily:async({drive})=>{
@@ -44,7 +45,8 @@ function fixture(userText='执行示例操作'){
         return read()
       }}
     }
-  })
+  }
+  const flow=createFlow(api)
   let i=0
   const signal=new AbortController().signal
   const invoke=async(raw,images=false)=>{
@@ -56,7 +58,7 @@ function fixture(userText='执行示例操作'){
     assert.equal(f.opens,f.closed)
     return {...r.details,raw:r,content,data:line?JSON.parse(line.slice(line.indexOf('{'))):null,m}
   }
-  return {f,flow,invoke,observe:options=>invoke({op:'observe',...options}),
+  return {f,api,flow,invoke,observe:options=>invoke({op:'observe',...options}),
     act:(v,action,params)=>invoke({op:'act',frame:v.data.frame,action,...params})}
 }
 const send={action:'press',ref:'@e3'}
@@ -1003,4 +1005,100 @@ test('provider offers only canonical key syntax while the decoder still handles 
     assert.deepEqual(result.tools[0].function.parameters.anyOf[0].properties.action.anyOf,[click,keypress])
     assert.equal(action.anyOf.length,3)
   }finally{await flow.stop()}
+})
+
+test('native search inspection executes the bound search only once, without destination input',async t=>{
+  const {api,f}=lookupFixture()
+  f.process={pid:42,processStart:'now'}
+  const computer=createComputerUse({api,config:{plan:'auto',general:'batch'}})
+  t.after(()=>computer.stop())
+  const params={app:'Example',search:'inspect'}
+  const call=(params,userText=inspection)=>computer.run({raw:{op:'open_app',params},id:'native',userEntry:'a',userText,signal:AbortSignal.timeout(5000)})
+  for(const wrong of [{...params,app:'Other'},{...params,search:'play'},{...params,query:'other'}]){
+    await computer.reset()
+    assert.equal((await call(wrong)).details.reason,'user_restricted')
+  }
+  for(const user of ['打开Example，不要操作',inspection+' 然后发送','只读查看 Example']){
+    await computer.reset()
+    assert.equal((await call(params,user)).details.reason,'user_restricted')
+  }
+  assert.equal(f.activations,undefined)
+  await computer.reset()
+  assert.deepEqual(computer.searchOffer(inspection),params)
+  const out=await call(params)
+  assert.equal(out.details.inspection,'no_visible_text_near_caret',JSON.stringify(out))
+  assert.equal(out.details.verified,3)
+  assert.equal(out.terminate,true)
+  assert.equal((await call(params)).details.reason,'already_attempted')
+  assert.equal(f.activations,1)
+  assert.deepEqual(f.writes.map(a=>a.action),['click','visualType','click'])
+  assert.equal(f.writes[1].text,'Catalog')
+  assert.doesNotMatch(JSON.stringify(out),/Catalog|image-marker/)
+})
+
+test('native inspection pins the restored process and stops on replacement before search',async t=>{
+  const {api,f}=lookupFixture()
+  f.process={pid:42,processStart:'replacement'}
+  api.openNamedApp=async()=>({state:'app_active',visibleWindow:true,
+    process:{bundleId:q.bundleId,pid:42,processStart:'original'}})
+  const computer=createComputerUse({api,config:{plan:'auto',general:'batch'}})
+  t.after(()=>computer.stop())
+  await computer.reset()
+  const out=await computer.run({raw:{op:'open_app',params:{app:'Example',search:'inspect'}},
+    id:'restored',userEntry:'a',userText:inspection,signal:AbortSignal.timeout(3000)})
+  assert.equal(out.details.reason,'target_changed')
+  assert.equal(out.details.attempts,0)
+  assert.deepEqual(f.writes,[])
+  assert.equal(f.opens,f.closed)
+})
+
+test('a late destination needs fresh aligned evidence in the same window, never a second click',async()=>{
+  for(const mode of ['blink','heading','blank','moved','partial']){
+    const {invoke,f,flow}=lookupFixture()
+    f.process={pid:42,processStart:'now'}
+    const decorate=f.decorate
+    let paints=0
+    f.decorate=frame=>{
+      decorate(frame)
+      if(f.writes.length!==3)return
+      // The first frame accompanies delivery and is not an independent read.
+      if(++paints===2){
+        if(mode==='blink')delete frame.caret
+        else if(mode==='blank')delete frame.caret.uniformBox
+        else frame.nodes[0].ocr=[]
+        if(mode==='partial')frame.partial=true
+      }else if(paints===3&&mode==='moved')frame.root.windowId++
+    }
+    try{
+      const r=await invoke({op:'lookup',query:'Catalog'})
+      assert.equal(r.state==='verified',!['moved','partial'].includes(mode),JSON.stringify(r.raw))
+      assert.equal(paints,mode==='partial'?2:3)
+      assert.deepEqual(f.writes.map(a=>a.action),['click','visualType','click'])
+    }finally{await flow.stop()}
+  }
+})
+
+test('full editor comparison needs two matching AX values and never discloses the contents',async()=>{
+  for(const mode of ['same','other','change']){
+    const {invoke,f,flow}=lookupFixture()
+    f.process={pid:42,processStart:'now'}
+    const decorate=f.decorate
+    let paints=0
+    f.decorate=frame=>{
+      decorate(frame)
+      if(f.writes.length!==3)return
+      delete frame.caret
+      paints++
+      frame.nodes.push({role:'TextArea',focus:true,identifier:'draft',can:['typeText'],box:[180,270,300,120],
+        ocr:[],label:'',value:mode==='other'||mode==='change'&&paints===3?'private editor value':'1'})
+    }
+    try{
+      const raw={version:3,op:'lookup',appHint:'Example',query:'Catalog'}
+      const result=await flow.run({id:'read',raw,userText:inspection.replace('是否有内容','是否只有数字 1'),signal:AbortSignal.timeout(3000)})
+      assert.equal(result.details.inspection,mode==='same'?'editor_matches':mode==='other'?'editor_differs':undefined,JSON.stringify(result))
+      assert.equal(paints,3)
+      assert.doesNotMatch(JSON.stringify(result),/private editor value/)
+      assert.deepEqual(f.writes.map(a=>a.action),['click','visualType','click'])
+    }finally{await flow.stop()}
+  }
 })

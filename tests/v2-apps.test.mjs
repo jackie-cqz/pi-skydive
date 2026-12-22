@@ -177,3 +177,24 @@ test('a delayed background window returns after activation without a second open
   assert.equal(result.visibleWindow,true)
   assert.equal(result.reopened,false)
 })
+
+test('an explicit background open restores a signed windowless instance atomically',async()=>{
+  for(const replace of [false,true]){
+    const app={path:'/Applications/Sample.app',name:'Sample',bundle:'org.test.sample',
+      token:'original',pid:42,front:false,hidden:false,visibleWindow:false,canRestore:true}
+    const ops=[],reopenTokens=new Set()
+    const result=await openNamedApp({query:'Sample'},{signal:AbortSignal.timeout(2000),checkConsole(){},reopenTokens,
+      call:async({operation,token})=>{
+        if(operation==='find')return [{...app}]
+        ops.push(operation)
+        assert.equal(token,'original')
+        app.front=app.visibleWindow=true
+        if(replace)app.token='replacement'
+        return {accepted:true}
+      }})
+    assert.deepEqual(ops,['restore'])
+    assert.ok(reopenTokens.has('original'))
+    assert.equal(result.state,replace?'unverified':'app_active')
+    assert.equal(result.unknown,replace?1:0)
+  }
+})

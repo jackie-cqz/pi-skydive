@@ -2,6 +2,16 @@
 
 从仓库根目录运行命令。先跑离线回归，确认执行和停止逻辑。需要检查真实窗口时，再选择对应的实机测试。
 
+## 0.15 原生 Computer Use
+
+`npm run test:computer-use` 运行离线测试。已准备好助手和本机权限后，运行 `npm run build:general`、`npm run build:vision` 和 `npm run test:computer-use:local`，在新建表单中核对八个工具和一次真实写入。
+
+以下命令使用已安装的日常 Pi 扩展和付费 DeepSeek V4 Flash。测试程序只允许操作新建的 SkydiveLab。前两项是无声播放器，中间两项是表单，最后两项要求展开目录、选中条目并读出随机生成的修改时间。后两项需要已授权的 Pi Skydive State。请让样本保持前台。每次使用新的临时终端和一次自然语言请求，计时从请求开始到模型结束，排除启动和 `/reload`。验收同时检查工具回读和样本的内部事件。其他 V3 规划对照使用兼容模式。
+
+```sh
+node bench/v3/computer-use.mjs --paid-deepseek playing playing2 edit edit2 closed closed2
+```
+
 ## 离线回归
 
 ```sh

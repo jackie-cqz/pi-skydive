@@ -20,7 +20,7 @@ def run():
         master,slave=pty.openpty()
         fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',62,192,0,0))
         env={k:os.environ[k] for k in ['PATH','HOME']}
-        env.update(TMPDIR=tmp,TERM='xterm-256color')
+        env.update(PI_SKYDIVE_MODE='planned',TMPDIR=tmp,TERM='xterm-256color')
         cmd=['pi','--no-session','--no-mcp','--no-context-files','--no-skills','--no-themes',
              '--no-prompt-templates','--tui-mode','regular','-e',str(root/'tests/flow-audit.ts'),
              '--model','deepseek/deepseek-v4-flash','--thinking','off']
