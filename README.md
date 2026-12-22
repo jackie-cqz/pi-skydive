@@ -35,11 +35,21 @@ The preview prints the steps Pi would take to find Calculator, bring it to the f
 
 Pi runs desktop actions without asking for confirmation at each step. **Press Ctrl+Shift+X or enter `/dive-stop`** in Pi to stop the task. Stopping cannot undo actions already sent to an app.
 
-## Desktop goals in 0.14
+## Native Computer Use in 0.15
+
+In the default macOS Pi terminal, describe what you want in ordinary language. The current model can inspect a window, search its controls, act once and check the result. It can choose another tool after each observation. Each round can incur model charges.
+
+Skydive exposes a scoped interface to eight `pi-computer-use` tools and adds `list_apps` and `open_app`. The local helper checks the process, window and intended control before input. An uncertain write stops further writes for that turn. For custom controls, visual recognition depends on the visible layout and can fail.
+
+Native mode prefers accessibility controls, reuses isolated helpers for up to 12 seconds of idle time, and checks ordinary field edits with an immediate independent read. The model can use `icons` mode to locate visual controls without waiting for a blinking text cursor. It receives action examples for visible targets and a fresh view after each action. For existing installs, rebuild the system helper with `npm run build:system` to resolve running apps without scanning the full catalog. A listed window stays bound to its original process and document. See the [daily guide](docs/daily.md) for fallback settings.
+
+Upgrading from 0.14? Run `npm run build:system` and `npm run build:vision`, then `/reload` in Pi. Check the active mode with `/dive-doctor v3`. Start with `PI_SKYDIVE_MODE=planned pi` to use the older `dive_task` workflows below. Explicit `PI_SKYDIVE_PLAN` or `PI_SKYDIVE_GENERAL` settings also select those workflows unless you start with `PI_SKYDIVE_MODE=native pi`.
+
+## Optional 0.14 planner
 
 > In Library select "Project Manual" in "Work", report the modification time, do not open it.
 
-Use the exact app and control labels. The normal Pi terminal loads the batch planner automatically. One `execute` call can reveal a group, scroll, select a record and read its property. It can also change settings, fill fields and read a new detail page, or search a player and verify progress. These paths depend on visible, unambiguous evidence. The executor stops if it cannot establish identity, focus or the result. It never retries an uncertain write.
+Use the exact app and control labels. Planned mode defaults to batch planning. One `execute` call can reveal a group, scroll, select a record and read its property. It can also change settings, fill fields and read a new detail page, or search a player and verify progress. These paths depend on visible, unambiguous evidence. The executor stops if it cannot establish identity, focus or the result. It never retries an uncertain write.
 
 The planner uses the current Pi model and can incur up to six extra requests. It receives goal types, relevant labels and progress. Field values and screenshots stay out of these requests. A verified property can be included in the final model reply. Direct and local paths need no inner requests. Set `PI_SKYDIVE_GENERAL=off` to restore the previous default or use `/dive-fallback plan` to disable planning for this session. See the [daily guide](docs/daily.md) and [test guide](bench/v3/README.md).
 
@@ -74,7 +84,7 @@ Some local commands use Chinese keywords. You can copy them exactly as shown.
 | Review recent checks and unverified actions | `/dive-history` |
 | Temporarily disable process reuse and multi-field planning | `/dive-fallback all` |
 
-When you specify two to six independent text fields with unique labels, Pi can plan them together and verify each value before moving on. If a native window briefly disappears after a write, Pi can sometimes verify the result with a read-only check. If a write remains unverified, inspect the window before retrying to avoid duplicate input or submissions.
+In planned mode, Pi can group two to six independent fields with unique labels and verify each value before moving on. If a native window briefly disappears after a write, Pi can sometimes verify the result with a read-only check. If a write remains unverified, inspect the window before retrying to avoid duplicate input or submissions.
 
 ## Privacy and costs
 

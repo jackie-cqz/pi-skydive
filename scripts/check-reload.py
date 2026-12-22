@@ -20,6 +20,7 @@ with tempfile.TemporaryDirectory(prefix='sky-reload-',dir='/tmp') as tmp:
   master,slave=pty.openpty()
   fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',45,180,0,0))
   env=dict(PATH=os.environ['PATH'], HOME=tmp, TMPDIR=tmp, PI_CODING_AGENT_DIR=str(base/'pi'),PI_OFFLINE='1', TERM='xterm-256color')
+  env.update(PI_SKYDIVE_MODE="planned")
   if not accelerated:env.update(PI_SKYDIVE_REUSE='off',PI_SKYDIVE_PLAN='step')
   if title:
    env.update(HOME=os.environ['HOME'],SKY_TEST_FORM=title)

@@ -1,6 +1,7 @@
 import {createEffects} from './effects.mjs'
 import {operation} from './trace.mjs'
 import {createFlow} from './flow.mjs'
+import {createComputerUse} from './computer-use.mjs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Fault, requireThat, taskFor, publicState } from './policy.mjs'
@@ -21,6 +22,7 @@ export function createSession(version, services = {doctor, openNative, openDeskt
   let lifecycle=0
   const effects=createEffects()
   const flow=createFlow(services.api,{effects,config:services.config,sink:services.sink})
+  const computer=createComputerUse({api:services.api,effects,config:services.config,sink:services.sink})
   const history=[]
   const commitReceipts=new Set()
   function remember(report,exported=report) {
@@ -43,14 +45,14 @@ export function createSession(version, services = {doctor, openNative, openDeskt
       const row=op.finish(report,active.aborted)
       if(row&&session===lifecycle)remember(row,options.raw.version===2&&!active.aborted?report:row)
     }
-    const cancel=()=>{effects.stop();save();void flow.stop()}
+    const cancel=()=>{effects.stop();if(!options.native)save();void flow.stop();void computer.stop()}
     active.addEventListener('abort',cancel,{once:true})
     try {
       active.throwIfAborted()
       if(options.raw.version===3){
         requireThat(options.enabled&&options.daily&&version===testedPi,'backend_disabled')
         ctx.ui.setStatus('dive','操作桌面 · Ctrl+Shift+X 停止')
-        const result=await flow.run({...options,stats:op.stats,signal:active,
+        const result=await (options.native?computer:flow).run({...options,stats:op.stats,signal:active,
           images:process.env.PI_SKYDIVE_IMAGES==='1'&&ctx.model?.input?.includes('image')===true})
         save(result.details)
         return result
@@ -72,7 +74,7 @@ export function createSession(version, services = {doctor, openNative, openDeskt
       ctx.ui.setStatus('dive',undefined)
     }
   }
-  const stop = () => { current?.abort();return flow.stop() }
+  const stop = () => { current?.abort();return Promise.all([flow.stop(),computer.stop()]) }
   async function desktop(input,ctx,signal,update) {
     if (ctx.mode !== 'tui' || !ctx.hasUI) return answer('仅限 Pi 交互终端，未执行。')
     if (current) return answer('已有任务，请先停止。')
@@ -217,5 +219,9 @@ export function createSession(version, services = {doctor, openNative, openDeskt
       ctx.ui.notify('对照测试中止，请检查授权、模型与报告目录。','warning')
     } finally { current = undefined }
   }
-  return {execute, desktop, flow, desktopTask,rollback(part){current?.abort();return flow.disable(part)}, v2:desktopTask, voice, stop, bench, exportTrace, history:()=>structuredClone(history), shutdown() { const closed=stop(); lifecycle++; last = undefined;history.length=0;commitReceipts.clear();effects.clear();return closed }}
+  return {execute, desktop, flow, computer, desktopTask,async rollback(part){
+    current?.abort()
+    await Promise.all([flow.disable(part),computer.stop()])
+    computer.configure(flow.config)
+  }, v2:desktopTask, voice, stop, bench, exportTrace, history:()=>structuredClone(history), shutdown() { const closed=stop(); lifecycle++; last = undefined;history.length=0;commitReceipts.clear();effects.clear();return closed }}
 }

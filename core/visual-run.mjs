@@ -1,5 +1,5 @@
 import {executeHint} from './task-scope.mjs'
-import {page,identity} from './surface.mjs'
+import {page,identity,digest} from './surface.mjs'
 import {queryMatch,searchFocus,popupReadback} from './visual.mjs'
 import {editorQuestion,editorReport} from './goal-spec.mjs'
 import {inspectionAction,lookupInspection} from './user-scope.mjs'
@@ -78,6 +78,26 @@ export function resultRef(frame,query,user){
   return ref
 }
 
+// A small blank strip never proves an entire document empty. If a
+// destination exposes a real AX text value, compare it locally, keeping
+// only a boolean and a short-lived binding for the second observation.
+function editorValue(frame,query,user){
+  const digits=/(?:数字|digit)\s*([0-9]+)\s*(?:[。.,，；;!?！？]|$)/iu.exec(user)?.[1]
+  if(!digits||!editorQuestion(user,query)||frame.partial||frame.popup||frame.obstructed)return
+  const fields=frame.nodes.filter(n=>n.focus&&['TextField','TextArea'].includes(n.role))
+  if(fields.length!==1)return
+  const [field]=fields
+  if(!field.box||field.disabled||field.picture||!field.can.includes('typeText')||
+     !field.value||/search|搜索|查找/iu.test([field.label,field.subrole,field.identifier].join(' ')))return
+  const [x,y,w,h]=field.box
+  if(!(x>=0&&w>0&&h>0&&y>frame.size[1]*.25&&x+w<=frame.size[0]&&y+h<=frame.size[1]))return
+  const headings=frame.nodes.flatMap(n=>n.ocr).filter(t=>t.text===query&&t.box&&
+    t.box[1]+t.box[3]<y&&t.box[0]>=x&&t.box[0]+t.box[2]<=x+w)
+  if(headings.length!==1)return
+  return {matches:field.value===digits,key:digest([identity(frame.root),frame.size,field.identifier,
+    field.role,field.box,field.value,headings[0].box])}
+}
+
 // One lease, no provider round trips between actions. Each readback becomes
 // the next snapshot. Native dispatch still rechecks pixels, layer and focus.
 export async function visualRun({engine,user,query,step,confirm,metrics}){
@@ -108,13 +128,21 @@ export async function visualRun({engine,user,query,step,confirm,metrics}){
   step.phase='searched'
   const ref=resultRef(typed.frame,query,user)
   check(ref,'no_unique_result')
-  let data
+  let data,editor
   await execute('select',typed,{action:'click',ref},next=>{
+    editor=editorValue(next.frame,query,user)
+    if(editor)return
     data=page(next.frame,{})
     data.popupReadback=popupReadback({visual:true,frame:typed.frame,identity:step.window},next.frame,data,ref)
     check(data.popupReadback?.alignedAbove,'destination_unverified')
+    check(editorReport(user,data),'inspection_inconclusive')
   },'popup')
   step.phase='selected'
-  check(editorReport(user,data),'inspection_inconclusive')
+  if(editor){
+    await confirm()
+    const fresh=await timed('editor',()=>engine.observe())
+    check(editorValue(fresh.frame,query,user)?.key===editor.key,'inspection_inconclusive')
+    return {editorMatches:editor.matches}
+  }
   return data
 }

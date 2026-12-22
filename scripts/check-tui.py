@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix='sky-tui-', dir='/tmp') as tmp:
     folder = Path(tmp)
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
-    env = dict(os.environ, PI_CODING_AGENT_DIR=str(folder/'pi'), PI_OFFLINE='1', TERM='xterm-256color')
+    env = dict(os.environ, PI_SKYDIVE_MODE='planned', PI_CODING_AGENT_DIR=str(folder/'pi'), PI_OFFLINE='1', TERM='xterm-256color')
     app = subprocess.Popen(args, cwd=tmp, env=env, stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     try:

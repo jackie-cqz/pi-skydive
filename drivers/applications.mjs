@@ -32,14 +32,15 @@ async function systemTool(input,signal) {
   return JSON.parse(await call(path,[],JSON.stringify(input)+'\n'))
 }
 
-// Listing is read-only. Catalog entries are never launch handles or model input.
-export async function listApps(target,{signal,call=systemTool}) {
+// Listing is read-only. Only display names and bundle IDs leave the catalog.
+export async function listApps(target,{signal,call=systemTool,structured=false}) {
   signal.throwIfAborted()
   const rows=await call({operation:'catalog',query:target.query??''},signal)
   requireThat(Array.isArray(rows)&&rows.length<=500,'invalid_application')
   return rows.map(row=>{
     requireThat(Array.isArray(row)&&row.length===2&&row.every(v=>typeof v==='string'),'invalid_application')
-    return row.map(s=>s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu,' ').slice(0,100)).join(' · ')
+    const [app,bundleId]=row.map(s=>s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu,' ').slice(0,100))
+    return structured?{app,bundleId}:[app,bundleId].join(' · ')
   })
 }
 
@@ -81,6 +82,7 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false,reo
     if(probe)requireThat(await probe('仅在本机查找应用？',target.name),'cancelled')
     let app=await one()
     const wasRunning=!!app.pid
+    let reopened=false
     signal.throwIfAborted()
     for(const operation of ['launch','show','activate']) {
       const needed=operation==='launch'?app.pid==null:operation==='show'?app.hidden:!app.front
@@ -94,7 +96,11 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false,reo
       requireThat(fresh.path===app.path && fresh.bundle===app.bundle && fresh.token===app.token && fresh.hidden===app.hidden && fresh.front===app.front,'app_changed')
       signal.throwIfAborted()
       attempts++
-      const r=await call({query:target.query,operation,token:app.token},signal)
+      const restore=operation==='activate'&&reopenTokens&&fresh.canRestore===true&&
+        fresh.visibleWindow===false&&app.visibleWindow===false&&!reopenTokens.has(app.token)
+      if(restore)reopenTokens.add(app.token)
+      const r=await call({query:target.query,operation:restore?'restore':operation,token:app.token},signal)
+      if(restore)reopened=r.accepted===true
       requireThat(r.accepted===true,'system_failed')
       const after=await one()
       requireThat(after.path===app.path && after.bundle===app.bundle && after.pid &&
@@ -106,7 +112,6 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false,reo
     requireThat(app.pid && app.front && !app.hidden,'app_unverified')
     // Only an explicit V3 open may request a Dock-style reopen. Never
     // promote observe/list into a write, or launch a second instance.
-    let reopened=false
     // An activation can precede the window-server update. Give an existing
     // window a chance to reappear before requesting a Dock-style reopen.
     const waitForWindow=async(count,ms)=>{
@@ -154,6 +159,23 @@ async function runApp(target,{signal,probe,checkConsole,call,simulated=false,reo
     const reason=signal.aborted?'cancelled':e instanceof Fault?e.message:'system_failed'
     return report(attempts>verified?'unverified':reason==='cancelled'?'cancelled':'paused',reason)
   }
+}
+
+// The signed helper can restrict exact alias matching to running apps.
+// Older builds reject this read-only operation. Use the full catalog then,
+// and on misses to distinguish an uninstalled app from a closed one.
+export async function runningDesktopApp(query,signal,call=systemTool){
+  return runningApp(query,signal,async(input,s)=>{
+    let rows
+    try{rows=await call({...input,operation:'running'},s)}
+    catch(e){
+      s.throwIfAborted()
+      if(!(e instanceof Fault)||e.message!=='system_failed')throw e
+      return call(input,s)
+    }
+    s.throwIfAborted()
+    return Array.isArray(rows)&&rows.length===0?call(input,s):rows
+  })
 }
 
 // Resolve localized names with the same signed catalog as launch. Scope

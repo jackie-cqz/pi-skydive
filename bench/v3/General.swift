@@ -115,6 +115,7 @@ detail.isHidden=true
     let song=second ? "MOON" : "PINE"
     var focused=false,blink=false,query=""
     var playing=args[2].hasPrefix("playing")
+    var transport:NSRect {NSRect(x:bounds.midX+(second ? 36 : -36)-14,y:bounds.maxY-39,width:28,height:28)}
     var progress:CGFloat=40
     let search=NSRect(x:second ? 260 : 50,y:18,width:330,height:50)
     let row=NSRect(x:second ? 300 : 70,y:150,width:235,height:55)
@@ -144,16 +145,32 @@ detail.isHidden=true
             label(song,row.minX+12,row.minY+8)
             label("STUDIO",row.maxX+16,row.minY+8)
         }
-        if playing {
+        if playing || args[2].hasPrefix("playing") {
             NSColor.systemRed.setFill()
             NSRect(x:0,y:bounds.maxY-45,width:progress,height:2).fill()
             label(song,40,bounds.maxY-35)
+            let x=transport.midX,y=transport.midY
+            NSColor.black.setFill()
+            for dx:CGFloat in [-44,44] {NSRect(x:x+dx-4,y:y-5,width:8,height:10).fill()}
+            if playing {
+                for dx:CGFloat in [-5,2] {NSRect(x:x+dx,y:y-7,width:3,height:14).fill()}
+            }else{
+                let triangle=NSBezierPath()
+                triangle.move(to:NSPoint(x:x-5,y:y-7))
+                triangle.line(to:NSPoint(x:x+6,y:y))
+                triangle.line(to:NSPoint(x:x-5,y:y+7))
+                triangle.close()
+                triangle.fill()
+            }
         }
     }
     override func mouseDown(with event:NSEvent){
         let point=convert(event.locationInWindow,from:nil)
         focused=search.contains(point)
-        if focused {
+        if transport.contains(point) && (playing || args[2].hasPrefix("playing")) {
+            playing.toggle()
+            history.append(playing ? "resume":"pause")
+        } else if focused {
             window?.makeFirstResponder(self)
             history.append("focus")
         } else if row.contains(point) && query==song {
@@ -190,6 +207,7 @@ if media {
     itemButton.font=NSFont.systemFont(ofSize:24)
     choicePanel.contentView!.addSubview(itemButton)
 } else if edit {
+    if second {field.setFrameOrigin(NSPoint(x:380,y:235))}
     field.setAccessibilityLabel("分类")
     field.setAccessibilityIdentifier("category")
     root.addSubview(field)

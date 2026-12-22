@@ -71,7 +71,7 @@ try {
   const {status, stdout, stderr} = spawnSync('pi',
     ['--no-mcp','--no-session','--no-extensions','--no-skills','--no-context-files','--no-approve',
       '-e', extension,'-e',dir+'/audit.ts','--mode','rpc','--model','dive-local/fixture'], {
-      env:{...process.env,PI_OFFLINE:'1',PI_CODING_AGENT_DIR:dir}, cwd:dir,
+      env:{...process.env,PI_OFFLINE:'1',PI_SKYDIVE_MODE:'planned',PI_CODING_AGENT_DIR:dir}, cwd:dir,
       input:'{"type":"get_commands"}\n', encoding:'utf8', timeout:15000
     })
   assert.equal(status, 0, stderr)
@@ -86,4 +86,45 @@ try {
   assert.equal(result.verified,4)
   assert.equal(result.usage.totalTokens,25)
   console.log('PASS Pi V3 provider schemas, isolated RPC registration, nested model stream, readback and usage')
+  if(process.platform==='darwin'){
+    const expected=['act_ui','expand_ui','find_roots','inspect_ui','list_apps','observe_ui','open_app','read_text','search_ui','wait_for']
+    writeFileSync(dir+'/tools.ts',`
+      import {writeFileSync} from 'node:fs'
+      export default function(pi){
+        pi.on('session_start',()=>{
+          writeFileSync('tools.json',JSON.stringify({active:pi.getActiveTools().sort(),
+            specs:pi.getAllTools().map(({name,description,parameters})=>({name,description,parameters})),
+            actionSchema:pi.getAllTools().find(t=>t.name==='act_ui')?.parameters?.properties?.actions?.items,
+            registered:pi.getAllTools().map(t=>[t.name,t.exposure])}))
+        })
+      }`)
+    const env={...process.env,PI_OFFLINE:'1',PI_CODING_AGENT_DIR:dir}
+    for(const key of Object.keys(env))if(key.startsWith('PI_SKYDIVE_'))delete env[key]
+    const check=spawnSync('pi',['--no-mcp','--no-session','--no-extensions','--no-skills','--no-context-files',
+      '--no-builtin-tools','--no-approve','-e',extension,'-e',dir+'/tools.ts','--mode','rpc'],{
+      env,cwd:dir,input:'{"type":"get_commands"}\n',encoding:'utf8',timeout:15000})
+    assert.equal(check.status,0,check.stderr)
+    const {active,registered,actionSchema,specs}=JSON.parse(readFileSync(dir+'/tools.json','utf8'))
+    const accepts=(verb,ref)=>actionSchema.anyOf.some(s=>s.properties.action.const===verb&&
+      s.properties.ref?.pattern&&new RegExp(s.properties.ref.pattern).test(ref))
+    assert.ok(accepts('press','@e1')&&accepts('setText','@e1'))
+    for(const ref of ['@i1','@p1','@t1']){
+      assert.ok(accepts('click',ref)&&!accepts('press',ref)&&!accepts('setText',ref))
+    }
+    assert.deepEqual(active,expected)
+    const desktop=specs.filter(t=>expected.includes(t.name))
+    const open=desktop.find(t=>t.name==='open_app').parameters
+    assert.deepEqual(open.required,['app'])
+    assert.equal(open.additionalProperties,false)
+    assert.deepEqual(open.properties.search.anyOf.map(s=>s.const),['inspect','play'])
+    assert.deepEqual(Object.keys(open.properties).sort(),['app','search'])
+    const ids=desktop.map(t=>t.parameters.properties.stateId).filter(Boolean)
+    assert.equal(ids.length,6)
+    for(const id of ids)assert.deepEqual(id,{type:'string',pattern:'^[a-f0-9]{16}$'})
+    const descriptionChars=desktop.reduce((total,t)=>total+t.description.length,0)
+    console.log('Native tools',desktop.length,'description chars',descriptionChars,'JSON chars',JSON.stringify(desktop).length)
+    assert.equal(registered.filter(([name])=>name==='dive_task').length,0)
+    for(const name of expected)assert.deepEqual(registered.filter(([n])=>n===name),[[name,'model-only']])
+    console.log('PASS native Computer Use default, model-only tools, no planner conflict')
+  }
 } finally { rmSync(dir, {recursive:true, force:true}) }

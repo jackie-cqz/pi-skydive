@@ -12,7 +12,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {Fault,requireThat as check} from '../core/policy.mjs'
 import {assertConsole} from './console.mjs'
-import {auditPackage,releaseRevision} from './pi-computer-use.mjs'
+import {auditPackage,releaseRevision,workerTools} from './pi-computer-use.mjs'
 
 export const build=fingerprint()
 const exec=promisify(execFile)
@@ -85,7 +85,8 @@ export async function verifyDaily(signal,trace){
 
 // Start the approved helper only for the lifetime of a scoped window task.
 // A fresh Pi process owns the nested calls. The host selects model-visible data.
-export async function openDaily({signal,writes=false,browser=false,vision=false,flow=false,drive=false,images=false,trace,leaseId=randomUUID()}){
+export async function openDaily({signal,writes=false,browser=false,vision=false,flow=false,drive=false,images=false,native=false,trace,leaseId=randomUUID()}){
+  check(!native||flow,'bad_scope')
   check(!drive||flow&&writes,'bad_scope')
   check(!vision||(!writes&&dailyStatus().vision),'vision_unavailable')
   await verifyDaily(signal,trace)
@@ -166,7 +167,8 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
     // Finish locating the just-launched child even on cancellation. Otherwise
     // shutdown can race socket creation and leave a detached helper behind.
     await exec('/usr/bin/open',['-n','-g',helper,'--args','serve','--socket',path],{timeout:6500})
-    for(let i=0;i<80&&!existsSync(path);i++)await sleep(100)
+    // Check promptly during normal startup, back off on a cold launch.
+    for(let i=0;i<88&&!existsSync(path);i++)await sleep(i<8?12:100)
     const info=await command(path,'diagnostics')
     check(info.protocolVersion===6&&info.parentPid===1&&info.executablePath===binary,'helper_changed')
     check(Number.isSafeInteger(info.pid)&&info.pid>1,'helper_changed')
@@ -174,13 +176,13 @@ export async function openDaily({signal,writes=false,browser=false,vision=false,
     trace?.mark('helperReady')
     check(info.accessibility&&info.screenRecording,'permission_missing')
     signal.throwIfAborted()
-    const required=['find_roots','observe_ui',...(writes?['act_ui']:[])]
+    const required=workerTools(writes,native)
     const env={HOME:homedir(),PATH:'/usr/bin:/bin:/usr/sbin:/sbin',TMPDIR:tmp,TERM:'xterm-256color',
       PI_OFFLINE:'1',PI_CODING_AGENT_DIR:join(tmp,'agent'),PI_CU_SOCKET_PATH:path,
       PI_COMPUTER_USE_HELPER_APP_PATH:helper,PI_COMPUTER_USE_CURSOR_OVERLAY:'false',
       PI_COMPUTER_USE_HEADLESS:String(!drive),PI_COMPUTER_USE_BROWSER_USE:String(browser),
       SKY_VISUAL_METRICS:trace?.enabled?'1':'0',
-      SKY_DAILY_FLOW:flow?drive?'drive':'flow':'',SKY_DAILY_IMAGES:String(flow&&images),
+      SKY_DAILY_FLOW:flow?drive?'drive':'flow':'',SKY_DAILY_IMAGES:String(flow&&images),SKY_DAILY_NATIVE:String(native),
       SKY_LEASE_ID:leaseId,SKY_DAILY_NONCE:nonce,SKY_DAILY_ACCESS:writes?'write':vision?'vision':'read'}
     trace?.mark("workerStart")
     worker=spawn(process.execPath,[pi,'--no-session','--no-context-files','--no-extensions','--no-mcp',

@@ -2,7 +2,7 @@ import {requireThat as check} from './policy.mjs'
 import {digest,identity} from './frame-id.mjs'
 import {navigationEvidence} from './navigation.mjs'
 import {transitionCheck} from './transitions.mjs'
-import {searchFocus,atCaret} from './visual.mjs'
+import {searchFocus,atCaret,existingSearch} from './visual.mjs'
 import {hasResults,playbackProof} from './playback.mjs'
 import {descendants,lists,staticRoles,treeKey,scopedFrame,selectableRows,nodeKey,isSelected,readProperty} from './task-view.mjs'
 import {unique} from './planner-view.mjs'
@@ -93,7 +93,7 @@ export function verifyAction(c,task,ledger,before,result,transition){
     navigationEvidence(transition,before,f,ledger)
   }
   else if(c.op==='focus'||c.op==='find'){
-    check(f.caret?.searchStart||searchFocus(f,f.nodes)?.position==='near','focus_unconfirmed')
+    check(f.caret?.searchStart||searchFocus(f,f.nodes)?.position==='near'||existingSearch(f,task.title),'focus_unconfirmed')
     ledger.focused=true
   }else if(c.op==='search'){
     check(atCaret(f,task.title)||f.queryEcho?.text===task.title||hasResults(f,task.title),'text_not_verified')

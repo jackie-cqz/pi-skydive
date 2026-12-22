@@ -1,11 +1,12 @@
+import {nativeChange} from './native-view.mjs'
 import {findShortcut,findWindow} from './action.mjs'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {sameCaret,popupTarget,visualReceipt} from './visual.mjs'
+import {sameCaret,popupTarget,visualReceipt,usableCaret,atCaret,editorAllowed} from './visual.mjs'
 import {compatible,rebind,localPixels,sameSubject,afterVisibilityLoss,afterWebEdit} from './anchors.mjs'
 import {controlState} from './progress.mjs'
 import {Fault,requireThat as check} from './policy.mjs'
 import {prepare,digest,identity} from './surface.mjs'
-import {documentScope} from './acceleration.mjs'
+import {documentScope,independentFields} from './acceleration.mjs'
 import {stable} from './transitions.mjs'
 
 const same=(a,b)=>digest(a)===digest(b)
@@ -101,7 +102,7 @@ function stillPending(before,frame,action,web){
   return true
 }
 
-export function executor({invoke,root,visual,active,signal,insertions,effects,stats,trace,dispatch,recover,allow,moreWrites,earlyUntil=0,delay=180}){
+export function executor({invoke,root,visual,active,signal,insertions,effects,stats,trace,dispatch,recover,recoverPress,allow,moreWrites,lightReadback=false,earlyUntil=0,delay=180}){
   let current,busy=false
   async function observe(checkClick=false){
     active()
@@ -116,14 +117,34 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
   async function readback(ack,before,action){
     root=ack.frame.root
     const start=performance.now(),earlyMs=32
-    const immediate=stats.verified<earlyUntil&&ack.delivery==='ax'&&root.profile===before.root.profile
+    const ordinary=lightReadback&&!visual&&!stats.recovered&&!stats.readbackLag&&action.action==='setText'&&
+      ack.delivery==='ax'&&ack.outcome==='worked'&&independentFields(before).some(n=>n.ref===action.ref)&&
+      documentScope(before).key===documentScope(ack.frame)?.key&&same(identity(before.root),identity(root))
+    const immediate=ordinary||stats.verified<earlyUntil&&ack.delivery==='ax'&&root.profile===before.root.profile
     const adaptive=moreWrites&&!stats.recovered&&!visual&&delay>earlyMs
     const canProbe=delay&&action.action==='setText'&&ack.outcome==='worked'&&
-      (immediate||adaptive)&&matchesEdit(before,ack,action)
+      (ordinary||(immediate||adaptive)&&matchesEdit(before,ack,action))
     const sample=async deadline=>{
       const left=deadline-(performance.now()-start)
       if(left>0)await sleep(Math.ceil(left),undefined,{signal})
       return observe()
+    }
+    // AX acknowledgements often omit numeric state. Probe a stateful
+    // native control independently and settle an unchanged tree once.
+    if(lightReadback&&!visual&&delay&&!stats.recovered&&action.action==='press'&&
+        ack.delivery==='ax'&&ack.outcome==='worked'&&same(identity(before.root),identity(root))){
+      const scope=documentScope(before),ackScope=documentScope(ack.frame)
+      const target=before.nodes.find(n=>n.ref===action.ref)
+      if(scope&&!scope.web&&ackScope&&!ackScope.web&&target?.box&&!target.disabled&&
+          (target.label||target.identifier)&&['DisclosureTriangle','Row','RadioButton','CheckBox','Switch','ListItem'].includes(target.role)){
+        trace.mark('readbackProbe')
+        const probe=await sample(0)
+        const changed=nativeChange(before,probe.frame,action)
+        if(['expansion_changed','selection_changed','value_changed'].includes(changed))return probe
+        if(probe.frame.hash!==before.hash||documentScope(probe.frame)?.key!==scope.key)return probe
+        trace.mark('readbackLag')
+        return sample(delay)
+      }
     }
     // Give a submitted query time to replace the suggestion overlay.
     if(!canProbe)return sample(action.action==='confirmSearch'&&delay?Math.max(delay,200):delay)
@@ -132,8 +153,19 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
     if(immediate||(!stats.readbackLag&&moreWrites(before,action))){
       trace.mark(immediate?'readbackProbe':'readbackEarly')
       const probe=await sample(immediate?0:earlyMs)
+      // Native AX acknowledgements can contain a transient editor or
+      // the old value. Only the independent observation can prove a write.
+      if(ordinary){
+        const fresh=probe.frame
+        if(documentScope(fresh)?.key!==documentScope(before).key)
+          throw new Fault('readback_changed')
+        if(rebind(before,fresh,action.ref,true)?.value===action.text)return probe
+      }
       if(!stillPending(before,probe.frame,action,ack.delivery==='pid'))return probe
-      if(immediate)return sample(delay)
+      if(immediate){
+        if(ordinary){stats.readbackLag=1;trace.mark('readbackLag')}
+        return sample(delay)
+      }
       stats.readbackLag=1
       trace.mark('readbackLag')
     }
@@ -181,10 +213,18 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
       try{
         ack=await invoke('act_ui',{stateId:before.id,actions:[wire]})
       }catch(e){
-        if(!(e instanceof Fault)||!['post_action_observation_failed','target_closed'].includes(e.message)||wire.action!=='setText'||
-            !recover||visual||!documentScope(before)||!target?.label&&!target?.identifier)throw e
+        if(!(e instanceof Fault)||!['post_action_observation_failed','target_closed'].includes(e.message)||
+            visual||!target?.label&&!target?.identifier)throw e
+        const doc=documentScope(before)
+        if(!doc)throw e
         active()
-        next=await recover(before)
+        if(wire.action==='setText'&&recover)next=await recover(before)
+        else if(wire.action==='press'&&recoverPress&&!transition&&!doc.web&&
+          ['DisclosureTriangle','RadioButton','CheckBox','Switch'].includes(target.role)&&
+          target.box&&!target.disabled&&rebind(before,before,target.ref)){
+          next=await recoverPress(before,wire)
+          check(documentScope(next.frame)?.key===doc.key,'readback_changed')
+        }else throw e
         recovered=true
       }
       if(ack?.blocked){
@@ -194,21 +234,52 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
         return {state:'paused',extra:{reason:ack.blocked}}
       }
       if(!recovered)next=await readback(ack,before,wire)
-      if(['play','resume','confirmSearch'].includes(transition?.op)){
-        // The result list or status strip can repaint after the first
-        // readback. Observe once more without replaying the key or click.
-        const pendingReason=transition.op==='confirmSearch'?'results_unconfirmed':'playback_unconfirmed'
-        try{validate(next)}catch(error){
-          if(!(error instanceof Fault)||error.message!==pendingReason)throw error
-          active()
-          next=await observe()
+      // One delivered effect may span multiple paints. Keep the reservation
+      // open throughout. Never dispatch again or combine refs across frames.
+      let validated=false
+      const op=transition?.op
+      const resample=async()=>{
+        active()
+        const first=next.frame
+        check(!first.obstructed&&!first.partial&&same(first.size,before.size)&&
+          same(identity(first.root),identity(before.root)),'target_changed')
+        const fresh=await observe(),last=fresh.frame
+        check(last.visual&&!last.partial&&!last.obstructed&&same(last.size,first.size)&&
+          same(identity(last.root),identity(first.root)),'target_changed')
+        if(first.popup&&last.popup)check(same(first.popup.scope,last.popup.scope),'overlay_changed')
+        if(visualText)check(sameSubject(before,first,{allowNew:true}),'subject_changed')
+        if(first.caret&&last.caret&&op!=='popup'){
+          const [x,y,,h]=first.caret.box,[u,v,,d]=last.caret.box
+          check(Math.abs(y-v)<=3&&Math.abs(h-d)<=3&&(visualText?u>=x-3:Math.abs(u-x)<=3),'focus_changed')
+        }
+        next=fresh
+        trace.mark('visualResample')
+      }
+      if(visual&&visualText){
+        const f=next.frame
+        const missing=!visualReceipt(before,f,action.text)
+        const pending=before.caret.searchStart&&!f.popup&&!atCaret(f,action.text)
+        if((missing||pending)&&!f.partial&&!f.obstructed&&editorAllowed(f)&&
+          (!f.caret||Math.abs(f.caret.box[1]-before.caret.box[1])<=3)&&
+          (!f.popup||f.popup.rows.filter(r=>r.text===action.text).length<=1))await resample()
+      }
+      if(visual&&['focus','find','popup','play','resume','confirmSearch'].includes(op)){
+        try{validate(next);validated=true}catch(error){
+          const f=next.frame
+          const pending=error instanceof Fault&&(
+            (op==='focus'||op==='find')&&!usableCaret(f)&&['focus_unconfirmed','need_visual_focus'].includes(error.message)||
+            op==='popup'&&['destination_unverified','inspection_inconclusive'].includes(error.message)||
+            op==='confirmSearch'&&error.message==='results_unconfirmed'||
+            (op==='play'||op==='resume')&&error.message==='playback_unconfirmed')
+          if(!pending)throw error
+          await resample()
         }
       }
       const after=next.frame
       active()
       check(same(identity(before.root),identity(after.root)),'target_changed')
       if(!transition)check(sameSubject(before,after,{allowNew:true}),'subject_changed')
-      if(recovered){
+      if(recovered&&wire.action==='setText'){
         const expected={...before,nodes:before.nodes.map(n=>n===target?{...n,value:wire.text}:n)}
         check(documentScope(before).key===documentScope(after)?.key&&compatible(afterVisibilityLoss(expected,after),after),'readback_changed')
         next.reconciled=true
@@ -220,7 +291,7 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
         !!field&&(action.action==='setText'?field.value===action.text:exactInsertion(target.value,field.value,action.text))
       if((text||visualText)&&!verified)
         return {next,state:'unverified',extra:{reason:'text_not_verified',unknown:1,delivery:ack?.delivery}}
-      validate(next)
+      if(!validated)validate(next)
       active()
       if(recovered){stats.recovered=(stats.recovered??0)+1;trace.mark('readbackRecovered')}
       const receipt=transition?pending.confirmTransition():pending?.settle(after,before.root.profile?.receipt)
@@ -229,6 +300,7 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
       const state=controlState(after)
       return {next,state:verified||receipt?'verified':'dispatched',effect:verified||receipt||state!==controlState(before)?state:undefined,
         extra:{verified:verified||receipt?1:0,outcome:ack?.outcome,delivery:ack?.delivery,
+          ...(recovered?{recoveredReadback:true}:{}),
           ...(pending&&!receipt?{unknown:1}:{}),...(visualText?{visualInput:true}:{}),
           ...(action.ref?.startsWith('@p')?{popupClick:true}:{}),changed:before.hash!==after.hash}}
     }finally{busy=false;pending?.settle()}

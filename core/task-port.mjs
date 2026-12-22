@@ -5,6 +5,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import {processForWindow} from '../drivers/applications.mjs'
 import {attachIdentity} from '../drivers/profiles.mjs'
 import {executor} from './executor.mjs'
+import {nativeChange} from './native-view.mjs'
 import {findShortcut} from './action.mjs'
 import {indexFrame} from './anchors.mjs'
 import {needsDrive,flowRoots} from './surface.mjs'
@@ -12,13 +13,14 @@ import {digest,identity} from './frame-id.mjs'
 import {reconcile} from './recovery.mjs'
 import {Fault,requireThat as check} from './policy.mjs'
 
-export function taskPort({continuous=false,api,manager,task,query,config,signal,active,stats,trace,effects,insertions,windowId,expectedIdentity,read,dispatch}){
-  let handle,partition,engine,root,process,live=signal,actionAllowed,delivered=0,reobserved=false,recoveredView=false
+export function taskPort({continuous=false,native=false,images=false,api,manager,task,query,config,signal,active,stats,trace,effects,insertions,windowId,expectedIdentity,read,dispatch}){
+  let handle,partition,engine,root,process,live=signal,actionAllowed,delivered=0,emptyReads=0,recoveredView=false
   let stage='entry',transitionOp,submittedQuery,primed,launched
   const timings={},started=performance.now()
   const expected=()=>digest(identity(root))
   const current=()=>{active();live.throwIfAborted()}
-  const acquire=(writes,drive)=>manager.acquire({key:null,signal,flow:true,writes,drive,images:false,browser:true,trace,retain:false})
+  const acquire=(writes,drive,app)=>manager.acquire({key:null,signal,flow:true,writes,drive,images,native,browser:true,trace,retain:false,
+    ...(native?{process:app,kind:task.rootKind,root,reuse:config.reuse}:{})})
   // A new private worker may boot during activation, but receives no
   // window query or input until the signed activation result is checked.
   async function prime(activation){
@@ -29,11 +31,11 @@ export function taskPort({continuous=false,api,manager,task,query,config,signal,
     launched=opened.value.process
     return opened.value
   }
-  const close=async()=>{
+  const close=async(retain=false)=>{
     const old=handle??primed
     primed=undefined
     handle=partition=engine=undefined
-    await old?.close(false)
+    await old?.close(native&&retain)
   }
   async function confirm(gate){
     current();gate()
@@ -42,36 +44,53 @@ export function taskPort({continuous=false,api,manager,task,query,config,signal,
       latest.processStart===process.processStart,'target_changed')
     current();gate()
   }
-  async function connect({visual=false,drive=false,writes=false,renew=false}={}){
+  async function connect({visual=false,drive=false,writes=false,renew=false,transport=false,icons=false,pointCheck=false}={}){
     current()
     check(!writes&&!drive||config.general!=='shadow'&&!task.readOnly,'read_only')
-    const key=digest([visual,drive,writes])
-    if(!renew&&partition===key&&engine&&!(config.reuse==='off'&&delivered))return
-    if(!primed)await close()
+    const key=digest([visual,drive,writes,transport,icons,pointCheck])
+    if(!renew&&partition===key&&engine&&!(config.reuse==='off'&&(delivered||native))){
+      if(native)await confirm(current)
+      return
+    }
+    if(!primed)await close(native&&!renew)
     current()
     const app=launched??await api.runningApp(query,live)
     launched=undefined
-    const q={kind:'window',bundleId:app.bundleId,...(app.pid?{pid:app.pid}:{})}
+    const q={kind:native?task.rootKind:'window',bundleId:app.bundleId,...(app.pid?{pid:app.pid}:{})}
     if(root)check(app.bundleId===root.bundleId,'target_changed')
-    if(!root&&process)check(app.pid===process.pid&&app.bundleId===process.bundleId&&
-      app.processStart===process.processStart,'target_changed')
-    handle=primed??await acquire(writes,drive)
+    if(!root&&process){
+      const instance=processForWindow(app,process.pid)
+      check(instance.pid===process.pid&&instance.bundleId===process.bundleId&&
+        instance.processStart===process.processStart,'target_changed')
+    }
+    handle=primed??await acquire(writes,drive,app)
     primed=undefined
     current()
     const list=(await handle.invoke('find_roots',q,live)).result.details
     read()
     const roots=flowRoots(list,q)
     // A disappearing entry is not permission to pick another window.
-    // One fresh read before the first write, still bound to the original PID,
+    // Re-enumerate before the first write, still bound to the original PID,
     // process start, document and window. Never recover a delivery here.
     const launching=!root&&!windowId&&task.launch&&config.general!=='shadow'&&app.pid&&app.processStart
-    if(!roots.length&&!list.hasMore&&(launching||root&&windowId)&&!reobserved&&!stats.attempts&&!stats.unknown){
-      if(launching)process=app
-      reobserved=true
+    // A previously listed, explicitly bound window may disappear for one
+    // enumeration. Never substitute another window or retry a partial list.
+    const listed=native&&!root&&windowId&&expectedIdentity&&expectedIdentity[2]===windowId
+    // Activation may lead AX publication by more than one poll. Only a
+    // fresh launch without an existing window binding gets the longer wait.
+    const emptyLimit=launching?2:1
+    if(!roots.length&&!list.hasMore&&(launching||root&&windowId||listed)&&emptyReads<emptyLimit&&!stats.attempts&&!stats.unknown){
+      if(listed){
+        const [bundleId,pid,,,,start]=expectedIdentity
+        process=processForWindow(app,pid)
+        check(start&&process.pid===pid&&process.bundleId===bundleId&&process.processStart===start,'target_changed')
+      }
+      if(launching)process??=app
+      timings.windowRetries=++emptyReads
       await close()
-      await sleep(120,undefined,{signal:live})
+      await sleep(emptyReads===1?120:320,undefined,{signal:live})
       await confirm(current)
-      return connect({visual,drive,writes,renew:true})
+      return connect({visual,drive,writes,transport,icons,pointCheck,renew:true})
     }
     const windows=roots.filter(w=>w.available&&(!windowId||windowId===w.windowId))
     check(!list.hasMore&&windows.length<=1,'ambiguous_window')
@@ -81,11 +100,12 @@ export function taskPort({continuous=false,api,manager,task,query,config,signal,
     process=processForWindow(app,w.pid)
     const profile=await api.verifiedProfile?.(process)
     attachIdentity(w,process,profile)
-    check(w.processStart&&w.documentKey,'scope_required')
+    check(w.processStart&&(w.documentKey||native),'scope_required')
     if(expectedIdentity)check(digest(expectedIdentity)===digest(identity(w)),'target_changed')
     if(root)check(expected()===digest(identity(w)),'target_changed')
     root=w
     windowId=w.windowId
+    let firstLook=true
     const invoke=async(name,args)=>{
       current()
       if(name==='act_ui'){
@@ -94,9 +114,20 @@ export function taskPort({continuous=false,api,manager,task,query,config,signal,
           args={...args,verifyPoint:true}
         delivered++
       }else read()
-      if(visual&&task.kind==='media'&&name==='observe_ui'){
+      if(visual&&(native||task.kind==='media')&&name==='observe_ui'){
         args.footer=true
         if(continuous)args.mediaStage=stage
+        if(native){
+          // Omit blink sampling only for a new point preflight away
+          // from any caret. The action readback gets a complete view.
+          if(pointCheck&&writes&&drive&&firstLook)args.checkClick=true
+          if(icons&&!writes)args.iconScan='locate'
+          if(transport&&writes&&drive){
+            args.mediaStage='results'
+            if(firstLook)args.iconScan='verify'
+          }
+          firstLook=false
+        }
       }
       let out
       try{out=await handle.invoke(name,args,live)}
@@ -107,13 +138,13 @@ export function taskPort({continuous=false,api,manager,task,query,config,signal,
         if(!(error instanceof Fault)||name!=='observe_ui'||recoveredView)throw error
         const transient=['backend_error','observation_failed','capture_failed','visual_ocr_failed','visual_expired'].includes(error.message)
         const interrupted=args.footer&&['overlay_changed','window_uncertain'].includes(error.message)
-        if(!interrupted&&!transient||writes&&!continuous&&(!actionAllowed||!stats.unknown))throw error
+        if(!interrupted&&!transient||writes&&!continuous&&!native&&(!actionAllowed||!stats.unknown))throw error
         recoveredView=true
         await close()
-        await sleep(120,undefined,{signal:live})
+        await sleep(emptyReads===1?120:320,undefined,{signal:live})
         await confirm(current)
         stats.recoveredObservation=error.message
-        return observe(live,{visual,renew:true})
+        return observe(live,{visual,renew:true,...(native?{writes,drive,transport,icons,pointCheck:pointCheck&&!delivered}:{})})
       }
       current()
       if(continuous&&name==='act_ui'&&!out.blocked){
@@ -139,7 +170,23 @@ export function taskPort({continuous=false,api,manager,task,query,config,signal,
       current()
       return reconcile({before,manager,api,query,enrich:api.enrichControls,active:current,signal:live,trace,count:read})
     }
-    engine=executor({invoke,root,visual,active:current,signal,insertions,effects,stats,trace,dispatch,recover,
+    // A delivered stateful AX press can lose its successor when macOS
+    // briefly removes a window from the list. Retire the writer and
+    // rebind a read-only worker to the exact original instance/window.
+    const recoverPress=async(before,action)=>{
+      await close()
+      await confirm(current)
+      const next=await observe(live,{renew:true})
+      const subject=before.nodes.find(n=>n.ref===action.ref)
+      const matches=n=>n.role===subject.role&&n.label===subject.label&&n.identifier===subject.identifier
+      const peers=next.frame.nodes.filter(matches)
+      check(before.nodes.filter(matches).length===1&&peers.length===1&&!peers[0].disabled,'readback_changed')
+      const change=nativeChange(before,next.frame,action)
+      check(['expansion_changed','value_changed'].includes(change),'readback_changed')
+      return next
+    }
+    engine=executor({invoke,root,visual,recoverPress:native&&!drive&&!visual?recoverPress:undefined,
+      lightReadback:native&&!config.fixedReadback,active:current,signal,insertions,effects,stats,trace,dispatch,recover,
       allow:(_,a)=>!!actionAllowed&&(drive===needsDrive(a.action)||continuous&&
         (['visualType','confirmSearch'].includes(a.action)||a.action==='keypress'&&
           transitionOp==='find'&&findShortcut(a.keys))),delay:continuous?65:api.delay})
@@ -160,5 +207,12 @@ export function taskPort({continuous=false,api,manager,task,query,config,signal,
     try{return await engine.executeOne(snapshot,action,validate,transition)}
     finally{actionAllowed=false;transitionOp=undefined}
   }
-  return {observe,execute,close,confirm,prime,timings,owns:s=>engine?.current===s}
+  async function outline(name,args,s){
+    live=s
+    check(native&&engine?.current&&handle&&!actionAllowed,'stale_state')
+    await confirm(current)
+    read()
+    return handle.invoke(name,{...args,stateId:engine.current.frame.id},live)
+  }
+  return {observe,execute,close,confirm,prime,timings,outline,owns:s=>engine?.current===s}
 }

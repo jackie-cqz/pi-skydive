@@ -37,7 +37,7 @@ export function instructions(text){
   return text.replace(/(填成|填为|填写为?|填入|改为|改成|设为|输入|搜索|查找|[:=]|\bto|\btype|\bsearch(?: for)?)\s*(?:「[^「」“”"]*」|“[^「」“”"]*”|"[^「」“”"]*")/giu,'$1…')
 }
 
-export function userScope(user){
+export function userScope(user,{native=false}={}){
   if(typeof user!=='string'||!user.trim()||user.length>4096)return 'read'
   if(lookupInspection(user))return 'inspect'
   const clauses=instructions(user.normalize('NFKC')).replace(/[\p{Cf}]/gu,'')
@@ -58,7 +58,12 @@ export function userScope(user){
       continue
     }
     // A terminal postcondition is different from an immediate stop.
-    if(readOnly.test(clause)||denial.test(clause)||stop.test(clause.replace(afterVerify,'')))return 'read'
+    // Pause with an object is not an unconditional request to stop Pi.
+    // Keep standalone cancellations and control of the agent local.
+    const pauseAgent=/暂停(?:一下)?(?:当前|这个|本次)?(?:任务|操作|自动化|执行|控制)|(?:任务|操作|自动化|执行|控制).*暂停|^(?:请|先)*暂停(?:吧|一下|一下吧)?$/u
+    const directive=native&&!pauseAgent.test(clause)&&!(clauses.length===1&&/^(?:请)?(?:先)?帮我(?:先)?暂停(?:一下)?吧?$/u.test(clause))
+      ?clause.replace(/暂停/gu,''):clause
+    if(readOnly.test(clause)||denial.test(clause)||stop.test(directive.replace(afterVerify,'')))return 'read'
   }
   return kind
 }

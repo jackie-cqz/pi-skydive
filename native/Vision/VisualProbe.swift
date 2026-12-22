@@ -108,12 +108,13 @@ func recognize(_ source:CGImage, region:CGRect? = nil) throws -> [[String:Any]] 
 // Locate a high-contrast, right-facing transport glyph between the
 // previous/next controls. A button label, colour or screen centre by
 // itself is not evidence. Keep the bounding box only, never the pixels.
-func playGlyph(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int)->[Int]? {
+func transportGlyph(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int)->(String,[Int])? {
     guard w>=240,h>=80 else {return nil}
     let top=max(0,h-100),left=w/4,right=w-left
     let stride=right-left
-    var matches=[[Int]]()
+    var matches=[(String,[Int])]()
     for light in [true,false] {
+        var stems=[[Int]]()
         var mask=[Bool](repeating:false,count:stride*(h-top))
         for y in top..<h {
             for x in left..<right {
@@ -121,6 +122,19 @@ func playGlyph(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int)->[Int]? {
                 let r=Int(px[j]),g=Int(px[j+1]),b=Int(px[j+2])
                 mask[(y-top)*stride+x-left]=light ? min(r,g,b)>184 : max(r,g,b)<70
             }
+        }
+        func neighbour(_ direction:Int,_ mid:Int,_ cy:Int,_ height:Int)->Bool {
+            var count=0
+            for offset in height*2...height*5 {
+                let x=mid+direction*offset
+                if x<0 || x>=stride {continue}
+                for y in max(0,cy-height/2)...min(h-top-1,cy+height/2) {
+                    let j=((top+y)*w+left+x)*4
+                    let a=Int(px[j]),b=Int(px[j+1]),c=Int(px[j+2])
+                    if light ? min(a,b,c)>184 : max(a,b,c)<70 {count+=1}
+                }
+            }
+            return count>=height
         }
         for seed in mask.indices where mask[seed] {
             var pending=[seed],points=[Int]()
@@ -136,6 +150,9 @@ func playGlyph(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int)->[Int]? {
                 }
             }
             let width=x1-x0+1,height=y1-y0+1
+            if (12...38).contains(height),width>=2,width*3<=height,points.count*5>=width*height*4 {
+                stems.append([x0,y0,width,height])
+            }
             guard (10...32).contains(width),(12...38).contains(height),
                   width*10>=height*6,width*10<=height*11,
                   (40...68).contains(points.count*100/(width*height)) else {continue}
@@ -150,20 +167,22 @@ func playGlyph(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int)->[Int]? {
             }
             guard shape else {continue}
             let mid=(x0+x1)/2,cy=(y0+y1)/2
-            func neighbour(_ direction:Int)->Bool {
-                var count=0
-                for offset in height*2...height*5 {
-                    let x=mid+direction*offset
-                    if x<0 || x>=stride {continue}
-                    for y in max(0,cy-height/2)...min(h-top-1,cy+height/2) {
-                        let j=((top+y)*w+left+x)*4
-                        let a=Int(px[j]),b=Int(px[j+1]),c=Int(px[j+2])
-                        if light ? min(a,b,c)>184 : max(a,b,c)<70 {count+=1}
-                    }
-                }
-                return count>=height
+            if neighbour(-1,mid,cy,height) && neighbour(1,mid,cy,height) {matches.append(("play",[left+x0,top+y0,width,height]))}
+        }
+        // Two isolated, equal vertical bars. Reject text clusters and
+        // repeated equalizer bars. Motion is checked separately in JS.
+        guard stems.count<=64 else {continue}
+        for a in stems {
+            let height=a[3]
+            let peers=stems.filter { abs($0[0]-a[0])<height*2 && abs($0[1]-a[1])<height/2 }
+            guard peers.count==2,let b=peers.first(where:{$0[0]>a[0]}) else {continue}
+            let gap=b[0]-a[0]-a[2],width=b[0]+b[2]-a[0]
+            let mid=a[0]+width/2,cy=a[1]+height/2
+            if neighbour(-1,mid,cy,height),neighbour(1,mid,cy,height),
+                abs(b[1]-a[1])<=1 && abs(b[2]-a[2])<=1 && abs(b[3]-height)<=1 &&
+                gap>=2 && gap*2<=height && width*2>=height && width<=height {
+                matches.append(("pause",[left+a[0],top+a[1],width,height]))
             }
-            if neighbour(-1) && neighbour(1) {matches.append([left+x0,top+y0,width,height])}
         }
     }
     return matches.count==1 ? matches[0] : nil
@@ -171,10 +190,10 @@ func playGlyph(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int)->[Int]? {
 
 // Small persistent status text (titles, elapsed and total time) often
 // disappears during full-window recognition. Keep original image coordinates.
-if op=="footer" {
+if op=="footer" || op=="transport" {
     let img=decode(data),top=max(0,img.height-100)
     var words=[[String:Any]]()
-    for x in stride(from:0,to:img.width,by:288) {
+    for x in stride(from:0,to:img.width,by:288) where op=="footer" {
         // Spinning cover art or a progress animation can suppress an
         // adjacent title. Also read the inset text area without the art.
         // Preserve absolute boxes for overlap deduplication by the worker.
@@ -208,22 +227,50 @@ if op=="footer" {
         }
     }
     var result:[String:Any]=["words":words,"bars":bars.filter{(2...8).contains($0[1])}]
-    result["play"]=withExtendedLifetime(ctx) {playGlyph(ctx.data!.assumingMemoryBound(to:UInt8.self),w,h)}
+    if let (name,box)=withExtendedLifetime(ctx,{transportGlyph(ctx.data!.assumingMemoryBound(to:UInt8.self),w,h)}) {
+        result[name]=box
+    }
     return result
 }
 if op=="ocr" || op=="regions" {
     let img=decode(data)
-    var words=try recognize(img)
+    let bands=op=="regions" && args.dropFirst().first=="bands"
+    var words=bands ? [] : try recognize(img)
     let incremental=op=="regions"
-    let previous=Array(args.dropFirst())
+    let previous=Array(args.dropFirst(bands ? 2 : 1))
     var regions=[[String:Any]]()
+    // Hash overlapping full-width strips. A line belongs to the strip
+    // containing its midpoint. The guard area is part of the cache key.
+    if bands {
+        let height=320, margin=64
+        for y in stride(from:0,to:img.height,by:height) {
+            let top=max(0,y-margin),bottom=min(img.height,y+height+margin)
+            let area=CGRect(x:0,y:top,width:img.width,height:bottom-top)
+            guard let crop=img.cropping(to:area) else {return ["invalid":true]}
+            let ctx=render(crop,crop.width,crop.height)
+            let bytes=Data(bytes:ctx.data!,count:ctx.bytesPerRow*ctx.height)
+            let key=Data(SHA256.hash(data:bytes)).base64EncodedString()
+            if regions.count<previous.count && previous[regions.count]==key {
+                regions.append(["key":key])
+                continue
+            }
+            let rows=try recognize(crop).compactMap { word -> [String:Any]? in
+                guard var box=word["box"] as? [Int] else {return nil}
+                if (top>0 && box[1]<2) || (bottom<img.height && box[1]+box[3]>crop.height-2) {return nil}
+                box[1]+=top
+                guard (y..<y+height).contains(box[1]+box[3]/2) else {return nil}
+                return ["box":box,"text":word["text"]!]
+            }
+            regions.append(["key":key,"words":rows])
+        }
+    }
     if incremental || args.dropFirst().first=="detail" {
         // Overlapping toolbar crops keep small, low-contrast placeholders
         // legible without scaling the entire screenshot or saving an image.
         for x in stride(from:0,to:min(1600,img.width),by:288) {
             let area=CGRect(x:x,y:0,width:352,height:96)
             // Hash the complete crop, including overlap and the inner retry.
-            // Full-window recognition above is always fresh on changed images.
+            // The detail cache follows the full-width strips in the reply.
             var key=""
             if incremental, let crop=img.cropping(to:area.intersection(CGRect(x:0,y:0,width:img.width,height:img.height))) {
                 let ctx=render(crop,crop.width,crop.height)
@@ -351,7 +398,7 @@ guard let changed=(1..<pixels.count).first(where:{mask[ix] & (1<<$0) != 0}) else
 // Require a complete magnifier immediately before a live toolbar caret,
 // an empty gap, and no foreground ink to the right. This is evidence
 // for local search only, never for writing in a generic editor.
-func searchStart(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int,_ c:[Int])->Bool {
+func searchStart(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int,_ c:[Int], end:Int? = nil)->Bool {
     let x=c[0],y=c[1],em=c[3]
     guard (14...44).contains(em),y+em<=h/5,x>=2*em,x+9*em<w,y>=em else {return false}
     func tone(_ u:Int,_ v:Int)->Int {
@@ -366,8 +413,10 @@ func searchStart(_ px:UnsafeMutablePointer<UInt8>,_ w:Int,_ h:Int,_ c:[Int])->Bo
         for u in (x-em/4)..<(x-1) where ink(u,v)>32 {return false}
     }
     guard peak>52 else {return false}
+    let right=(end ?? x)+c[2]+1
+    guard right<x+8*em else {return false}
     for v in y..<(y+em) {
-        for u in (x+c[2]+1)..<(x+9*em) where ink(u,v)>min(140,peak+24) {return false}
+        for u in right..<(x+9*em) where ink(u,v)>min(140,peak+24) {return false}
     }
     for cy in (y+em/3)...(y+em/2) {
         for cx in (x-em)...(x-em*3/4) {
@@ -433,9 +482,34 @@ return withExtendedLifetime(frames) { () -> [String:Any] in
             let small=CGRect(x:c[0]-lineHeight*4/5,y:c[1]-lineHeight*3/5,width:lineHeight*2,height:lineHeight*2+1)
             words+=(try? recognize(images[timeline[i]],region:small)) ?? []
         }
+        // The field's original start and the new insertion point define
+        // a separate crop. Keep padding on both sides to reject clipped runs.
+        if prior.count==4,abs(prior[1]-c[1])<=3,abs(prior[3]-lineHeight)<=3,
+           prior[0]>=0,prior[0]<c[0],c[0]-prior[0]<=lineHeight*24 {
+            let query=CGRect(x:prior[0]-lineHeight/2,y:c[1]-lineHeight/3,
+                width:c[0]-prior[0]+lineHeight,height:lineHeight*5/3)
+            for i in [0,changed] {
+                words+=(try? recognize(images[timeline[i]],region:query)) ?? []
+            }
+        }
         result["line"]=words
         if searchStart(pixels[0],w,h,c) && searchStart(pixels[changed],w,h,c) {
             result["searchStart"]=true
+        } else if prior.isEmpty && c[1]+lineHeight<=h/5 {
+            // A prefilled search is never empty. Only report a lens next
+            // to a complete run reaching the live end caret in both phases.
+            var starts=Set<Int>()
+            for word in words {
+                guard let b=word["box"] as? [Int],abs(b[0]+b[2]-c[0])<=4,
+                    abs(b[1]+b[3]/2-c[1]-lineHeight/2)<=4 else {continue}
+                for x in (b[0]-2)...(b[0]+2) where x<c[0] && c[0]-x<=64 {
+                    let start=[x,c[1],c[2],lineHeight]
+                    if [0,changed].allSatisfy({searchStart(pixels[$0],w,h,start,end:c[0])}) {
+                        starts.insert(x)
+                    }
+                }
+            }
+            if let a=starts.min(),let b=starts.max(),b-a<=4 {result["lensStart"]=(a+b)/2}
         }
         if words.isEmpty,let strip=uniformStrip(){result["uniformBox"]=strip}
     }

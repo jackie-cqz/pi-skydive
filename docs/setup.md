@@ -47,7 +47,7 @@ sh scripts/install.sh install
 
 脚本会编译并检查本地组件，随后调用 `pi install` 注册当前目录。它不会安装上面的独立桌面助手。更新源码后可再次运行此脚本。只修改扩展代码时，在已打开的 Pi 终端运行 `/reload`。
 
-在 Pi 中运行 `/dive-doctor v3` 查看版本、运行指纹、组件和加速设置。助手的系统权限在执行时检查。建议先打开一个空白测试窗口做只读观察。
+升级后运行 `npm run build:system` 更新应用定位助手。从 0.14 升级还需运行 `npm run build:vision`。然后在 Pi 执行 `/reload`。在 Pi 中运行 `/dive-doctor v3` 查看版本、运行指纹、组件和当前模式。默认显示“原生 Computer Use”。如果仍显示兼容规划模式，检查终端的 `PI_SKYDIVE_MODE`、`PI_SKYDIVE_GENERAL` 和 `PI_SKYDIVE_PLAN`。可用 `PI_SKYDIVE_MODE=native pi` 启动。避免同时全局加载同名桌面工具。助手的系统权限在执行时检查。建议先打开一个空白测试窗口做只读观察。
 
 ### 可选的数字状态检查
 

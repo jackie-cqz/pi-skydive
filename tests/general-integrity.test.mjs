@@ -403,3 +403,52 @@ test('late search results get one read-only resample without repeating Return',a
     assert.equal(r.details.unknown,late?0:1)
   }
 })
+
+test('continuous search resamples missing focus and missing echo without replaying either effect',async()=>{
+  for(const failure of ['blink','echo','persistent','obstructed','moved']){
+    let misses=0
+    const r=await run({...continuous,mutate(f,state){
+      if(state.stage!==(failure==='blink'?1:2))return
+      if(++misses===1)return // delivery acknowledgement
+      if(misses===2||failure==='persistent'){
+        delete f.caret
+        f.nodes[0].ocr=[]
+        if(failure==='obstructed')f.obstructed=true
+      }else if(failure==='moved')f.root.windowId++
+    }})
+    const ok=['blink','echo'].includes(failure)
+    assert.equal(r.ok,ok,JSON.stringify(r.details))
+    assert.deepEqual(r.state.history,ok?['click','visualType','confirmSearch','click']:['click','visualType'])
+    assert.equal(misses,failure==='obstructed'?2:3)
+  }
+})
+
+test('delayed window publication tolerates two empty launch lists only on the original instance',async()=>{
+  for(const fault of ['late','missing','restart']){
+    const {createFlow}=await import('../core/flow.mjs')
+    let lists=0
+    const t=generalFixture({...continuous,createFlow(api,config){
+      return createFlow({...api,
+        async openDaily(opts){
+          const w=await api.openDaily(opts)
+          return {...w,async invoke(name,...args){
+            if(name==='find_roots'&&(++lists<=2||fault==='missing'))
+              return {result:{details:{windows:[],returned:0,hasMore:false}}}
+            return w.invoke(name,...args)
+          }}
+        },
+        async runningApp(...args){
+          const instance=await api.runningApp(...args)
+          return lists===2&&fault==='restart'?{...instance,processStart:'new'}:instance
+        }
+      },config)
+    }})
+    try{
+      const r=await t.run()
+      assert.equal(r.ok,fault==='late',JSON.stringify(r.details))
+      assert.equal(lists,fault==='restart'?2:3)
+      if(!r.ok)assert.deepEqual(r.state.history,[])
+      assert.equal(r.state.launches,1)
+    }finally{await t.flow.stop()}
+  }
+})

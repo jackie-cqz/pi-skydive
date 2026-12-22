@@ -213,12 +213,31 @@ export function recheckDestination(ticket,current,action){
   return [ticket.frame,current.frame].every(f=>same(matches(f),ticket.popupReadback.matches))
 }
 
+// Distinguish an already-filled search control from an arbitrary editor.
+// The lens and empty trailing strip were observed in both real blink phases.
+// Require the local crop and full-window OCR to agree on the entire run.
+export function existingSearch(frame,text){
+  const c=frame.caret
+  if(!text||!Number.isInteger(c?.lensStart)||c.origin||c.searchStart||!usableCaret(frame)||
+    frame.popup||frame.obstructed||!editorAllowed(frame,c.line)||!atCaret(frame,text))return false
+  const [end,y,,h]=c.box,x=c.lensStart
+  if(x<0||end<=x||end-x>64||y+h>frame.size[1]/5||c.phases?.length!==2||c.phases[0]===c.phases[1])return false
+  const exact=words=>{
+    const row=words.filter(t=>rect(t.box)&&overlaps(t.box,[x,y,end-x,h]))
+    if(row.length!==1||row[0].text!==text)return false
+    const [a,b,w,d]=row[0].box
+    return Math.abs(a-x)<=4&&Math.abs(a+w-end)<=4&&Math.abs(b+d/2-y-h/2)<=4
+  }
+  return exact(c.line??[])&&exact(frame.nodes.flatMap(n=>n.ocr))
+}
+
 // A general editor is never a search box solely because text matches.
 // Require the whole visible query ending at the live caret, together with
 // separate aligned search suggestions or an explicitly labelled search list.
 export function searchSuggestions(frame,query){
   if(!query||!usableCaret(frame)||frame.popup||frame.obstructed||!editorAllowed(frame)||
     !atCaret(frame,query))return false
+  if(existingSearch(frame,query))return true
   const [end,y,,height]=frame.caret.box
   const words=frame.nodes.flatMap(n=>n.ocr).filter(t=>rect(t.box))
   const hits=words.filter(t=>t.text===query&&Math.abs(t.box[0]+t.box[2]-end)<height*.4&&

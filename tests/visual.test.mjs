@@ -421,3 +421,83 @@ test('incremental OCR reuses only unchanged tiles and rejects missing regions',a
   await assert.rejects(cache.read(async()=>({words:[],regions:[{key:'X'},{key:'B'}]}),
     signal,root,{main},{data:'YQ=='},'d',true,[480,96]),/visual_ocr_failed/)
 })
+
+test('native OCR reuses distinct full-width strips and toolbar detail only inside the current scope',async()=>{
+  const cache=createVisualOCR(),signal=new AbortController().signal,calls=[]
+  const probe=async args=>{
+    calls.push(args)
+    const update=args.length>2
+    return {words:[],regions:[
+      update?{key:'top'}:{key:'top',words:[{text:'Header'}]},
+      {key:update?'bottom2':'bottom',words:[{text:update?'After':'Before'}]},
+      update?{key:'tools'}:{key:'tools',words:[{text:'Search'}]}]}
+  }
+  const read=(hash,scope={main})=>cache.read(probe,signal,root,scope,{data:'YQ=='},hash,true,[256,600],true)
+  const first=await read('one')
+  first[0].text='mutated'
+  assert.deepEqual((await read('two')).map(w=>w.text),['Header','After','Search'])
+  await read('two')
+  assert.deepEqual(calls,[['regions','bands'],['regions','bands','top','bottom','tools']])
+  await read('two',{main,layer:{id:55}})
+  assert.deepEqual(calls.at(-1),['regions','bands'])
+  cache.clear()
+  await read('two')
+  assert.deepEqual(calls.at(-1),['regions','bands'])
+})
+
+test('a legacy regions response falls back to full OCR instead of merging incompatible rows',async()=>{
+  const cache=createVisualOCR(),signal=new AbortController().signal,calls=[]
+  const probe=async args=>{
+    calls.push(args)
+    if(args[0]==='regions')return {words:[],regions:[{key:'onlyToolbar',words:[{text:'Partial'}]}]}
+    return [{text:'Full'}]
+  }
+  const result=await cache.read(probe,signal,root,{main},{data:'YQ=='},'h',true,[256,600],true)
+  assert.deepEqual(result,[{text:'Full'}])
+  assert.deepEqual(calls,[['regions','bands'],['ocr','detail']])
+})
+
+test('adaptive motion samples wait for evidence, extend slow ticks and reject conflicting glyphs',async()=>{
+  const {sampleTransport}=await import('../drivers/visual-session.mjs')
+  const frame={at:0,visual:true,size:[640,480]}
+  const glyph=(x,name='pause')=>({bars:[[400,3,x]],[name]:[310,420,16,20]})
+  const run=async(first,...sequence)=>{
+    let now=100
+    const times=[]
+    const last=await sampleTransport(frame,first,async()=>{
+      times.push(now)
+      now+=40
+      return sequence.shift()
+    },new AbortController().signal,()=>now,async ms=>{now+=ms})
+    return {times,last}
+  }
+  assert.deepEqual((await run(glyph(40),glyph(44))).times,[280])
+  assert.deepEqual((await run(glyph(40),glyph(41),glyph(43))).times,[280,710])
+  assert.deepEqual((await run(glyph(40,'play'),glyph(40,'play'))).times,[710])
+  const changed=await run(glyph(40),glyph(40,'play'),glyph(43))
+  assert.deepEqual(changed.times,[280])
+  assert.ok(changed.last.play)
+  assert.deepEqual((await run(glyph(40),glyph(39))).times,[280])
+  const controller=new AbortController()
+  let captures=0
+  await assert.rejects(sampleTransport(frame,glyph(40),async()=>captures++,controller.signal,
+    ()=>100,async()=>controller.abort()),{name:'AbortError'})
+  assert.equal(captures,0)
+})
+
+test('an existing query needs matching lens, local crop, full OCR and live caret',async()=>{
+  const {existingSearch,searchSuggestions}=await import('../core/visual.mjs')
+  const word={text:'Meadow',box:[101,32,48,17]}
+  const frame={visual:true,size:[820,510],nodes:[{can:[],ocr:[word]}],
+    caret:{lensStart:100,line:[{...word}],phases:['a','b'],box:[150,30,1,20]}}
+  assert.ok(existingSearch(frame,'Meadow'))
+  assert.ok(searchSuggestions(frame,'Meadow'))
+  for(const edit of [f=>delete f.caret.lensStart,f=>f.caret.line=[],f=>f.nodes[0].ocr=[],
+    f=>f.caret.line[0].text='Meadows',f=>f.caret.box[0]+=15,f=>f.nodes[0].ocr.push({...word,text:'Meadow 2'}),
+    f=>f.partial=true,f=>f.caret.phases=['a','a'],f=>f.caret.searchStart=true]){
+    const f=structuredClone(frame)
+    edit(f)
+    assert.equal(existingSearch(f,'Meadow'),false)
+    assert.equal(searchSuggestions(f,'Meadow'),false)
+  }
+})
