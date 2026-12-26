@@ -60,11 +60,14 @@ export async function stateStatus(){
   try{return await query(null,AbortSignal.timeout(3500))}catch{return 'unavailable'}
 }
 
-export async function enrichControls(frame,signal,read=query){
+export async function enrichControls(frame,signal,read=query,webControls=false){
   const {pid,windowId,title,kind}=frame.root
-  if(!pid||!windowId||!title||kind!=='window'||frame.nodes.some(n=>n.role==='WebArea'))return
+  const areas=frame.nodes.filter(n=>n.role==='WebArea')
+  if(!pid||!windowId||!title||kind!=='window'||areas.length&&
+    (!webControls||areas.length!==1||frame.partial||frame.obstructed||frame.popup))return
   const nodes=frame.nodes.filter(n=>['CheckBox','RadioButton','DisclosureTriangle','Row','ListItem'].includes(n.role)&&
-    (n.label||n.identifier)&&!n.picture)
+    (n.label||n.identifier)&&!n.picture&&(!areas.length||
+      n.label&&['CheckBox','RadioButton'].includes(n.role)&&n.can.includes('press')))
   if(!nodes.length||nodes.length>64)return
   const controls=nodes.map(n=>({role:'AX'+n.role,identifier:n.identifier,label:n.label}))
   const keys=controls.map(n=>digest(n))

@@ -2,6 +2,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 
 // A plan only sees read / execute. The lease, state id and native client
 // are private to one window and one capability partition at a time.
+import {windowChoice,explicitWindow} from './window-choice.mjs'
 import {processForWindow} from '../drivers/applications.mjs'
 import {attachIdentity} from '../drivers/profiles.mjs'
 import {executor} from './executor.mjs'
@@ -14,7 +15,7 @@ import {reconcile} from './recovery.mjs'
 import {Fault,requireThat as check} from './policy.mjs'
 
 export function taskPort({continuous=false,native=false,images=false,api,manager,task,query,config,signal,active,stats,trace,effects,insertions,windowId,expectedIdentity,read,dispatch}){
-  let handle,partition,engine,root,process,live=signal,actionAllowed,delivered=0,emptyReads=0,recoveredView=false
+  let resolution,handle,partition,engine,root,process,live=signal,actionAllowed,delivered=0,emptyReads=0,recoveredView=false
   let stage='entry',transitionOp,submittedQuery,primed,launched
   const timings={},started=performance.now()
   const expected=()=>digest(identity(root))
@@ -42,13 +43,14 @@ export function taskPort({continuous=false,native=false,images=false,api,manager
     const latest=processForWindow(await api.runningApp(query,live),process.pid)
     check(latest.pid===process.pid&&latest.bundleId===process.bundleId&&
       latest.processStart===process.processStart,'target_changed')
+    if(resolution==='focus')check(latest.front,'focus_changed')
     current();gate()
   }
   async function connect({visual=false,drive=false,writes=false,renew=false,transport=false,icons=false,pointCheck=false}={}){
     current()
     check(!writes&&!drive||config.general!=='shadow'&&!task.readOnly,'read_only')
     const key=digest([visual,drive,writes,transport,icons,pointCheck])
-    if(!renew&&partition===key&&engine&&!(config.reuse==='off'&&(delivered||native))){
+    if(!renew&&resolution!=='focus'&&partition===key&&engine&&!(config.reuse==='off'&&(delivered||native))){
       if(native)await confirm(current)
       return
     }
@@ -78,22 +80,44 @@ export function taskPort({continuous=false,native=false,images=false,api,manager
     const listed=native&&!root&&windowId&&expectedIdentity&&expectedIdentity[2]===windowId
     // Activation may lead AX publication by more than one poll. Only a
     // fresh launch without an existing window binding gets the longer wait.
+    const initial=native&&!root&&!windowId&&app.pid&&app.processStart
     const emptyLimit=launching?2:1
-    if(!roots.length&&!list.hasMore&&(launching||root&&windowId||listed)&&emptyReads<emptyLimit&&!stats.attempts&&!stats.unknown){
+    if(!roots.length&&!list.hasMore&&(initial||launching||root&&windowId||listed)&&emptyReads<emptyLimit&&!stats.attempts&&!stats.unknown){
       if(listed){
         const [bundleId,pid,,,,start]=expectedIdentity
         process=processForWindow(app,pid)
         check(start&&process.pid===pid&&process.bundleId===bundleId&&process.processStart===start,'target_changed')
       }
-      if(launching)process??=app
+      if(launching||initial)process??=app
       timings.windowRetries=++emptyReads
       await close()
       await sleep(emptyReads===1?120:320,undefined,{signal:live})
       await confirm(current)
       return connect({visual,drive,writes,transport,icons,pointCheck,renew:true})
     }
-    const windows=roots.filter(w=>w.available&&(!windowId||windowId===w.windowId))
-    check(!list.hasMore&&windows.length<=1,'ambiguous_window')
+    let windows=roots.filter(w=>w.available&&(!windowId||windowId===w.windowId))
+    check(!list.hasMore,'ambiguous_window')
+    if(native&&q.kind==='window'&&task.userText&&roots.length){
+      const choice=windowChoice(roots,task.userText,w=>processForWindow(app,w.pid).front)
+      if(resolution){
+        // A previously chosen document may not be silently replaced by
+        // a different focused window or another copy with the same title.
+        check(choice?.via===resolution&&choice.root.windowId===windowId,
+          resolution==='focus'?'focus_changed':'target_changed')
+      }else if(windowId){
+        if(choice)check(choice.root.windowId===windowId,'target_changed')
+        else check(!explicitWindow(task.userText),'target_changed')
+        resolution=choice?.via
+      }else if(roots.length>1||explicitWindow(task.userText)){
+        if(!choice){
+          task.candidates?.(roots,app)
+          throw new Fault('ambiguous_window')
+        }
+        windows=[choice.root]
+        resolution=choice.via
+      }
+    }
+    check(windows.length<=1,'ambiguous_window')
     check(windows.length===1,roots.length===1?roots[0].reason??'window_unavailable':'window_unavailable')
     const w=windows[0]
     check(!task.windowTitle||task.windowTitle===w.title,'target_changed')
@@ -160,7 +184,7 @@ export function taskPort({continuous=false,native=false,images=false,api,manager
       if(out.frame){
         attachIdentity(out.frame.root,process,profile)
         check(expected()===digest(identity(out.frame.root)),'target_changed')
-        if(name==='observe_ui')await api.enrichControls?.(out.frame,live)
+        if(name==='observe_ui')await api.enrichControls?.(out.frame,live,undefined,!!native)
         if(config.index!==false)indexFrame(out.frame)
       }
       return out
@@ -214,5 +238,5 @@ export function taskPort({continuous=false,native=false,images=false,api,manager
     read()
     return handle.invoke(name,{...args,stateId:engine.current.frame.id},live)
   }
-  return {observe,execute,close,confirm,prime,timings,outline,owns:s=>engine?.current===s}
+  return {observe,execute,close,confirm,prime,timings,outline,get resolution(){return resolution},owns:s=>engine?.current===s}
 }

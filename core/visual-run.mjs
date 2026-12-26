@@ -81,19 +81,20 @@ export function resultRef(frame,query,user){
 // A small blank strip never proves an entire document empty. If a
 // destination exposes a real AX text value, compare it locally, keeping
 // only a boolean and a short-lived binding for the second observation.
-function editorValue(frame,query,user){
+export function editorValue(frame,query,user){
   const digits=/(?:数字|digit)\s*([0-9]+)\s*(?:[。.,，；;!?！？]|$)/iu.exec(user)?.[1]
   if(!digits||!editorQuestion(user,query)||frame.partial||frame.popup||frame.obstructed)return
-  const fields=frame.nodes.filter(n=>n.focus&&['TextField','TextArea'].includes(n.role))
+  const fields=frame.nodes.filter(n=>n.focus&&['TextField','TextArea','ComboBox'].includes(n.role))
   if(fields.length!==1)return
   const [field]=fields
-  if(!field.box||field.disabled||field.picture||!field.can.includes('typeText')||
+  if(!field.box||field.disabled||field.picture||!field.can.some(c=>c==='typeText'||c==='setText')||
      !field.value||/search|搜索|查找/iu.test([field.label,field.subrole,field.identifier].join(' ')))return
   const [x,y,w,h]=field.box
   if(!(x>=0&&w>0&&h>0&&y>frame.size[1]*.25&&x+w<=frame.size[0]&&y+h<=frame.size[1]))return
   const headings=frame.nodes.flatMap(n=>n.ocr).filter(t=>t.text===query&&t.box&&
     t.box[1]+t.box[3]<y&&t.box[0]>=x&&t.box[0]+t.box[2]<=x+w)
-  if(headings.length!==1)return
+  if(headings.length!==1||frame.caret&&!(frame.caret.box[0]>=x&&frame.caret.box[0]<x+w&&
+    frame.caret.box[1]>=y&&frame.caret.box[1]<y+h))return
   return {matches:field.value===digits,key:digest([identity(frame.root),frame.size,field.identifier,
     field.role,field.box,field.value,headings[0].box])}
 }
@@ -129,7 +130,7 @@ export async function visualRun({engine,user,query,step,confirm,metrics}){
   const ref=resultRef(typed.frame,query,user)
   check(ref,'no_unique_result')
   let data,editor
-  await execute('select',typed,{action:'click',ref},next=>{
+  const selected=await execute('select',typed,{action:'click',ref},next=>{
     editor=editorValue(next.frame,query,user)
     if(editor)return
     data=page(next.frame,{})
@@ -138,10 +139,30 @@ export async function visualRun({engine,user,query,step,confirm,metrics}){
     check(editorReport(user,data),'inspection_inconclusive')
   },'popup')
   step.phase='selected'
+  // Some custom windows publish a real AX field only after the
+  // popup has closed. Never infer its full value from a local blank.
+  let prior=selected.frame
+  if(!editor&&/(?:数字|digit)\s*[0-9]+/iu.test(user)){
+    await confirm()
+    const later=await timed('settleEditor',()=>engine.observe())
+    const frame=later.frame
+    check(frame.at>selected.frame.at&&digest(identity(frame.root))===digest(step.window)&&
+      digest(frame.size)===digest(selected.frame.size),'target_changed')
+    prior=frame
+    editor=editorValue(frame,query,user)
+    if(!editor){
+      const repeat=page(frame,{})
+      repeat.popupReadback=popupReadback({visual:true,frame:typed.frame,identity:step.window},frame,repeat,ref)
+      check(editorReport(user,repeat)&&digest(repeat.popupReadback.alignedAbove)===digest(data.popupReadback.alignedAbove)&&
+        digest(repeat.visualFocus.box)===digest(data.visualFocus.box)&&
+        digest(repeat.visualFocus.line)===digest(data.visualFocus.line),'inspection_inconclusive')
+      return repeat
+    }
+  }
   if(editor){
     await confirm()
     const fresh=await timed('editor',()=>engine.observe())
-    check(editorValue(fresh.frame,query,user)?.key===editor.key,'inspection_inconclusive')
+    check(fresh.frame.at>prior.at&&editorValue(fresh.frame,query,user)?.key===editor.key,'inspection_inconclusive')
     return {editorMatches:editor.matches}
   }
   return data

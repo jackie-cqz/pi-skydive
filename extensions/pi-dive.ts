@@ -111,7 +111,7 @@ export async function installDive(pi: ExtensionAPI, simulation=false,resolveReci
         ctx.ui.notify(['Pi '+VERSION+' · 日常桌面入口 · '+build.slice(0,12)+(current?'':' · 请运行 /reload'),
           '启动与切换 · '+(status.applications?'已安装':'组件缺失'),
           '隔离后端 · '+(ready?'已核对 0.5.1 及助手签名':'文件缺失或校验失败'),
-          native?'0.15 · 原生 Computer Use · 当前模型直接选择桌面工具':'V3 · 兼容规划模式',
+          native?'0.16 · 原生 Computer Use · 当前模型直接选择桌面工具':'V3 · 兼容规划模式',
           ...(native?['复用 '+active.reuse+' · 按状态编号逐步核验 · 内层规划关闭']:[
           '复用 '+active.reuse+' · 规划 '+active.plan+' · 自主 '+(active.autonomous??'off')+' · 统计 '+active.trace,
           '通用执行 '+(active.general??'off')+' · 生效 '+(effectiveGeneral(active.general,ctx.model?.provider)??'off')+

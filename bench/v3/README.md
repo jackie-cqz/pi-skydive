@@ -2,7 +2,45 @@
 
 从仓库根目录运行命令。先跑离线回归，确认执行和停止逻辑。需要检查真实窗口时，再选择对应的实机测试。
 
-## 0.15 原生 Computer Use
+## 0.16 多窗口与跨应用评测
+
+运行 `npm test` 可离线检查窗口选择、重复观察、评测隔离与统计。运行下列实机命令需要已安装的本机助手与辅助功能权限。前两条准备并检查自建双窗口。第三条额外启动一次日常 Pi，调用付费 DeepSeek V4 Flash。在两种路径上，窗口接收端都会独立核对写入次数。
+
+```sh
+sh scripts/build-bench.sh --recovery
+npm run test:windows:local
+node bench/v3/assessment/pair.mjs --paid-deepseek
+```
+
+### 准备和执行
+
+`npm run bench:assess -- --prepare` 只在新的临时目录生成评测计划和合成文件，不打开应用或调用模型。默认固定随机种子 150931，每批文件名包含独立标识。10 个应用各 5 条指令，每条 3 轮。可以在准备时用 `--apps text preview --rounds 1` 缩小范围，或用 `--seed` 更换样本。以下示例中的目录需要替换为命令打印的实际路径。
+
+```sh
+npm run --silent bench:assess -- --prepare
+RUN="/path/to/skydive-assess-directory"
+npm run --silent bench:assess -- --report "$RUN"
+```
+
+下一条命令会占用真实前台并产生模型费用。启动前检查计划，保持桌面解锁并暂时停止操作。访达、预览、Safari、Chrome、VS Code 和文本编辑使用合成文件。备忘录可聚焦搜索框，日历可切换视图。微信、网易云音乐仅激活和查看控件。建议使用隔离的测试账户。测试会保留已打开的文件和窗口，便于排查。日常 Pi 加载专用审计扩展，只向模型提供测试指令、允许的文字、控件属性和状态，不提供截图。
+
+```sh
+npm run bench:assess -- --run-dir "$RUN" --paid-deepseek
+```
+
+每条指令使用新的临时终端，完成 `/reload` 后只发送一次原话。控制台逐次显示模型 Token 和工具耗时。每条最多 12 次工具调用、90 秒。需要暂停时，在目录中创建空文件 `STOP`。检查当前状态后移走该文件，再执行同一条命令。已落盘的轮次会跳过。进程意外退出留下 `.live` 时不会重放，请先排查该轮，必要时另建一批。计划、执行器、评测脚本或样本校验失败时也会停止。
+
+### 统计口径
+
+```sh
+npm run --silent bench:assess -- --report "$RUN" --baseline "/path/to/previous-run"
+```
+
+- `all` 统计已结束的轮次。首次成功指每条任务第 1 轮通过，全部成功指同一任务所有计划轮次通过。未运行或中断中的记录单独列出。后续轮次沿用同批打开的窗口，可能已有所需状态，未写入即成功的动作任务单列在 `noWriteSuccess`。
+- P50 取中位数，P95 取最近秩，单位为毫秒。计时包含模型和工具，排除启动及重载。Token 按每次模型响应的 totalTokens 求和，缺失次数另报。按应用和任务类型分别汇总。审计拦截计入失败，另列拦截原因、扩展路径、窗口歧义和重复观察。
+- 对照按应用、轮次和题号配对，另列双方都成功和双方均未遇到窗口歧义的子集。任务、答案、模型、种子或轮数不同则拒绝配对。检查 `sameHarness` 判断评测程序是否一致。历史记录可用 `plan.json` 与 `events.json` 回放。旧版个人联系人和播放任务已经换成只读任务，新旧整套成绩不能直接比较。
+
+## 原生 Computer Use 基础测试
 
 `npm run test:computer-use` 运行离线测试。已准备好助手和本机权限后，运行 `npm run build:general`、`npm run build:vision` 和 `npm run test:computer-use:local`，在新建表单中核对八个工具和一次真实写入。
 

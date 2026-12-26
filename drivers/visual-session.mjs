@@ -1,3 +1,4 @@
+import {slowProgress,extendProgress} from '../core/playback.mjs'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {localPixels} from '../core/anchors.mjs'
 import {transportControl} from '../core/native-view.mjs'
@@ -277,8 +278,24 @@ export async function inspectVisual(platform,frame,image,signal,{origin,checkCli
     if(first)frame.nodes[0].ocr.push(...mergeWords(frame.nodes.flatMap(n=>n.ocr),first.words))
   }
   if(first&&samples.length>=(shortBurst?2:4)&&(native||first.bars.length&&first.words.length)){
-    const last=endStatus??await status(samples.at(-1))
+    let last=endStatus??await status(samples.at(-1))
+    if(slowProgress(first,last,frame.size[0])&&performance.now()-frame.at<2050){
+      const left=1250-(performance.now()-frame.at)
+      if(left>0)await sleep(Math.ceil(left),undefined,{signal})
+      const look=await capture(platform,root,root.windowId,signal)
+      check(same(sizeOf(look),frame.size)&&same(bounds(look.window.framePoints),scope.main.box),'target_changed')
+      const extra=await status(imageOf(look),statusProbe)
+      last=extendProgress(first,last,extra,frame.size[0])
+    }
     if(last)frame.footer=[first,last]
+    // Tiny footer labels can disappear in full-window OCR. The inset
+    // pass uses the original image and its original coordinate system.
+    if(native&&!iconScan&&!checkClick&&last&&(last.pause||last.play)&&
+        !frame.nodes.some(n=>n.ocr.some(w=>w.box?.[1]>=frame.size[1]-100))){
+      const inset=await probe(['footer'],raw(image)).catch(()=>null)
+      signal.throwIfAborted()
+      if(inset?.words?.length)frame.nodes[0].ocr.push(...mergeWords(frame.nodes.flatMap(n=>n.ocr),inset.words))
+    }
   }
   if(native&&footer&&!panel&&!frame.footer&&!checkClick&&!noGlyph)frame.visualIssue='sampling_unavailable'
   await confirmScope(platform,probe,root,scope,signal,true)

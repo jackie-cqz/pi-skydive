@@ -1,4 +1,6 @@
-import {page,identity,focusedEditor} from './surface.mjs'
+import {confirmedTransition,uiTransition} from './ui-transition.mjs'
+import {rebind,compatible} from './anchors.mjs'
+import {page,identity,focusedEditor,prepare} from './surface.mjs'
 import {digest} from './frame-id.mjs'
 import {requireThat as check} from './policy.mjs'
 import {canonicalAction,findShortcut} from './action.mjs'
@@ -83,7 +85,7 @@ function evidence(data,userText,before){
 function pageIdentity(frame,snapshot,request,visualHash){
   const positions=new Map(snapshot.controls.map((n,i)=>[n.ref,i]))
   const controls=snapshot.controls.map(({ref,parent,input,...n})=>[positions.get(parent)??parent,n])
-  return digest([identity(frame.root),request.query,request.offset??0,visualHash,
+  return digest([identity(frame.root),(request.query??'').normalize('NFKC').trim().toLowerCase(),request.offset??0,visualHash,
     {...snapshot,controls,editable:undefined}])
 }
 
@@ -105,6 +107,10 @@ export function nativeView(sample,token,request={},userText='',before){
     for(const n of data.controls){
       if(!n.disabled&&!n.picture&&n.can?.includes('press')&&!n.can.includes('setText')&&!n.can.includes('typeText'))
         n.input={action:'press',ref:n.ref}
+      else if(!n.disabled&&!n.picture&&n.can?.includes('setText')&&['TextField','TextArea','ComboBox'].includes(n.role))
+        n.input={action:'setText',ref:n.ref}
+      else if(!n.disabled&&!n.picture&&n.box&&n.label&&['Row','ListItem','Cell'].includes(n.role))
+        n.input={action:'click',ref:n.ref}
       for(const word of n.ocr??[])if(word.ref)word.input={action:'click',ref:word.ref}
     }
   }
@@ -173,8 +179,18 @@ export function nativeEffects(effects,record){
   return {reserve(frame,a){
     const reservation=effects.reserve(frame,a)
     if(!reservation)return
-    return {...reservation,settle(after,receipt){
-      const change=nativeChange(frame,after,a)
+    return {...reservation,
+      candidate:after=>uiTransition(frame,after,a),
+      corroborate:(first,last)=>confirmedTransition(frame,first,last,a),
+      settle(after,receipt,proof){
+      const change=proof??nativeChange(frame,after,a)
+      if(change==='output_changed'){
+        // A changed output proves only the UI result. Keep duplicate
+        // protection for the original button and alternate commit routes.
+        if(!reservation.confirmOutput())return false
+        record(change)
+        return true
+      }
       if(change&&reservation.confirmUI()){
         record(change)
         return true
@@ -182,4 +198,24 @@ export function nativeEffects(effects,record){
       return reservation.settle(after,receipt)
     }}
   }}
+}
+
+// A semantic single click on a non-pressable item needs a real visual
+// preflight. Compare in points and dispatch using only the fresh pixels.
+export function pointTarget(source,current,a){
+  const f=current.frame,old=source.frame
+  check(a.action==='click'&&source.refs.has(a.ref)&&(a.clickCount??1)===1&&
+    (a.button??'left')==='left'&&a.x===undefined&&a.y===undefined,'invalid_action')
+  const n=old.nodes.find(x=>x.ref===a.ref)
+  check(n?.box&&!n.disabled&&!n.picture&&n.label&&
+    ['Row','Cell','ListItem','StaticText','Image','Icon','OutlineRow'].includes(n.role),'need_visual_point')
+  check(!old.visual&&!old.popup&&!old.obstructed&&f.visual&&!f.popup&&!f.obstructed&&!f.visualIssue&&
+    f.pointSize&&same(f.pointSize,old.size),'target_changed')
+  const scale=f.size[0]/old.size[0]
+  check(Number.isSafeInteger(scale)&&scale>0&&f.size[1]===old.size[1]*scale,'target_changed')
+  const projected={...f,size:old.size,visual:false,nodes:f.nodes.map(x=>({...x,box:x.box?.map(v=>v/scale)}))}
+  check(compatible(old,projected),'tree_changed')
+  const fresh=rebind(old,projected,a.ref)
+  check(fresh?.box&&fresh.box[2]>0&&fresh.box[3]>0,'target_changed')
+  return prepare(f,{...a,ref:fresh.ref})
 }
