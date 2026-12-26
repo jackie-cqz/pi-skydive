@@ -202,6 +202,6 @@ export function processForWindow(app,pid){
   const found=app.instances.filter(p=>p.pid===pid&&p.bundle===app.bundleId)
   if(found.length!==1)return app
   return Object.defineProperties({bundleId:app.bundleId,pid},{
-    processStart:{value:found[0].instance},path:{value:found[0].path}
+    front:{value:found[0].front===true&&!found[0].hidden},processStart:{value:found[0].instance},path:{value:found[0].path}
   })
 }

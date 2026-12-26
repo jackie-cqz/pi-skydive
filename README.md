@@ -35,7 +35,11 @@ The preview prints the steps Pi would take to find Calculator, bring it to the f
 
 Pi runs desktop actions without asking for confirmation at each step. **Press Ctrl+Shift+X or enter `/dive-stop`** in Pi to stop the task. Stopping cannot undo actions already sent to an app.
 
-## Native Computer Use in 0.15
+## Native Computer Use in 0.16
+
+When several windows belong to the same app, include the document name or exact window title in your request. For example, “In TextEdit, read the first line of Report.txt.” Say “the current window” only when you mean the focused window of the foreground app. If the match is unclear, Pi gets the available choices with the first observation.
+
+A fresh observation still reads the desktop. When the same evidence returns repeatedly, Skydive drops older copies from the model context and stops unproductive loops. See the [test guide](bench/v3/README.md) for local window checks and the opt-in, paid evaluation suite.
 
 In the default macOS Pi terminal, describe what you want in ordinary language. The current model can inspect a window, search its controls, act once and check the result. It can choose another tool after each observation. Each round can incur model charges.
 

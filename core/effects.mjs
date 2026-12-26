@@ -5,7 +5,7 @@ import {normal} from './observe.mjs'
 // A session-local tombstone survives new frames, different input routes and
 // turn resets. Never put the HMAC key, body, or object identity in a report.
 const editor=n=>n.canSet||n.can?.includes('setText')||n.can?.includes('typeText')
-const business=/发送|提交|保存|支付|购买|确认|删除|授权|发布|send|submit|save|pay|buy|confirm|delete|allow|publish/iu
+export const business=/发送|提交|保存|支付|购买|确认|删除|授权|发布|send|submit|save|pay|buy|confirm|delete|allow|publish/iu
 const trigger=a=>['click','press','drag','keypress'].includes(a.action)
 const staticText=n=>['StaticText','Heading','text'].includes(n.role)
 const content=n=>[n.label,n.value].filter(Boolean).map(normal)
@@ -52,6 +52,11 @@ export function createEffects(){
     if(category==='commit')records.set(fence,row)
     return {
       cancelBeforeSend(){if(row.state==='pending'){records.delete(body);if(records.get(fence)===row)records.delete(fence)}},
+      confirmOutput(){
+        if(row.state!=='pending'||transition||category==='commit')return false
+        row.state='confirmed'
+        return true
+      },
       confirmUI(){
         if(row.state!=='pending'||transition)return false
         row.state='confirmed'

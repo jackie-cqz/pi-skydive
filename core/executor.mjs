@@ -275,10 +275,22 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
           await resample()
         }
       }
+      let proof
+      if(!transition&&!recovered&&pending?.candidate){
+        const first=next.frame
+        const candidate=pending.candidate(first)
+        if(candidate&&(candidate==='output_changed'||!sameSubject(before,first,{allowNew:true})||
+            !nativeChange(before,first,action))){
+          next=await observe()
+          proof=pending.corroborate(first,next.frame)
+          check(proof,'readback_changed')
+          trace.mark('readbackCorroborated')
+        }
+      }
       const after=next.frame
       active()
       check(same(identity(before.root),identity(after.root)),'target_changed')
-      if(!transition)check(sameSubject(before,after,{allowNew:true}),'subject_changed')
+      if(!transition&&!proof)check(sameSubject(before,after,{allowNew:true}),'subject_changed')
       if(recovered&&wire.action==='setText'){
         const expected={...before,nodes:before.nodes.map(n=>n===target?{...n,value:wire.text}:n)}
         check(documentScope(before).key===documentScope(after)?.key&&compatible(afterVisibilityLoss(expected,after),after),'readback_changed')
@@ -294,7 +306,7 @@ export function executor({invoke,root,visual,active,signal,insertions,effects,st
       if(!validated)validate(next)
       active()
       if(recovered){stats.recovered=(stats.recovered??0)+1;trace.mark('readbackRecovered')}
-      const receipt=transition?pending.confirmTransition():pending?.settle(after,before.root.profile?.receipt)
+      const receipt=transition?pending.confirmTransition():pending?.settle(after,before.root.profile?.receipt,proof)
       if(!pending||receipt)stats.unknown--
       if(verified||receipt){stats.verified++;trace.mark('readbackOK')}
       const state=controlState(after)

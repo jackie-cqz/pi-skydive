@@ -49,17 +49,38 @@ function track(frame,title,artist){
 }
 export function playbackProof(frame,title,artist){
   const bar=track(frame,title,artist)
-  if(bar&&bar.end-bar.start>=2&&bar.end-bar.start<=bar.width*.04)return bar
+  if(bar&&!frame.footer.some(s=>s.play)&&bar.end-bar.start>=2&&bar.end-bar.start<=bar.width*.04)return bar
 }
 
 // A stopped bar alone could mean buffering. Require a stable play glyph
 // in both samples, and rebind this same target again before dispatch.
 export function resumeBox(frame,title,artist){
   const bar=track(frame,title,artist)
-  if(!bar||bar.start!==bar.end)return
+  if(!bar||bar.start!==bar.end||frame.footer.some(s=>s.pause))return
   const [a,b]=frame.footer.map(s=>s.play)
   if(!Array.isArray(a)||a.length!==4||!a.every(Number.isSafeInteger)||!a.every((n,i)=>n===b?.[i]))return
   const [x,y,w,h]=a
   if(w>=8&&h>=10&&w<=36&&h<=40&&x>bar.width*.25&&x+w<bar.width*.75&&
     y>=frame.size[1]-100&&y+h<=frame.size[1])return a
+}
+
+// One pixel can be antialiasing. A third independent capture can extend
+// the interval, never discard a jump, reversal, title or glyph conflict.
+export function slowProgress(first,middle,width){
+  if(!first||!middle||!first.pause||!middle.pause||first.play||middle.play||
+    first.bars.length!==1||middle.bars.length!==1||
+    !first.pause.every((v,i)=>v===middle.pause[i]))return false
+  const [y,h,x]=first.bars[0],[top,height,end]=middle.bars[0]
+  return top===y&&height===h&&x>=3&&end<width&&end>=x&&end-x<2
+}
+
+export function extendProgress(first,middle,last,width){
+  if(!slowProgress(first,middle,width)||!last?.pause||last.play||last.bars.length!==1||
+    !first.pause.every((v,i)=>v===last.pause[i]))return
+  const [y,h,x]=middle.bars[0],[top,height,end]=last.bars[0]
+  if(y!==top||h!==height||end<x||end>=width||end-first.bars[0][2]>width*.04)return
+  // Each text fact used by the verifier must also appear in the middle.
+  const words=last.words.filter(t=>t.box&&middle.words.some(m=>m.text===t.text&&
+    m.box&&m.box.every((v,i)=>Math.abs(v-t.box[i])<=3)))
+  return {...last,words}
 }
